@@ -3,6 +3,7 @@
 **/out/
 **/target/
 **/.cache/
+dist/
 docs/codebase/.codebase-scan.txt
 *.log
 *.sqlite

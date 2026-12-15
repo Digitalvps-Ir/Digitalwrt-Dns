@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+ui_out=${UI_OUT:-"$repo_dir/ui/out"}
+dist_dir=${DIST_DIR:-"$repo_dir/dist"}
+version=${VERSION:-$(cd "$repo_dir" && node -p "require('./ui/package.json').version")}
+
+if [[ ! "$version" =~ ^[0-9A-Za-z][0-9A-Za-z.+-]*$ ]]; then
+  printf 'Invalid version: %s\n' "$version" >&2
+  exit 1
+fi
+for required in index.html dashboard.html _next; do
+  if [[ ! -e "$ui_out/$required" ]]; then
+    printf 'Missing UI build output: %s\n' "$ui_out/$required" >&2
+    exit 1
+  fi
+done
+
+mkdir -p -- "$dist_dir"
+base="digitalwrt-dns-ui-$version"
+tar_path="$dist_dir/$base.tar.gz"
+zip_path="$dist_dir/$base.zip"
+zip_temp="$dist_dir/$base.tmp.zip"
+epoch=$(cd "$repo_dir" && git log -1 --format=%ct 2>/dev/null || printf '0')
+
+tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
+  -czf "$tar_path.tmp" -C "$ui_out" .
+(cd "$ui_out" && zip -q -X -r "$zip_temp" .)
+mv -- "$tar_path.tmp" "$tar_path"
+mv -- "$zip_temp" "$zip_path"
+cp -- "$repo_dir/scripts/install-ui-openwrt.sh" "$dist_dir/install-ui-openwrt.sh"
+(cd "$dist_dir" && sha256sum "$base.tar.gz" "$base.zip" install-ui-openwrt.sh > SHA256SUMS)
+
+printf 'UI-only archives created in %s\n' "$dist_dir"
+du -h "$tar_path" "$zip_path"
+cat "$dist_dir/SHA256SUMS"

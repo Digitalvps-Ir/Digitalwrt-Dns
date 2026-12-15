@@ -1,9 +1,14 @@
 {
   "name": "digitalwrt-dns-ui",
-  "version": "0.1.0",
-  "author": "Ruilin Peng",
-  "licence": "MIT",
-  "homepage": "https://pymumu.github.io/smartdns/",
+  "version": "0.1.0-preview.1",
+  "author": "Ruilin Peng and DigitalWRT DNS contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/Digitalvps-Ir/Digitalwrt-Dns",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Digitalvps-Ir/Digitalwrt-Dns.git",
+    "directory": "ui"
+  },
   "private": false,
   "scripts": {
     "dev": "next dev",

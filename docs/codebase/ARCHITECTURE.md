@@ -21,7 +21,7 @@ Browser dashboard → same-origin `/api/*` → Rust HTTP routes → SmartDNS dat
 
 ## 5) Known Architectural Risks
 
-The X28 currently runs an upstream package; this fork's Rust plugin and dashboard have not been installed on the router. A static export alone cannot add backend routes. X28 package integration remains [TODO].
+The X28 currently runs this fork's static dashboard over the upstream SmartDNS engine and API. This fork's Rust plugin has not been installed on the router. A static export alone cannot add backend routes. X28 package integration remains [TODO].
 
 ## 6) Evidence
 

@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a reproducible DigitalWRT DNS problem
+title: '[Bug] '
+labels: ['bug']
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Dashboard UI
+        - C resolver
+        - Rust API plugin
+        - OpenWrt package or installer
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include expected and actual behavior. Remove passwords, cookies, query history and private IPs from logs or screenshots.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Project version or commit, firmware release, CPU architecture, package manager, browser and viewport if relevant.
+    validations:
+      required: true

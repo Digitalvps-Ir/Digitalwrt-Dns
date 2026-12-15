@@ -1,14 +1,41 @@
 # DigitalWRT DNS
 
-DigitalWRT DNS is a source-based development of [SmartDNS](https://github.com/pymumu/smartdns) for OpenWrt routers, with a bilingual Persian/English administration interface and a first-class X28 integration. It retains SmartDNS's DNS engine and API compatibility while developing the UI and backend in this repository.
+DigitalWRT DNS is a Persian-first, RTL dashboard and ongoing development of [SmartDNS](https://github.com/pymumu/smartdns) for OpenWrt. English is available in the interface. The source preserves the upstream DNS engine and API compatibility while this project develops its own UI and backend.
+
+> **Preview status:** The X28 DU currently runs this project's static dashboard with the existing SmartDNS engine and API. A DigitalWRT DNS resolver/plugin package has not been built or installed on the router. UI archives are **not firmware images** and do not replace OpenWrt.
+
+## Start here
+
+| Document | Purpose |
+|---|---|
+| [راهنمای نصب و بازگشت](docs/INSTALL.fa.md) | Install the UI preview, verify it, and restore the previous UI |
+| [پیش‌نمایش و وضعیت صفحه‌ها](docs/PREVIEW.fa.md) | Live page map and current visual limits |
+| [بسته‌ها و انتشار](docs/RELEASES.fa.md) | Download formats, compatibility, checksums, and release gates |
+| [توپولوژی](docs/TOPOLOGY.fa.md) | Router, clients, resolver, and upstream DNS paths |
+| [معماری](docs/ARCHITECTURE.fa.md) | C resolver, Rust API plugin, static UI, data flow, and trust boundaries |
+| [توسعه](docs/DEVELOPMENT.fa.md) | Reproducible WSL build and local checks |
+| [کارایی](docs/PERFORMANCE.md) | Measured size and remaining RAM, CPU, and DNS benchmarks |
+| [نقشهٔ راه](docs/ROADMAP.fa.md) | Milestones and acceptance criteria |
+
+## Downloads
+
+The preview release provides two **UI-only** archives with identical web assets:
+
+- `digitalwrt-dns-ui-<version>.tar.gz` for OpenWrt/Linux installation
+- `digitalwrt-dns-ui-<version>.zip` for inspection or extraction on desktop systems
+- `install-ui-openwrt.sh` for reversible OpenWrt UI deployment
+- `SHA256SUMS` for file verification
+
+The [installer](scripts/install-ui-openwrt.sh) backs up the current UI, preserves the X28 LuCI SSO helper if present, and switches the webroot without restarting DNS. It requires the archive and its expected SHA-256 digest. See the [installation guide](docs/INSTALL.fa.md) before use. A target-specific `.ipk`/`.apk` is **not available yet**; the inherited upstream package templates do not constitute a DigitalWRT DNS binary release.
 
 ## Source layout
 
 - `core/`: SmartDNS C resolver, Rust UI/API plugin, OpenWrt and LuCI packaging (GPL-3.0-or-later)
 - `ui/`: Next.js dashboard source (MIT)
-- `docs/codebase/`: architecture and development notes
+- `scripts/`: UI archive builder and reversible OpenWrt installer
+- `docs/`: user guides, design, performance and codebase notes
 
-The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREAM.md). The upstream license files remain in `core/LICENSE` and `ui/LICENSE`.
+The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREAM.md). The upstream license files remain in `core/LICENSE` and `ui/LICENSE`; see [LICENSES.md](LICENSES.md) for the licensing boundary.
 
 ## Development
 
@@ -18,4 +45,8 @@ The working X28 at `192.168.70.1` runs the DigitalWRT DNS static dashboard with 
 
 ## Release status
 
-The 0.1.0 source preview has a Persian RTL dashboard, English switch, authenticated product info API, smaller font payload and visibility-aware statistics polling. UI typecheck, lint, static build and Rust plugin tests passed in local development. The dashboard and query log were checked against real X28 data at desktop and 390 px mobile widths. The clean static dashboard occupies 5,292 KiB on the X28, compared with 7,672 KiB for the original installed web assets. See [the performance budget](docs/PERFORMANCE.md) for measurement limits and the remaining engine checks. No target-built X28 package or production release is claimed yet.
+The 0.1.0-preview.1 source preview has a Persian RTL dashboard, English switch, authenticated product info API, smaller font payload and visibility-aware statistics polling. UI typecheck, lint, static build and Rust plugin tests passed in local development. The dashboard and query log were checked against real X28 data at desktop and 390 px mobile widths. The clean static dashboard occupies 5,292 KiB on the X28, compared with 7,672 KiB for the original installed web assets. This does not establish lower resolver RAM or CPU use; those measurements require a target-built engine under a matched workload. See [PERFORMANCE.md](docs/PERFORMANCE.md). No target-built X28 package or production release is claimed yet.
+
+## Contributing and support
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending a change. Use the issue templates for bugs and feature requests. Report vulnerabilities according to [SECURITY.md](SECURITY.md). Release history is in [CHANGELOG.md](CHANGELOG.md).
