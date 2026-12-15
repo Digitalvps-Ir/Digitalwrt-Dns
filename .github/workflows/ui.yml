@@ -44,12 +44,3 @@ jobs:
           sha256sum -c SHA256SUMS
           cd ..
           bash scripts/test-ui-installer.sh dist/digitalwrt-dns-ui-*.tar.gz
-      - uses: actions/upload-artifact@v6
-        with:
-          name: digitalwrt-dns-ui-${{ github.sha }}
-          path: |
-            dist/digitalwrt-dns-ui-*.tar.gz
-            dist/digitalwrt-dns-ui-*.zip
-            dist/install-ui-openwrt.sh
-            dist/SHA256SUMS
-          if-no-files-found: error
