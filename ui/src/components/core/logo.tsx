@@ -19,15 +19,9 @@ export interface LogoProps {
 }
 
 export function Logo({ color = 'dark', emblem, height = HEIGHT, width = WIDTH }: LogoProps): React.JSX.Element {
-  let url: string;
-
-  if (emblem) {
-    url = color === 'light' ? '/assets/logo.svg' : '/assets/logo.svg';
-  } else {
-    url = color === 'light' ? '/assets/logo.svg' : '/assets/logo.svg';
-  }
-
-  return <Box alt="logo" component="img" height={height} src={url} width={width} />;
+  void color;
+  void emblem;
+  return <Box alt="DigitalWRT DNS" component="img" height={height} src="/assets/digitalwrt-mark.svg" width={width} />;
 }
 
 export interface FlagProps {

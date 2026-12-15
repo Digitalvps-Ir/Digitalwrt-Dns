@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">DigitalWRT DNS</title>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="#cd0e38"/>
+  <path d="M17 16h13c11 0 18 7 18 16s-7 16-18 16H17V16Zm9 8v16h4c6 0 9-3 9-8s-3-8-9-8h-4Z" fill="#fff" fill-rule="evenodd"/>
+  <circle cx="49" cy="15" r="4" fill="#ffb5c3"/>
+  <path d="M44 20 39 25" fill="none" stroke="#ffb5c3" stroke-width="2" stroke-linecap="round"/>
+</svg>

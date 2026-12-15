@@ -195,16 +195,22 @@ export function HourlyQueryCountCard(sx: SxProps): React.JSX.Element {
   const isMounted = React.useRef(true);
 
   React.useEffect(() => {
+    isMounted.current = true;
+    let inFlight = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const fetchData = async (): Promise<void> => {
-      if (!isMounted.current) {
+      if (!isMounted.current || document.visibilityState === 'hidden' || inFlight) {
         return;
       }
 
+      inFlight = true;
       const data = await smartdnsServer.GetHourlyQueryCount();
+      inFlight = false;
+      if (!isMounted.current) return;
       if (data.error) {
         await checkSessionError?.(data.error);
         setErrorMsg(smartdnsServer.getErrorMessage(data.error));
-        setTimeout(fetchData, 3000);
+        if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; void fetchData(); }, 10000);
         return;
       }
 
@@ -218,10 +224,14 @@ export function HourlyQueryCountCard(sx: SxProps): React.JSX.Element {
     };
 
     void fetchData();
-    const fetchTimer = setInterval(fetchData, 60000);
+    const fetchTimer = setInterval(() => { void fetchData(); }, 60000);
+    const handleVisibility = (): void => { if (document.visibilityState === 'visible') void fetchData(); };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return (): void => {
       clearInterval(fetchTimer);
+      if (retryTimer) clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
       isMounted.current = false;
     };
   }, [checkSessionError]);

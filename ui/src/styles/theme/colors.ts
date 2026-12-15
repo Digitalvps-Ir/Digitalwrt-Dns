@@ -1,5 +1,17 @@
 import type { PaletteRange } from '@mui/material/styles/createPalette';
 
+export const digitalRed = {
+  50: '#fff0f3', 100: '#ffdce4', 200: '#ffb5c3', 300: '#ff849c',
+  400: '#ff6079', 500: '#cd0e38', 600: '#b90c33', 700: '#940b2a',
+  800: '#710e24', 900: '#4c0c1a', 950: '#2b0810',
+} satisfies PaletteRange;
+
+export const digitalNeutral = {
+  50: '#f8f9fc', 100: '#f3f5fa', 200: '#dbe1ea', 300: '#b1bccb',
+  400: '#9ba7b9', 500: '#68778b', 600: '#485367', 700: '#303748',
+  800: '#1d2330', 900: '#161a23', 950: '#0d1016',
+} satisfies PaletteRange;
+
 export const california = {
   50: '#fffaea',
   100: '#fff3c6',

@@ -31,9 +31,12 @@ export interface MobileNavProps {
 
 export function MobileNav({ open, onClose, onActiveItem, OnClickItem }: MobileNavProps): React.JSX.Element {
   const pathname = usePathname();
+  const { i18n } = useTranslation();
+  const rtl = i18n.dir() === 'rtl';
 
   return (
     <Drawer
+      anchor={rtl ? 'right' : 'left'}
       PaperProps={{
         sx: {
           '--SideNav-background': 'var(--mui-palette-toolbar-background)',
@@ -60,11 +63,14 @@ export function MobileNav({ open, onClose, onActiveItem, OnClickItem }: MobileNa
       onClose={onClose}
       open={open}
     >
-      <Stack spacing={2} sx={{ p: 2, alignItems: 'center' }} direction="row" >
+      <Stack spacing={1.5} sx={{ p: 2, alignItems: 'center' }} direction="row" >
         <Box component={RouterLink} href={paths.home} sx={{ display: 'inline-flex' }}>
-          <Logo color="light" height={64} width={64} />
+          <Logo height={48} width={48} />
         </Box>
-        <Typography variant="h5">SmartDNS</Typography>
+        <Box>
+          <Typography sx={{ fontWeight: 800, lineHeight: 1.2 }}>DigitalWRT DNS</Typography>
+          <Typography sx={{ color: 'var(--mui-palette-text-secondary)', fontSize: 11 }}>Powered by SmartDNS</Typography>
+        </Box>
       </Stack>
       <Divider sx={{ borderColor: 'var(--mui-palette-divider)' }} />
       <Box component="nav" sx={{ flex: '1 1 auto', p: '12px' }}>

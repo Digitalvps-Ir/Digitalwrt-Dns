@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Box from '@mui/material/Box';
-import { Card, CardActions, CardContent, CardHeader, CircularProgress, IconButton, Tooltip } from '@mui/material';
+import { Card, CardContent, CardHeader, CircularProgress, IconButton, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { type SvgIconComponent } from '@mui/icons-material';
 
@@ -32,17 +32,21 @@ export function MetricsCard({ title, isloading, icon: Icon, value, bgcolor, rend
         <Card
             sx={{
                 cursor: onClick ? 'pointer' : 'default',
-                bgcolor,
-                color: "var(--mui-palette-dashboard-color)",
+                bgcolor: 'var(--mui-palette-background-paper)',
+                border: '1px solid var(--mui-palette-divider)',
+                borderTop: `3px solid ${bgcolor}`,
+                borderRadius: '16px',
+                color: 'var(--mui-palette-text-primary)',
+                boxShadow: '0 8px 26px rgb(0 0 0 / 6%)',
                 width: "100%",
             }}
             onClick={onClick}
         >
             <CardHeader
                 title={t(title)}
-                sx={{ padding: "10px", margin: "1px", marginBottom: '-10px' }}
+                sx={{ padding: '16px 16px 0' }}
                 slotProps={{
-                    title: { sx: { fontSize: 14 } }
+                    title: { sx: { fontSize: 14, fontWeight: 650, color: 'var(--mui-palette-text-secondary)' } }
                 }}
                 action={actionButton ? (
                     <Tooltip title={t(actionButton.tooltip)}>
@@ -56,13 +60,13 @@ export function MetricsCard({ title, isloading, icon: Icon, value, bgcolor, rend
                             }}
                             disabled={isloadingState || isloading}
                             sx={{
-                                color: "var(--mui-palette-dashboard-color)",
+                                color: 'var(--mui-palette-text-secondary)',
                                 minWidth: 24,
                                 minHeight: 24,
                                 height: 24,
                                 width: 24,
                                 '&:hover': {
-                                    backgroundColor: 'rgba(255, 255, 255, 0.1)'
+                                    backgroundColor: 'var(--mui-palette-action-hover)'
                                 }
                             }}
                         >
@@ -75,17 +79,17 @@ export function MetricsCard({ title, isloading, icon: Icon, value, bgcolor, rend
                     </Tooltip>
                 ) : undefined}
             />
-            <CardContent className="metrics-card" sx={{ padding: "10px", paddingTop: "5px", margin: 0, height: "100px", width: "100%", display: "flex", alignItems: "center", justifyContent: "flex-start" }}>
+            <CardContent className="metrics-card" sx={{ padding: '10px 16px 16px', margin: 0, minHeight: 104, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
                 {Icon ? <Icon style={{ fontSize: 96, pointerEvents: "none" }} className="metrics-background-icon" /> : null}
                 <Box sx={{
                     fontSize: "1.8rem",
                     fontWeight: "bold",
                     width: "100%",
-                    color: "var(--mui-palette-dashboard-color)"
+                    color: 'var(--mui-palette-text-primary)'
                 }}>
                     {isloading ? (
                         <Box sx={{
-                            color: "var(--mui-palette-dashboard-color)",
+                            color: 'var(--mui-palette-text-primary)',
                             display: 'flex',
                             justifyContent: 'center',
                             margin: 'auto',
@@ -98,12 +102,6 @@ export function MetricsCard({ title, isloading, icon: Icon, value, bgcolor, rend
                     )}
                 </Box>
             </CardContent>
-            <CardActions
-                sx={{
-                    padding: "10px", paddingTop: "5px",
-                    justifyContent: "end",
-                    margin: 0, marginTop: '-10px', fontSize: "0.8rem"
-                }} />
         </Card>
     );
 }

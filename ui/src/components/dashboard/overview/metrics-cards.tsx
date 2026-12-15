@@ -121,7 +121,6 @@ export function MetricsCards(): React.JSX.Element {
     const [cacheDialogOpen, setCacheDialogOpen] = React.useState<boolean>(false);
     const reconnectTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
     const socketRef = React.useRef<WebSocket | null>(null);
-    const doClose = React.useRef<boolean>(false);
     const { enqueueSnackbar } = useSnackbar();
     const router = useRouter();
     const [isSuspended, setIsSuspended] = React.useState<boolean>(false);
@@ -148,6 +147,7 @@ export function MetricsCards(): React.JSX.Element {
     }, []);
 
     const connect = React.useCallback((): void => {
+        if (document.visibilityState === 'hidden') return;
         const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
         const socket = new WebSocket(`${protocol}://${window.location.host}/api/stats/metrics`);
         socketRef.current = socket;
@@ -167,10 +167,9 @@ export function MetricsCards(): React.JSX.Element {
         }
 
         socket.onclose = (_event: CloseEvent) => {
-            if (doClose.current) {
-                doClose.current = false;
-                return;
-            }
+            if (socketRef.current !== socket) return;
+            socketRef.current = null;
+            if (document.visibilityState === 'hidden') return;
 
             reconnectTimeoutRef.current = setTimeout(function reconnect() {
                 close();
@@ -199,8 +198,13 @@ export function MetricsCards(): React.JSX.Element {
 
     React.useEffect(() => {
         connectRef.current();
+        const handleVisibility = (): void => {
+            if (document.visibilityState === 'hidden') close();
+            else if (!socketRef.current) connectRef.current();
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
         return (): void => {
-            doClose.current = true;
+            document.removeEventListener('visibilitychange', handleVisibility);
             close();
         }
     }, [connect]);

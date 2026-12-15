@@ -26,6 +26,8 @@ export interface SideNavProps {
 
 export function SideNav({ onActiveItem }: SideNavProps): React.JSX.Element {
   const pathname = usePathname();
+  const { i18n } = useTranslation();
+  const rtl = i18n.dir() === 'rtl';
 
   return (
     <Box
@@ -47,7 +49,8 @@ export function SideNav({ onActiveItem }: SideNavProps): React.JSX.Element {
         display: { xs: 'none', lg: 'flex' },
         flexDirection: 'column',
         height: '100%',
-        left: 0,
+        left: rtl ? 'auto' : 0,
+        right: rtl ? 0 : 'auto',
         maxWidth: '100%',
         position: 'fixed',
         scrollbarWidth: 'none',
@@ -57,12 +60,15 @@ export function SideNav({ onActiveItem }: SideNavProps): React.JSX.Element {
         '&::-webkit-scrollbar': { display: 'none' },
       }}
     >
-      <Stack spacing={2} sx={{ p: 3, alignItems: 'center' }} direction="row" >
+      <Stack spacing={1.5} sx={{ p: 2, alignItems: 'center' }} direction="row" >
         <Box component={RouterLink} href={paths.home}
           sx={{ display: 'inline-flex' }}>
-          <Logo color="light" height={64} width={64} />
+          <Logo height={48} width={48} />
         </Box>
-        <Typography variant="h5">SmartDNS</Typography>
+        <Box>
+          <Typography sx={{ fontWeight: 800, lineHeight: 1.2 }}>DigitalWRT DNS</Typography>
+          <Typography sx={{ color: 'var(--mui-palette-text-secondary)', fontSize: 11 }}>Powered by SmartDNS</Typography>
+        </Box>
       </Stack>
       <Divider sx={{ borderColor: 'var(--mui-palette-divider)' }} />
       <Box component="nav" sx={{ flex: '1 1 auto', p: '12px' }}>

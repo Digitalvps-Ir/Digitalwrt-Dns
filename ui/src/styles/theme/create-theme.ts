@@ -66,8 +66,9 @@ declare module '@mui/material/styles/createPalette' {
   }
 }
 
-export function createTheme(): MuiTheme {
+export function createTheme(direction: 'ltr' | 'rtl' = 'rtl'): MuiTheme {
   const theme = MuiCreateTheme({
+    direction,
     breakpoints: { values: { xs: 0, sm: 600, md: 900, lg: 1200, xl: 1440 } },
     components,
     colorSchemes,

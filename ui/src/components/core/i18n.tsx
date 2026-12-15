@@ -3,8 +3,13 @@ import { initReactI18next } from "react-i18next";
 import detector from "i18next-browser-languagedetector";
 import translationZhCN from '@/../public/locales/zh-CN/translation.json';
 import translationDeDE from '@/../public/locales/de-DE/translation.json';
+import translationFaIR from '@/../public/locales/fa-IR/translation.json';
+
+const english = Object.fromEntries(Object.keys(translationFaIR).map((key) => [key, key]));
 
 const resources = {
+  "fa-IR": { translation: translationFaIR },
+  en: { translation: english },
   "zh-CN": {
     translation: translationZhCN,
   },
@@ -20,7 +25,12 @@ void i18n
   .init({
     resources,
     debug: false,
-    fallbackLng: "en",
+    fallbackLng: "fa-IR",
+    supportedLngs: ["fa-IR", "en", "zh-CN", "de-DE"],
+    detection: {
+      order: ["localStorage"],
+      caches: ["localStorage"],
+    },
     keySeparator: false,
     nsSeparator: false, 
     interpolation: {

@@ -1,6 +1,6 @@
 import type { ColorSystemOptions } from '@mui/material/styles';
 
-import { california, kepple, lightenedGrassGreen, neonBlue, nevada, redOrange, shakespeare } from './colors';
+import { california, digitalNeutral, digitalRed, kepple, redOrange, shakespeare } from './colors';
 import type { ColorScheme } from './types';
 
 export const colorSchemes = {
@@ -8,17 +8,17 @@ export const colorSchemes = {
     palette: {
       action: { disabledBackground: 'rgba(0, 0, 0, 0.12)' },
       background: {
-        default: 'var(--mui-palette-common-black)',
-        defaultChannel: '9 10 11',
+        default: '#0d1016',
+        defaultChannel: '13 16 22',
         paper: 'var(--mui-palette-neutral-900)',
-        paperChannel: '19 78 72',
+        paperChannel: '22 26 35',
         level1: 'var(--mui-palette-neutral-800)',
         level2: 'var(--mui-palette-neutral-700)',
         level3: 'var(--mui-palette-neutral-600)',
       },
       common: { black: '#000000', white: '#ffffff' },
       divider: 'var(--mui-palette-neutral-700)',
-      dividerChannel: '50 56 62',
+      dividerChannel: '48 55 72',
       error: {
         ...redOrange,
         light: redOrange[300],
@@ -34,7 +34,7 @@ export const colorSchemes = {
         contrastText: 'var(--mui-palette-common-black)',
       },
       dashboard: {
-        color: 'var(--mui-palette-common-white)',
+        color: 'var(--mui-palette-text-primary)',
         chartTotalQueries: 'var(--mui-palette-primary-main)',
         chartBlockedQueries: 'var(--mui-palette-warning-main)',
         chartQueryPerSecond: 'var(--mui-palette-info-main)',
@@ -42,11 +42,11 @@ export const colorSchemes = {
         chartCacheNumber: 'var(--mui-palette-success-main)',
         chartAverageQueryTime: redOrange[900],
       },
-      toolbar: { ...nevada,
-        color: 'var(--mui-palette-neutral-150)',
-        background: 'var(--mui-palette-neutral-900)',
+      toolbar: { ...digitalNeutral,
+        color: 'var(--mui-palette-neutral-100)',
+        background: 'var(--mui-palette-neutral-950)',
         title: {
-          color: 'var(--mui-palette-neutral-150)',
+          color: 'var(--mui-palette-neutral-100)',
           background: 'var(--mui-palette-neutral-900)',
         },
         navItem: {
@@ -60,19 +60,19 @@ export const colorSchemes = {
           iconDisabledColor: 'var(--mui-palette-neutral-800)',
         },
       },
-      neutral: { ...nevada },
+      neutral: { ...digitalNeutral },
       primary: {
-        ...neonBlue,
-        light: neonBlue[300],
-        main: neonBlue[400],
-        dark: neonBlue[500],
+        ...digitalRed,
+        light: digitalRed[400],
+        main: digitalRed[500],
+        dark: digitalRed[700],
         contrastText: 'var(--mui-palette-common-white)',
       },
       secondary: {
-        ...nevada,
-        light: nevada[100],
-        main: nevada[200],
-        dark: nevada[300],
+        ...digitalNeutral,
+        light: digitalNeutral[100],
+        main: digitalNeutral[200],
+        dark: digitalNeutral[300],
         contrastText: 'var(--mui-palette-common-black)',
       },
       success: {
@@ -84,9 +84,9 @@ export const colorSchemes = {
       },
       text: {
         primary: 'var(--mui-palette-neutral-100)',
-        primaryChannel: '240 244 248',
+        primaryChannel: '243 245 250',
         secondary: 'var(--mui-palette-neutral-400)',
-        secondaryChannel: '159 166 173',
+        secondaryChannel: '155 167 185',
         disabled: 'var(--mui-palette-neutral-600)',
       },
       warning: {
@@ -102,8 +102,8 @@ export const colorSchemes = {
     palette: {
       action: { disabledBackground: 'rgba(0, 0, 0, 0.06)' },
       background: {
-        default: 'var(--mui-palette-common-white)',
-        defaultChannel: '255 255 255',
+        default: '#f4f6fa',
+        defaultChannel: '244 246 250',
         paper: 'var(--mui-palette-neutral-50)',
         paperChannel: '255 255 255',
         level1: 'var(--mui-palette-neutral-50)',
@@ -127,9 +127,9 @@ export const colorSchemes = {
         dark: shakespeare[600],
         contrastText: 'var(--mui-palette-common-white)',
       },
-      neutral: { ...nevada },
+      neutral: { ...digitalNeutral },
       dashboard: {
-        color: 'var(--mui-palette-common-white)',
+        color: 'var(--mui-palette-text-primary)',
         chartTotalQueries: 'var(--mui-palette-primary-main)',
         chartBlockedQueries: 'var(--mui-palette-warning-main)',
         chartQueryPerSecond: 'var(--mui-palette-info-main)',
@@ -137,7 +137,7 @@ export const colorSchemes = {
         chartCacheNumber: 'var(--mui-palette-success-main)',
         chartAverageQueryTime: redOrange[400],
       },
-      toolbar: { ...nevada,
+      toolbar: { ...digitalNeutral,
         color: 'var(--mui-palette-neutral-800)',
         background: 'var(--mui-palette-neutral-50)',
         title: {
@@ -156,17 +156,17 @@ export const colorSchemes = {
         },
       },
       primary: {
-        ...lightenedGrassGreen,
-        light: lightenedGrassGreen[400],
-        main: lightenedGrassGreen[500],
-        dark: lightenedGrassGreen[600],
+        ...digitalRed,
+        light: digitalRed[400],
+        main: digitalRed[600],
+        dark: digitalRed[700],
         contrastText: 'var(--mui-palette-common-white)',
       },
       secondary: {
-        ...nevada,
-        light: nevada[600],
-        main: nevada[700],
-        dark: nevada[800],
+        ...digitalNeutral,
+        light: digitalNeutral[600],
+        main: digitalNeutral[700],
+        dark: digitalNeutral[800],
         contrastText: 'var(--mui-palette-common-white)',
       },
       success: {
@@ -178,9 +178,9 @@ export const colorSchemes = {
       },
       text: {
         primary: 'var(--mui-palette-neutral-900)',
-        primaryChannel: '33 38 54',
+        primaryChannel: '28 37 51',
         secondary: 'var(--mui-palette-neutral-500)',
-        secondaryChannel: '102 112 133',
+        secondaryChannel: '86 100 119',
         disabled: 'var(--mui-palette-neutral-400)',
       },
       warning: {

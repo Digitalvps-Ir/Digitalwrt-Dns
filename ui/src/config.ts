@@ -7,6 +7,6 @@ export interface Config {
 }
 
 export const config: Config = {
-  site: { name: 'SmartDNS', description: '', themeColor: '#090a0b', url: getSiteURL() },
+  site: { name: 'DigitalWRT DNS', description: 'DNS administration for OpenWrt', themeColor: '#cd0e38', url: getSiteURL() },
   logLevel: (process.env.NEXT_PUBLIC_LOG_LEVEL as keyof typeof LogLevel) ?? LogLevel.ALL,
 };
