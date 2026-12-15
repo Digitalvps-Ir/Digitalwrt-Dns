@@ -14,12 +14,12 @@ import { type UpStreamServers, smartdnsServer } from '@/lib/backend/server';
 import { useUser } from '@/hooks/use-user';
 import { useTranslation } from 'react-i18next';
 import { MRT_Localization_EN } from 'material-react-table/locales/en';
+import { MRT_Localization_FA } from 'material-react-table/locales/fa';
 import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans';
-import i18n from '@/components/core/i18n';
 import { type SnackbarOrigin, SnackbarProvider } from 'notistack';
 
 function TableUpstreamServers(): React.JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [data, setData] = useState<UpStreamServers[]>([]);
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -131,7 +131,7 @@ function TableUpstreamServers(): React.JSX.Element {
 
   const { checkSessionError } = useUser();
   const [errorMsg, setErrorMsg] = useState("");
-  const [tableLocales, setTableLocales] = useState(MRT_Localization_EN);
+  const tableLocales = i18n.language === 'fa-IR' ? MRT_Localization_FA : i18n.language === 'zh-CN' ? MRT_Localization_ZH_HANS : MRT_Localization_EN;
 
   const fetchData = React.useCallback(async (): Promise<void> => {
     setIsLoading(true);
@@ -167,18 +167,6 @@ function TableUpstreamServers(): React.JSX.Element {
       // NOOP
     });
   }, [fetchData]);
-
-  React.useEffect(() => {
-    if (i18n.language === null || i18n.language === undefined) {
-      return;
-    }
-
-    if (i18n.language === 'zh-CN') {
-      setTableLocales(MRT_Localization_ZH_HANS);
-    } else {
-      setTableLocales(MRT_Localization_EN);
-    }
-  }, []);
 
 
   const { colorScheme } = useColorScheme();

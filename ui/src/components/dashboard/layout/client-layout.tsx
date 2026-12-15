@@ -16,8 +16,7 @@ interface LayoutProps {
 
 export default function ClientLayout({ children }: LayoutProps): React.JSX.Element {
   const pathname = usePathname();
-  const { t, i18n } = useTranslation();
-  const rtl = i18n.dir() === 'rtl';
+  const { t } = useTranslation();
   const active = navItems.find((item) => isNavItemActive({ ...item, pathname }));
   const pageTitle = t(active?.title ?? 'Dashboard');
 
@@ -32,7 +31,7 @@ export default function ClientLayout({ children }: LayoutProps): React.JSX.Eleme
       }}
     >
       <SideNav />
-      <Box sx={{ display: 'flex', flex: '1 1 auto', flexDirection: 'column', pl: { lg: rtl ? 0 : 'var(--SideNav-width)' }, pr: { lg: rtl ? 'var(--SideNav-width)' : 0 } }}>
+      <Box sx={{ display: 'flex', flex: '1 1 auto', flexDirection: 'column', paddingInlineStart: { lg: 'var(--SideNav-width)' } }}>
         <MainNav pageTitle={pageTitle} />
         <Container maxWidth={false} sx={{ py: '32px' }}>
           {children}

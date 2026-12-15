@@ -26,8 +26,6 @@ export interface SideNavProps {
 
 export function SideNav({ onActiveItem }: SideNavProps): React.JSX.Element {
   const pathname = usePathname();
-  const { i18n } = useTranslation();
-  const rtl = i18n.dir() === 'rtl';
 
   return (
     <Box
@@ -49,8 +47,7 @@ export function SideNav({ onActiveItem }: SideNavProps): React.JSX.Element {
         display: { xs: 'none', lg: 'flex' },
         flexDirection: 'column',
         height: '100%',
-        left: rtl ? 'auto' : 0,
-        right: rtl ? 0 : 'auto',
+        insetInlineStart: 0,
         maxWidth: '100%',
         position: 'fixed',
         scrollbarWidth: 'none',

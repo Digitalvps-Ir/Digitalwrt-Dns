@@ -29,8 +29,8 @@ import { type ClientList, type QueryClientsParams, smartdnsServer } from '@/lib/
 import { useUser } from '@/hooks/use-user';
 import { useTranslation } from 'react-i18next';
 import { MRT_Localization_EN } from 'material-react-table/locales/en';
+import { MRT_Localization_FA } from 'material-react-table/locales/fa';
 import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans';
-import i18n from '@/components/core/i18n';
 import { Delete, Domain } from '@mui/icons-material';
 import { type SnackbarOrigin, SnackbarProvider, useSnackbar } from 'notistack';
 
@@ -49,7 +49,7 @@ interface PageCursor {
 }
 
 function TableClients(): React.JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const COLUMN_VISIBILITY_KEY = 'clients-table-column-visibility';
   const COLUMN_SIZING_KEY = 'clients-table-column-sizing';
@@ -161,7 +161,7 @@ function TableClients(): React.JSX.Element {
   const [pagination, setPagination] = useState<MRTPaginationState>(jsonParsedPagination);
   const [totalRowCount, setTotalRowCount] = useState(0);
   const totalCountFromParams = React.useRef(false);
-  const [tableLocales, setTableLocales] = useState(MRT_Localization_EN);
+  const tableLocales = i18n.language === 'fa-IR' ? MRT_Localization_FA : i18n.language === 'zh-CN' ? MRT_Localization_ZH_HANS : MRT_Localization_EN;
   const { enqueueSnackbar } = useSnackbar();
   const [isActionAlignRight] = React.useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth >= 1200);
 
@@ -288,18 +288,6 @@ function TableClients(): React.JSX.Element {
     },
     placeholderData: keepPreviousData,
   });
-
-  React.useEffect(() => {
-    if (i18n.language === null || i18n.language === undefined) {
-      return;
-    }
-
-    if (i18n.language === 'zh-CN') {
-      setTableLocales(MRT_Localization_ZH_HANS);
-    } else {
-      setTableLocales(MRT_Localization_EN);
-    }
-  }, []);
 
   const handleRowClientMacVendor = React.useCallback(async (_row: MRTRow<ClientList>) => {
     const msg = t('Not implemented yet.');

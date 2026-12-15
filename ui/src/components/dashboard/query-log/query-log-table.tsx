@@ -30,8 +30,8 @@ import { type DomainList, type QueryLogsParams, smartdnsServer } from '@/lib/bac
 import { useUser } from '@/hooks/use-user';
 import { useTranslation } from 'react-i18next';
 import { MRT_Localization_EN } from 'material-react-table/locales/en';
+import { MRT_Localization_FA } from 'material-react-table/locales/fa';
 import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans';
-import i18n from '@/components/core/i18n';
 import { Delete, Domain } from '@mui/icons-material';
 import { type SnackbarOrigin, SnackbarProvider, useSnackbar } from 'notistack';
 import { getDomainTypeName, getDomainTypeId } from './domain-type';
@@ -52,7 +52,7 @@ interface PageCursor {
 
 
 function TableQueryLogs(): React.JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const columns = useMemo<MRTColumnDef<DomainList>[]>(
     () => [
@@ -66,20 +66,21 @@ function TableQueryLogs(): React.JSX.Element {
       {
         accessorKey: 'domain',
         header: t('Domain'),
-        size: 360,
+        size: window.innerWidth < 600 ? 220 : 360,
         enableColumnActions: false,
         columnFilterModeOptions: ['contains', 'equals'],
         muiTableBodyCellProps: {
           sx: {
-            maxWidth: '360px',
+            maxWidth: { xs: '220px', sm: '360px' },
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
+            textAlign: 'end',
           },
         },
         Cell: ({ cell, renderedCellValue }) => (
           <Tooltip title={cell.getValue<string>()} arrow placement="top">
-            <span>{renderedCellValue}</span>
+            <span dir="ltr">{renderedCellValue}</span>
           </Tooltip>
         ),
       },
@@ -246,7 +247,7 @@ function TableQueryLogs(): React.JSX.Element {
   const [totalRowCount, setTotalRowCount] = useState(0);
   const totalCountFromParams = React.useRef(false);
 
-  const [tableLocales, setTableLocales] = useState(MRT_Localization_EN);
+  const tableLocales = i18n.language === 'fa-IR' ? MRT_Localization_FA : i18n.language === 'zh-CN' ? MRT_Localization_ZH_HANS : MRT_Localization_EN;
   const { enqueueSnackbar } = useSnackbar();
   let isActionAlignRight = false;
 
@@ -431,18 +432,6 @@ function TableQueryLogs(): React.JSX.Element {
     placeholderData: keepPreviousData,
   });
 
-  React.useEffect(() => {
-    if (i18n.language === null || i18n.language === undefined) {
-      return;
-    }
-
-    if (i18n.language === 'zh-CN') {
-      setTableLocales(MRT_Localization_ZH_HANS);
-    } else {
-      setTableLocales(MRT_Localization_EN);
-    }
-  }, []);
-
   const handleRowWhois = React.useCallback(async (row: MRTRow<DomainList>) => {
     const domain = row.original.domain;
 
@@ -554,15 +543,30 @@ function TableQueryLogs(): React.JSX.Element {
     jsonParsedColumnSizing = {};
   }
 
-  const initialColumnVisibility = jsonParsedColumnVisibility || {
+  const defaultColumnVisibility = {
     "id": false,
     "is_blocked": false,
     "domain_group": false,
     "query_time": false,
     "reply_code": false,
   };
-  const [columnVisibility, setColumnVisibility] = React.useState(initialColumnVisibility);
-  const [columnSizing, setColumnSizing] = React.useState(jsonParsedColumnSizing);
+  const initialColumnVisibility: Record<string, boolean> = {
+    ...defaultColumnVisibility,
+    ...jsonParsedColumnVisibility,
+    ...(window.innerWidth < 600 ? {
+      id: false,
+      domain_type: false,
+      client: false,
+      ping_time: false,
+      timestamp: false,
+      domain_group: false,
+      is_blocked: false,
+      query_time: false,
+      reply_code: false,
+    } : {}),
+  };
+  const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>(initialColumnVisibility);
+  const [columnSizing, setColumnSizing] = React.useState(window.innerWidth < 600 ? {} : jsonParsedColumnSizing);
 
   const table = useMaterialReactTable({
     columns,
@@ -572,6 +576,9 @@ function TableQueryLogs(): React.JSX.Element {
     enableSorting: false,
     enableColumnOrdering: true,
     enableRowActions: true,
+    displayColumnDefOptions: {
+      'mrt-row-actions': { size: 56 },
+    },
     enableCellActions: true,
     enableClickToCopy: window.isSecureContext,
     enableGlobalFilter: false,

@@ -31,12 +31,10 @@ export interface MobileNavProps {
 
 export function MobileNav({ open, onClose, onActiveItem, OnClickItem }: MobileNavProps): React.JSX.Element {
   const pathname = usePathname();
-  const { i18n } = useTranslation();
-  const rtl = i18n.dir() === 'rtl';
 
   return (
     <Drawer
-      anchor={rtl ? 'right' : 'left'}
+      anchor="left"
       PaperProps={{
         sx: {
           '--SideNav-background': 'var(--mui-palette-toolbar-background)',

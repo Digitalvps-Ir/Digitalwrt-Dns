@@ -14,8 +14,8 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
-The working X28 at `192.168.70.1` continues to use its existing SmartDNS installation until a new package has passed local build and device checks. No router credentials belong in this repository.
+The working X28 at `192.168.70.1` runs the DigitalWRT DNS static dashboard with its existing SmartDNS engine and API. The new Rust plugin endpoint is source-tested but is not installed on the router. No router credentials belong in this repository.
 
 ## Release status
 
-The 0.1.0 source preview has a Persian RTL dashboard, English switch, authenticated product info API, smaller font payload and visibility-aware statistics polling. UI typecheck, lint, static build and Rust plugin tests passed in local development. The browser preview of the login screen was checked at desktop and mobile widths. See [the performance budget](docs/PERFORMANCE.md) for measured size and outstanding X28 checks. No target-built X28 package or production release is claimed yet.
+The 0.1.0 source preview has a Persian RTL dashboard, English switch, authenticated product info API, smaller font payload and visibility-aware statistics polling. UI typecheck, lint, static build and Rust plugin tests passed in local development. The dashboard and query log were checked against real X28 data at desktop and 390 px mobile widths. The clean static dashboard occupies 5,292 KiB on the X28, compared with 7,672 KiB for the original installed web assets. See [the performance budget](docs/PERFORMANCE.md) for measurement limits and the remaining engine checks. No target-built X28 package or production release is claimed yet.

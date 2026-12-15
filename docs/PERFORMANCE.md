@@ -25,3 +25,9 @@ The one-shot CPU sample showed 95% idle while the load average was 4.04. That sn
 ## First development build
 
 The 2026-12-16 static export is 5,188 KiB by `du -sk ui/out`, about 32% below the installed web directory's 7,672 KiB. This is a local build versus an installed directory comparison; the exact file mix differs. The browser preview confirmed desktop and 390 px mobile login layout. The router process RSS, CPU and DNS latency of the fork are [TODO] until a target package is built and tested on the X28.
+
+## Live X28 static UI deployment (2026-12-16)
+
+The static export was installed over the existing SmartDNS UI, then deployed as a clean web directory with the X28 LuCI SSO helper retained. The final web directory measured **5,292 KiB** by `du -sk`, versus **7,672 KiB** for the pre-deployment web directory: **2,380 KiB (31.0%) less**. The previously overlaid directory had grown to 10,388 KiB from obsolete hashed assets; a verified workstation backup was retained before removing that router-side copy. The clean dashboard and query log loaded real X28 data in the browser at desktop and mobile widths, and the domain column and RTL navigation were visually checked.
+
+The resolver and Rust plugin binaries on the router are still the original SmartDNS installation. A later one-shot `VmRSS` sample was 11,980 KiB, under a different live workload than the baseline, so it cannot establish a memory improvement or regression. CPU, DNS latency, warm-workload RSS and total installed size remain unverified for a DigitalWRT DNS engine build.
