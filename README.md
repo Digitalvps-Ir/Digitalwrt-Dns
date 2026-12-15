@@ -12,10 +12,10 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 ## Development
 
-Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`.
+Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
 The working X28 at `192.168.70.1` continues to use its existing SmartDNS installation until a new package has passed local build and device checks. No router credentials belong in this repository.
 
 ## Release status
 
-Source development is in progress. This README does not claim a tested X28 package or a production release.
+The 0.1.0 source preview has a Persian RTL dashboard, English switch, authenticated product info API, smaller font payload and visibility-aware statistics polling. UI typecheck, lint, static build and Rust plugin tests passed in local development. The browser preview of the login screen was checked at desktop and mobile widths. See [the performance budget](docs/PERFORMANCE.md) for measured size and outstanding X28 checks. No target-built X28 package or production release is claimed yet.

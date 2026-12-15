@@ -22,4 +22,6 @@ The one-shot CPU sample showed 95% idle while the load average was 4.04. That sn
 3. Compare DNS query latency and CPU over the same query set, upstreams, cache state, and radio conditions.
 4. Compare installed engine, plugin, and web directory sizes. Do not deploy if a claimed improvement is unmeasured or if DNS correctness regresses.
 
-Candidate measurements: [TODO] until local build and X28 acceptance are complete.
+## First development build
+
+The 2026-12-16 static export is 5,188 KiB by `du -sk ui/out`, about 32% below the installed web directory's 7,672 KiB. This is a local build versus an installed directory comparison; the exact file mix differs. The browser preview confirmed desktop and 390 px mobile login layout. The router process RSS, CPU and DNS latency of the fork are [TODO] until a target package is built and tested on the X28.
