@@ -2,6 +2,19 @@
 
 All notable DigitalWRT DNS changes are recorded here. This project is in preview; a UI preview is not a full resolver release.
 
+## 0.1.0-preview.3 — 2026-12-24
+
+- Added a compact LuCI embedded mode: one navigation row replaces the duplicate dashboard header and sidebar.
+- Made the embedded frame follow its actual content height and match LuCI's light or dark appearance. The original LuCI settings remain below the dashboard.
+- Kept the LuCI view and SSO helper as reproducible project sources under `luci/`, with upstream license attribution.
+- Versioned the reusable Turbopack bootstrap URL so an update cannot pair stale browser code with newly deployed chunks.
+- Confirmed typecheck, lint, static build, archive checksums, installer rollback and live X28 desktop/mobile rendering. The SmartDNS resolver was not restarted.
+
+### Known limits
+
+- The dashboard is still served from the SmartDNS UI port and embedded in LuCI; a fully native LuCI rewrite is not part of this preview.
+- The original SmartDNS resolver and API plugin remain in use.
+
 ## 0.1.0-preview.2 — 2026-12-24
 
 - Reworked the dashboard into a compact responsive overview with lightweight native history bars instead of chart libraries.

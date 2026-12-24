@@ -17,6 +17,23 @@ for required in index.html dashboard.html _next; do
   fi
 done
 
+# Turbopack can reuse its bootstrap filename across builds while its contents
+# change. A versioned URL prevents browsers from mixing old bootstrap code with
+# the new hashed chunks after an in-place router UI update.
+python3 - "$ui_out" "$version" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+root, version = Path(sys.argv[1]), sys.argv[2]
+pattern = re.compile(r'(turbopack-[0-9a-f]+\.js)(?:\?v=[0-9A-Za-z.+-]+)?')
+for path in root.rglob('*.html'):
+    original = path.read_text(encoding='utf-8')
+    updated = pattern.sub(lambda match: f'{match.group(1)}?v={version}', original)
+    if updated != original:
+        path.write_text(updated, encoding='utf-8')
+PY
+
 mkdir -p -- "$dist_dir"
 base="digitalwrt-dns-ui-$version"
 tar_path="$dist_dir/$base.tar.gz"

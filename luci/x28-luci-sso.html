@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Opening SmartDNS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>body{font:16px system-ui,sans-serif;margin:2rem;color:#334155}</style>
+</head>
+<body>
+  <p id="status">Opening SmartDNS dashboard…</p>
+  <script>
+    'use strict';
+    const luciOrigin = 'https://192.168.70.1';
+    const status = document.getElementById('status');
+
+    window.addEventListener('message', async event => {
+      if (event.origin !== luciOrigin || event.source !== window.parent ||
+          event.data?.kind !== 'x28-smartdns-token') return;
+
+      const token = event.data.token;
+      if (typeof token !== 'string' || !/^[A-Za-z0-9._-]+$/.test(token)) {
+        status.textContent = 'Could not open the dashboard.';
+        return;
+      }
+
+      document.cookie = 'token=' + encodeURIComponent('Bearer ' + token) +
+        '; Path=/api; Secure; SameSite=Strict';
+
+      try {
+        const check = await fetch('/api/auth/check', { credentials: 'include' });
+        if (!check.ok) throw new Error('Authentication failed');
+        const random = new Uint8Array(12);
+        crypto.getRandomValues(random);
+        localStorage.setItem('custom-auth-token', JSON.stringify({
+          token: Array.from(random, value => value.toString(16).padStart(2, '0')).join(''),
+          expiresAt: Date.now() + 540000
+        }));
+        sessionStorage.setItem('digitalwrt-luci-embed', '1');
+        location.replace('/dashboard?embed=luci&build=0.1.0-preview.3');
+      } catch {
+        document.cookie = 'token=; Path=/api; Secure; Max-Age=0';
+        status.textContent = 'Could not open the dashboard.';
+      }
+    });
+
+    window.parent.postMessage({ kind: 'x28-smartdns-ready' }, luciOrigin);
+  </script>
+</body>
+</html>
