@@ -3,17 +3,12 @@
 import * as React from 'react';
 import Box from '@mui/material/Box';
 import type { SxProps } from '@mui/material/styles';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
+import Link from 'next/link';
 import { smartdnsServer } from '@/lib/backend/server';
 import type { ServerError, TopDomains } from '@/lib/backend/server';
 import { useUser } from '@/hooks/use-user';
 import { CardLoading } from './card-loading';
 import { paths } from '@/paths';
-import { Link } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 
 export interface TopDomainsProps {
@@ -22,18 +17,9 @@ export interface TopDomainsProps {
 }
 
 function TopDomainsTable({ domains }: TopDomainsProps): React.JSX.Element {
-  const { t } = useTranslation();
   return (
-    <Box sx={{ overflowX: 'auto' }}>
-      <Table sx={{ minWidth: 100 }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('Domain')}</TableCell>
-            <TableCell>{t('Count')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {domains.map((domain) => {
+    <ol className="dw-top-list">
+          {domains.map((domain, index) => {
             const encodedDomain = encodeURIComponent(domain.domain);
             let url = `${paths.dashboard.queryLog}?domain=${encodedDomain}&total_count=${domain.query_count}`;
             
@@ -46,17 +32,14 @@ function TopDomainsTable({ domains }: TopDomainsProps): React.JSX.Element {
             }
 
             return (
-              <TableRow key={domain.domain}>
-                <TableCell>
-                  <Link href={url} >{domain.domain}</Link>
-                </TableCell>
-                <TableCell>{domain.query_count}</TableCell>
-              </TableRow>
+              <li key={domain.domain}>
+                <span className="dw-top-rank">{String(index + 1).padStart(2, '0')}</span>
+                <Link href={url}>{domain.domain}</Link>
+                <strong>{domain.query_count.toLocaleString()}</strong>
+              </li>
             );
           })}
-        </TableBody>
-      </Table>
-    </Box>
+    </ol>
   );
 }
 

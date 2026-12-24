@@ -45,7 +45,7 @@ The working X28 at `192.168.70.1` runs the DigitalWRT DNS static dashboard with 
 
 ## Release status
 
-The 0.1.0-preview.1 source preview has a Persian RTL dashboard, English switch, authenticated product info API, smaller font payload and visibility-aware statistics polling. UI typecheck, lint, static build and Rust plugin tests passed in local development. The dashboard and query log were checked against real X28 data at desktop and 390 px mobile widths. The clean static dashboard occupies 5,292 KiB on the X28, compared with 7,672 KiB for the original installed web assets. This does not establish lower resolver RAM or CPU use; those measurements require a target-built engine under a matched workload. See [PERFORMANCE.md](docs/PERFORMANCE.md). No target-built X28 package or production release is claimed yet.
+The 0.1.0-preview.2 UI has a Persian RTL dashboard, English switch, compact history charts, mobile cards for query logs, clients and upstream servers, and visibility-aware statistics polling. Typecheck, lint, static build, archive checksum rejection and installer rollback were checked in development. The UI was inspected against real X28 data on desktop and at 390 px mobile width; the final installed webroot occupies 4,708 KiB. The resolver and API plugin remain the existing SmartDNS binaries, so lower resolver RAM, CPU use and DNS latency have not been established. See [PERFORMANCE.md](docs/PERFORMANCE.md). No target-built X28 engine package or production release is claimed yet.
 
 ## Contributing and support
 

@@ -16,6 +16,7 @@ import {
   type MRT_TableInstance as MRTTableInstance,
 } from 'material-react-table';
 import { Card, IconButton, Tooltip } from '@mui/material';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import { createTheme, useColorScheme } from '@mui/material/styles';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import {
@@ -33,6 +34,7 @@ import { MRT_Localization_FA } from 'material-react-table/locales/fa';
 import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans';
 import { Delete, Domain } from '@mui/icons-material';
 import { type SnackbarOrigin, SnackbarProvider, useSnackbar } from 'notistack';
+import { MobilePager } from '@/components/dashboard/layout/mobile-pager';
 
 
 interface UserApiResponse {
@@ -50,6 +52,9 @@ interface PageCursor {
 
 function TableClients(): React.JSX.Element {
   const { t, i18n } = useTranslation();
+  const isMobile = useMediaQuery('(max-width:600px)');
+  const [showFullTable, setShowFullTable] = useState(false);
+  const mobileIpRef = React.useRef<HTMLInputElement>(null);
 
   const COLUMN_VISIBILITY_KEY = 'clients-table-column-visibility';
   const COLUMN_SIZING_KEY = 'clients-table-column-sizing';
@@ -144,6 +149,12 @@ function TableClients(): React.JSX.Element {
   const [columnFilters, setColumnFilters] = useState<MRTColumnFiltersState>(
     [],
   );
+  React.useEffect(() => {
+    if (mobileIpRef.current) {
+      const ip = columnFilters.find(filter => filter.id === 'client_ip')?.value;
+      mobileIpRef.current.value = typeof ip === 'string' ? ip : '';
+    }
+  }, [columnFilters]);
   const [columnFilterFns, setColumnFilterFns] =
     useState<MRTColumnFilterFnsState>(
       () => Object.fromEntries(
@@ -464,7 +475,48 @@ function TableClients(): React.JSX.Element {
     }),
   });
 
-  return (<MaterialReactTable table={table} />);
+  const changeMobilePage = (pageIndex: number, pageSize: number): void => {
+    const next = { pageIndex, pageSize };
+    setPagination(next);
+    localStorage.setItem(PAGINATION_KEY, JSON.stringify(next));
+  };
+
+  const applyMobileIp = (): void => {
+    const ip = mobileIpRef.current?.value.trim() ?? '';
+    pageCursor.current = null;
+    setColumnFilters(previous => [
+      ...previous.filter(filter => filter.id !== 'client_ip'),
+      ...(ip ? [{ id: 'client_ip', value: ip }] : []),
+    ]);
+    changeMobilePage(0, pagination.pageSize);
+  };
+
+  if (!isMobile) return <MaterialReactTable table={table} />;
+
+  return (
+    <section className="dw-mobile-list" aria-label={t('Clients')}>
+      <div className="dw-mobile-list-toolbar">
+        <input ref={mobileIpRef} aria-label={t('Client IP')} placeholder={t('Client IP')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileIp(); }} />
+        <button type="button" onClick={applyMobileIp}>{t('Search')}</button>
+        <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
+      </div>
+      {isError ? <div className="dw-mobile-empty" role="alert">{errorMsg}</div> : null}
+      {isLoading ? <div className="dw-mobile-empty">{t('Loading')}</div> : null}
+      {!isLoading && !isError && data.length === 0 ? <div className="dw-mobile-empty">{t('No data returned.')}</div> : null}
+      {!showFullTable && data.map(client => (
+        <article className="dw-mobile-data-card" key={client.id}>
+          <div className="dw-mobile-data-heading"><h2 dir="ltr">{client.client_ip}</h2><span className="dw-mobile-status">#{client.id}</span></div>
+          <div className="dw-mobile-data-grid">
+            <div><small>{t('Host Name')}</small><strong>{client.hostname || '—'}</strong></div>
+            <div><small>{t('Mac Address')}</small><strong dir="ltr">{client.mac || '—'}</strong></div>
+            <div><small>{t('Last Query Time')}</small><strong>{new Date(client.last_query_timestamp).toLocaleString(i18n.language)}</strong></div>
+          </div>
+        </article>
+      ))}
+      {showFullTable ? null : <MobilePager pageIndex={pagination.pageIndex} pageSize={pagination.pageSize} total={meta?.totalRowCount ?? 0} loading={isRefetching} onChange={changeMobilePage} />}
+      {showFullTable ? <MaterialReactTable table={table} /> : null}
+    </section>
+  );
 };
 
 const queryClient = new QueryClient({

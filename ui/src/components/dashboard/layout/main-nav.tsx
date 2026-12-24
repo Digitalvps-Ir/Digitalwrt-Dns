@@ -32,9 +32,9 @@ export function MainNav({ pageTitle }: MainNavProps): React.JSX.Element {
         <Stack
           direction="row"
           spacing={2}
-          sx={{ alignItems: 'center', justifyContent: 'space-between', minHeight: '64px', px: 2 }}
+          sx={{ alignItems: 'center', justifyContent: 'space-between', minHeight: '66px', px: { xs: 2, md: 3 }, gap: 1 }}
         >
-          <Stack sx={{ alignItems: 'center' }} direction="row" spacing={2}>
+          <Stack sx={{ alignItems: 'center', minWidth: 0 }} direction="row" spacing={2}>
             <IconButton
               onClick={(): void => {
                 setOpenNav(true);
@@ -44,7 +44,7 @@ export function MainNav({ pageTitle }: MainNavProps): React.JSX.Element {
               <MenuOutlined />
             </IconButton>
             <Stack>
-              <Typography variant="h5">{pageTitle}</Typography>
+              <Typography sx={{ fontSize: { xs: 16, md: 17 }, fontWeight: 750, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pageTitle}</Typography>
             </Stack>
           </Stack>
           <MainToolBar />

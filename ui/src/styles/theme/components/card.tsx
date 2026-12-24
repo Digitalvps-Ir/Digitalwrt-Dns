@@ -7,12 +7,13 @@ export const MuiCard = {
   styleOverrides: {
     root: ({ theme }) => {
       return {
-        borderRadius: '20px',
+        borderRadius: '16px',
+        border: '1px solid var(--mui-palette-divider)',
         [`&.${paperClasses.elevation1}`]: {
           boxShadow:
             theme.palette.mode === 'dark'
-              ? '0 5px 22px 0 rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(255, 255, 255, 0.12)'
-              : '0 5px 22px 0 rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.06)',
+              ? '0 8px 26px rgba(0, 0, 0, 0.12)'
+              : '0 8px 26px rgba(25, 38, 57, 0.04)',
         },
       };
     },

@@ -31,10 +31,11 @@ export interface MobileNavProps {
 
 export function MobileNav({ open, onClose, onActiveItem, OnClickItem }: MobileNavProps): React.JSX.Element {
   const pathname = usePathname();
+  const { t } = useTranslation();
 
   return (
     <Drawer
-      anchor="left"
+      anchor="right"
       PaperProps={{
         sx: {
           '--SideNav-background': 'var(--mui-palette-toolbar-background)',
@@ -63,11 +64,11 @@ export function MobileNav({ open, onClose, onActiveItem, OnClickItem }: MobileNa
     >
       <Stack spacing={1.5} sx={{ p: 2, alignItems: 'center' }} direction="row" >
         <Box component={RouterLink} href={paths.home} sx={{ display: 'inline-flex' }}>
-          <Logo height={48} width={48} />
+          <Logo height={40} width={40} />
         </Box>
         <Box>
           <Typography sx={{ fontWeight: 800, lineHeight: 1.2 }}>DigitalWRT DNS</Typography>
-          <Typography sx={{ color: 'var(--mui-palette-text-secondary)', fontSize: 11 }}>Powered by SmartDNS</Typography>
+          <Typography sx={{ color: 'var(--mui-palette-text-secondary)', fontSize: 11 }}>{t('Network control')}</Typography>
         </Box>
       </Stack>
       <Divider sx={{ borderColor: 'var(--mui-palette-divider)' }} />
@@ -137,13 +138,13 @@ function NavItem(props: NavItemProps): React.JSX.Element {
           }}
           sx={{
             alignItems: 'center',
-            borderRadius: 1,
+            borderRadius: '10px',
             color: 'var(--NavItem-color)',
             cursor: 'pointer',
             display: 'flex',
             flex: '0 0 auto',
             gap: 1,
-            p: '6px 16px',
+            p: '8px 14px',
             position: 'relative',
             textDecoration: 'none',
             whiteSpace: 'nowrap',
@@ -152,7 +153,8 @@ function NavItem(props: NavItemProps): React.JSX.Element {
               color: 'var(--NavItem-disabled-color)',
               cursor: 'not-allowed',
             }),
-            ...(active && { bgcolor: 'var(--NavItem-active-background)', color: 'var(--NavItem-active-color)' }),
+            '&:hover': { bgcolor: 'var(--NavItem-hover-background)' },
+            ...(active && { bgcolor: 'rgba(243, 107, 87, .12)', color: '#ff826e', borderInlineStart: '3px solid #f36b57' }),
           }}
         >
           <Box sx={{ alignItems: 'center', display: 'flex', justifyContent: 'center', flex: '0 0 auto' }}>

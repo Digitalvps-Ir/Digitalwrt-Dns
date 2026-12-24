@@ -1,19 +1,13 @@
 "use client";
 
 import * as React from 'react';
-import Box from '@mui/material/Box';
 import type { SxProps } from '@mui/material/styles';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
+import Link from 'next/link';
 import { smartdnsServer } from '@/lib/backend/server';
 import type { TopClients } from '@/lib/backend/server';
 import { useUser } from '@/hooks/use-user';
 import { CardLoading } from './card-loading';
 import { paths } from '@/paths';
-import { Link } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 
 export interface TopClientsProps {
@@ -22,20 +16,9 @@ export interface TopClientsProps {
 }
 
 function TopClientsTable({ clients}: TopClientsProps): React.JSX.Element {
-
-  const { t } = useTranslation();
-
   return (
-    <Box sx={{ overflowX: 'auto' }}>
-      <Table sx={{ minWidth: 100 }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('Client')}</TableCell>
-            <TableCell>{t('Count')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {clients.map((client) => {
+    <ol className="dw-top-list">
+          {clients.map((client, index) => {
             const encodedClient = encodeURIComponent(client.client_ip);
             let url = `${paths.dashboard.queryLog}?client=${encodedClient}&total_count=${client.query_count}`;
             
@@ -47,15 +30,14 @@ function TopClientsTable({ clients}: TopClientsProps): React.JSX.Element {
               url += `&timestamp_before=${client.timestamp_end}`;
             }
             return (
-              <TableRow key={client.client_ip}>
-                <TableCell><Link href={url} >{client.client_ip}</Link></TableCell>
-                <TableCell>{client.query_count}</TableCell>
-              </TableRow>
+              <li key={client.client_ip}>
+                <span className="dw-top-rank">{String(index + 1).padStart(2, '0')}</span>
+                <Link href={url}>{client.client_ip}</Link>
+                <strong>{client.query_count.toLocaleString()}</strong>
+              </li>
             );
           })}
-        </TableBody>
-      </Table>
-    </Box>
+    </ol>
   );
 }
 

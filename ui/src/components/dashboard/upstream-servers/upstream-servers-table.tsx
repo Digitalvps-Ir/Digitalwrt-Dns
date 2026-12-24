@@ -8,6 +8,7 @@ import {
   type MRT_ColumnDef as MRTColumnDef,
 } from 'material-react-table';
 import { Card, IconButton, Tooltip } from '@mui/material';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { createTheme, useColorScheme } from '@mui/material/styles';
 import { type UpStreamServers, smartdnsServer } from '@/lib/backend/server';
@@ -20,6 +21,9 @@ import { type SnackbarOrigin, SnackbarProvider } from 'notistack';
 
 function TableUpstreamServers(): React.JSX.Element {
   const { t, i18n } = useTranslation();
+  const isMobile = useMediaQuery('(max-width:600px)');
+  const [showFullTable, setShowFullTable] = useState(false);
+  const [mobileSearch, setMobileSearch] = useState('');
   const [data, setData] = useState<UpStreamServers[]>([]);
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -243,7 +247,35 @@ function TableUpstreamServers(): React.JSX.Element {
     }),
   });
 
-  return (<MaterialReactTable table={table} />);
+  if (!isMobile) return <MaterialReactTable table={table} />;
+
+  const visibleServers = data.filter(server => `${server.host} ${server.ip}`.toLowerCase().includes(mobileSearch.toLowerCase()));
+  return (
+    <section className="dw-mobile-list" aria-label={t('Upstream Servers')}>
+      <div className="dw-mobile-list-toolbar">
+        <input aria-label={t('Search')} placeholder={t('Search')} value={mobileSearch} onChange={(event) => setMobileSearch(event.target.value)} />
+        <button type="button" disabled={isLoading} onClick={() => { void fetchData(); }}>{t('Refresh Data')}</button>
+        <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
+      </div>
+      {isError ? <div className="dw-mobile-empty" role="alert">{errorMsg}</div> : null}
+      {isLoading ? <div className="dw-mobile-empty">{t('Loading')}</div> : null}
+      {!isLoading && !isError && visibleServers.length === 0 ? <div className="dw-mobile-empty">{t('No data returned.')}</div> : null}
+      {!showFullTable && visibleServers.map((server, index) => (
+        <article className="dw-mobile-data-card" key={`${server.ip}-${server.port}-${index}`}>
+          <div className="dw-mobile-data-heading"><h2 dir="ltr">{server.host || server.ip}</h2><span className="dw-mobile-status">{server.status}</span></div>
+          <div className="dw-mobile-data-grid">
+            <div><small>{t('IP')}</small><strong dir="ltr">{server.ip}:{server.port}</strong></div>
+            <div><small>{t('Type')}</small><strong dir="ltr">{server.server_type}</strong></div>
+            <div><small>{t('Security')}</small><strong>{server.security}</strong></div>
+            <div><small>{t('Success Rate')}</small><strong dir="ltr">{server.query_success_rate}%</strong></div>
+            <div><small>{t('Avg Time')}</small><strong dir="ltr">{server.avg_time < 0 ? 'N/A' : `${server.avg_time} ms`}</strong></div>
+            <div><small>{t('Total Query Count')}</small><strong>{server.total_query_count.toLocaleString(i18n.language)}</strong></div>
+          </div>
+        </article>
+      ))}
+      {showFullTable ? <MaterialReactTable table={table} /> : null}
+    </section>
+  );
 };
 
 export function UpstreamServersTable(): React.JSX.Element {

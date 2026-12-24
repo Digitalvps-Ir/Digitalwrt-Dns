@@ -16,6 +16,7 @@ import {
   type MRT_TableInstance as MRTTableInstance,
 } from 'material-react-table';
 import { Card, IconButton, Tooltip, Chip } from '@mui/material';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import { createTheme, useColorScheme } from '@mui/material/styles';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import dayjs from 'dayjs';
@@ -35,6 +36,7 @@ import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans';
 import { Delete, Domain } from '@mui/icons-material';
 import { type SnackbarOrigin, SnackbarProvider, useSnackbar } from 'notistack';
 import { getDomainTypeName, getDomainTypeId } from './domain-type';
+import { MobilePager } from '@/components/dashboard/layout/mobile-pager';
 
 
 interface UserApiResponse {
@@ -53,6 +55,9 @@ interface PageCursor {
 
 function TableQueryLogs(): React.JSX.Element {
   const { t, i18n } = useTranslation();
+  const isMobile = useMediaQuery('(max-width:600px)');
+  const [showFullTable, setShowFullTable] = useState(false);
+  const mobileDomainRef = React.useRef<HTMLInputElement>(null);
 
   const columns = useMemo<MRTColumnDef<DomainList>[]>(
     () => [
@@ -211,6 +216,12 @@ function TableQueryLogs(): React.JSX.Element {
   const [columnFilters, setColumnFilters] = useState<MRTColumnFiltersState>(
     [],
   );
+  React.useEffect(() => {
+    if (mobileDomainRef.current) {
+      const domain = columnFilters.find(filter => filter.id === 'domain')?.value;
+      mobileDomainRef.current.value = typeof domain === 'string' ? domain : '';
+    }
+  }, [columnFilters]);
   const [columnFilterFns, setColumnFilterFns] =
     useState<MRTColumnFilterFnsState>(
       () => Object.fromEntries(
@@ -703,7 +714,55 @@ function TableQueryLogs(): React.JSX.Element {
     }),
   });
 
-  return (<MaterialReactTable table={table} />);
+  const changeMobilePage = (pageIndex: number, pageSize: number): void => {
+    const next = { pageIndex, pageSize };
+    setPagination(next);
+    localStorage.setItem(PAGINATION_KEY, JSON.stringify(next));
+  };
+
+  const applyMobileDomain = (): void => {
+    const domain = mobileDomainRef.current?.value.trim() ?? '';
+    pageCursor.current = null;
+    setColumnFilterFns(previous => ({ ...previous, domain: 'contains' }));
+    setColumnFilters(previous => [
+      ...previous.filter(filter => filter.id !== 'domain'),
+      ...(domain ? [{ id: 'domain', value: domain }] : []),
+    ]);
+    changeMobilePage(0, pagination.pageSize);
+  };
+
+  if (!isMobile) return <MaterialReactTable table={table} />;
+
+  return (
+    <section className="dw-mobile-list" aria-label={t('Query Log')}>
+      <div className="dw-mobile-list-toolbar">
+        <input ref={mobileDomainRef} aria-label={t('Domain')} placeholder={t('Domain')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileDomain(); }} />
+        <button type="button" onClick={applyMobileDomain}>{t('Search')}</button>
+        <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
+      </div>
+      {isError ? <div className="dw-mobile-empty" role="alert">{errorMsg}</div> : null}
+      {isLoading ? <div className="dw-mobile-empty">{t('Loading')}</div> : null}
+      {!isLoading && !isError && data.length === 0 ? <div className="dw-mobile-empty">{t('No data returned.')}</div> : null}
+      {!showFullTable && data.map(row => (
+        <article className="dw-mobile-data-card" key={row.id}>
+          <div className="dw-mobile-data-heading">
+            <h2 dir="ltr">{row.domain}</h2>
+            <span className={`dw-mobile-status ${row.is_blocked ? 'is-negative' : 'is-positive'}`}>{t(row.is_blocked ? 'Blocked' : 'Allowed')}</span>
+          </div>
+          <div className="dw-mobile-data-grid">
+            <div><small>{t('Type')}</small><strong dir="ltr">{getDomainTypeName(row.domain_type)}</strong></div>
+            <div><small>{t('Client')}</small><strong dir="ltr">{row.client}</strong></div>
+            <div><small>{t('Time')}</small><strong>{new Date(row.timestamp).toLocaleString(i18n.language)}</strong></div>
+            <div><small>{t('Ping')}</small><strong dir="ltr">{Number(row.ping_time) < 0 ? 'N/A' : `${row.ping_time} ms`}</strong></div>
+            <div><small>{t('Query Time')}</small><strong dir="ltr">{row.query_time} ms</strong></div>
+            <div><small>{t('Group')}</small><strong>{row.domain_group || t('Default')}</strong></div>
+          </div>
+        </article>
+      ))}
+      {showFullTable ? null : <MobilePager pageIndex={pagination.pageIndex} pageSize={pagination.pageSize} total={meta?.totalRowCount ?? 0} loading={isRefetching} onChange={changeMobilePage} />}
+      {showFullTable ? <MaterialReactTable table={table} /> : null}
+    </section>
+  );
 };
 
 const queryClient = new QueryClient({

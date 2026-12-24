@@ -2,6 +2,20 @@
 
 All notable DigitalWRT DNS changes are recorded here. This project is in preview; a UI preview is not a full resolver release.
 
+## 0.1.0-preview.2 — 2026-12-24
+
+- Reworked the dashboard into a compact responsive overview with lightweight native history bars instead of chart libraries.
+- Added mobile cards and page controls for query logs, clients and upstream servers; kept full tables available.
+- Added Persian labels and fixed mobile pagination when the result count shrinks.
+- Removed two unused error images from the static package.
+- Built and installed the UI-only archive on the same X28 DU after a verified workstation backup. Live Persian and English views, mobile navigation, query-log pagination, upstreams and DNS resolution passed. The SmartDNS process was not restarted.
+
+### Known limits
+
+- The resolver and API plugin remain the existing SmartDNS binaries; lower resolver RAM or CPU use is not established.
+- The terminal and audit log still need backend support and separate acceptance.
+- The preview UI has no target-built X28 engine package.
+
 ## 0.1.0-preview.1 — 2026-12-16
 
 - Imported pinned SmartDNS core and WebUI sources with preserved licenses.

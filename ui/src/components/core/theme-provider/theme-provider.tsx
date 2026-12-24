@@ -22,7 +22,7 @@ export interface ThemeProviderProps {
 export function ThemeProvider({ children }: ThemeProviderProps): React.JSX.Element {
   const { i18n } = useTranslation();
   const rtl = i18n.dir() === 'rtl';
-  const theme = createTheme(rtl ? 'rtl' : 'ltr');
+  const theme = React.useMemo(() => createTheme(rtl ? 'rtl' : 'ltr'), [rtl]);
 
   return (
     <CacheProvider value={rtl ? rtlCache : ltrCache}>

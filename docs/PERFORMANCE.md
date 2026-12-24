@@ -31,3 +31,9 @@ The 2026-12-16 static export is 5,188 KiB by `du -sk ui/out`, about 32% below th
 The static export was installed over the existing SmartDNS UI, then deployed as a clean web directory with the X28 LuCI SSO helper retained. The final web directory measured **5,292 KiB** by `du -sk`, versus **7,672 KiB** for the pre-deployment web directory: **2,380 KiB (31.0%) less**. The previously overlaid directory had grown to 10,388 KiB from obsolete hashed assets; a verified workstation backup was retained before removing that router-side copy. The clean dashboard and query log loaded real X28 data in the browser at desktop and mobile widths, and the domain column and RTL navigation were visually checked.
 
 The resolver and Rust plugin binaries on the router are still the original SmartDNS installation. A later one-shot `VmRSS` sample was 11,980 KiB, under a different live workload than the baseline, so it cannot establish a memory improvement or regression. CPU, DNS latency, warm-workload RSS and total installed size remain unverified for a DigitalWRT DNS engine build.
+
+## UI preview.2 measurement (2026-12-24)
+
+The production static export measured **4,640 KiB** (`du -sk ui/out`), compared with **5,188 KiB** for the first local development build. Removing two unused error images accounts for 400 KiB of the change; the package also no longer declares the chart libraries replaced by native bars.
+
+On the same X28 DU, the webroot measured **5,092 KiB before** this deployment and **4,708 KiB after** the final UI-only installation, a reduction of **384 KiB (7.5%)**. The pre-deployment webroot and the new UI both retain the LuCI SSO helper. A verified backup archive is on the workstation, and the installer kept a router-side rollback directory. SmartDNS retained PID `6571` through the UI swaps; a local DNS lookup succeeded. These measurements do not show reduced resolver RSS, CPU use or query latency.

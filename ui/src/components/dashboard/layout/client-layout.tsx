@@ -33,7 +33,7 @@ export default function ClientLayout({ children }: LayoutProps): React.JSX.Eleme
       <SideNav />
       <Box sx={{ display: 'flex', flex: '1 1 auto', flexDirection: 'column', paddingInlineStart: { lg: 'var(--SideNav-width)' } }}>
         <MainNav pageTitle={pageTitle} />
-        <Container maxWidth={false} sx={{ py: '32px' }}>
+        <Container maxWidth={false} sx={{ py: { xs: 2, md: 3 }, px: { xs: 2, md: 3 } }}>
           {children}
         </Container>
       </Box>

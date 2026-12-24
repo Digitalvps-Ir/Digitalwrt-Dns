@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Grid from '@mui/material/Grid';
+import Box from '@mui/material/Box';
 
 import { config } from '@/config';
 import { TopClientsCard } from '@/components/dashboard/overview/top-clients';
@@ -53,19 +54,20 @@ export default function Page(): React.JSX.Element {
     <SnackbarProvider
       anchorOrigin={state}
       maxSnack={5} autoHideDuration={6000}>
-      <Grid container spacing={3}>
+      <Box className="dw-dashboard">
+      <Grid container spacing={{ xs: 2, md: 3 }}>
         <Grid size={{ lg: 12, xs: 12 }}>
           <MetricsCards />
         </Grid>
+        <Grid size={{ xs: 12 }}><div className="dw-section-heading"><span>01 / {t('Query Count')}</span></div></Grid>
         <Grid size={{ lg: 12, xs: 12 }}>
-          <HourlyQueryCountCard sx={{ height: '100%', width: '100%' }} />
+          <HourlyQueryCountCard />
         </Grid>
+        <Grid size={{ xs: 12 }}><div className="dw-section-heading"><span>02 / {t('Dashboard')}</span></div></Grid>
         <Grid size={{ lg: 12, xs: 12 }}>
-          <DailyQueryCountCard sx={{ height: '100%', width: '100%' }} />
+          <DailyQueryCountCard />
         </Grid>
-        {/* <Grid size={{lg:6, md:12, xs:12}}>
-        <OverViewCard sx={{ height: '100%', width: '100%' }} />
-      </Grid> */}
+        <Grid size={{ xs: 12 }}><div className="dw-section-heading"><span>03 / {t('Overview')}</span></div></Grid>
         <Grid size={{ lg: 6, md: 12, xs: 12 }}>
           <TopClientsCard sx={{ height: '100%', width: '100%' }} />
         </Grid>
@@ -73,6 +75,7 @@ export default function Page(): React.JSX.Element {
           <TopDomainsCard sx={{ height: '100%', width: '100%' }} />
         </Grid>
       </Grid>
+      </Box>
     </SnackbarProvider>
   );
 }

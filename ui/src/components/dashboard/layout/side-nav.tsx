@@ -26,6 +26,7 @@ export interface SideNavProps {
 
 export function SideNav({ onActiveItem }: SideNavProps): React.JSX.Element {
   const pathname = usePathname();
+  const { t } = useTranslation();
 
   return (
     <Box
@@ -57,18 +58,18 @@ export function SideNav({ onActiveItem }: SideNavProps): React.JSX.Element {
         '&::-webkit-scrollbar': { display: 'none' },
       }}
     >
-      <Stack spacing={1.5} sx={{ p: 2, alignItems: 'center' }} direction="row" >
+      <Stack spacing={1.5} sx={{ px: 2.5, py: 3, alignItems: 'center' }} direction="row" >
         <Box component={RouterLink} href={paths.home}
           sx={{ display: 'inline-flex' }}>
-          <Logo height={48} width={48} />
+          <Logo height={40} width={40} />
         </Box>
         <Box>
-          <Typography sx={{ fontWeight: 800, lineHeight: 1.2 }}>DigitalWRT DNS</Typography>
-          <Typography sx={{ color: 'var(--mui-palette-text-secondary)', fontSize: 11 }}>Powered by SmartDNS</Typography>
+          <Typography sx={{ fontWeight: 800, lineHeight: 1.2, letterSpacing: '-.02em' }}>DigitalWRT DNS</Typography>
+          <Typography sx={{ color: 'var(--mui-palette-text-secondary)', fontSize: 11 }}>{t('Network control')}</Typography>
         </Box>
       </Stack>
       <Divider sx={{ borderColor: 'var(--mui-palette-divider)' }} />
-      <Box component="nav" sx={{ flex: '1 1 auto', p: '12px' }}>
+      <Box component="nav" sx={{ flex: '1 1 auto', p: '12px', pt: 2 }}>
         <RenderNavItems onActiveItem={onActiveItem} pathname={pathname} items={navItems} />
       </Box>
       <Divider sx={{ borderColor: 'var(--mui-palette-divider)' }} />
@@ -127,13 +128,13 @@ function NavItem({ disabled, external, href, icon, matcher, pathname, title }: N
           : { role: 'button' })}
         sx={{
           alignItems: 'center',
-          borderRadius: 1,
+          borderRadius: '10px',
           color: 'var(--NavItem-color)',
           cursor: 'pointer',
           display: 'flex',
           flex: '0 0 auto',
           gap: 1,
-          p: '6px 16px',
+          p: '8px 14px',
           position: 'relative',
           textDecoration: 'none',
           whiteSpace: 'nowrap',
@@ -142,7 +143,8 @@ function NavItem({ disabled, external, href, icon, matcher, pathname, title }: N
             color: 'var(--NavItem-disabled-color)',
             cursor: 'not-allowed',
           }),
-          ...(active && { bgcolor: 'var(--NavItem-active-background)', color: 'var(--NavItem-active-color)' }),
+          '&:hover': { bgcolor: 'var(--NavItem-hover-background)' },
+          ...(active && { bgcolor: 'rgba(243, 107, 87, .12)', color: '#ff826e', borderInlineStart: '3px solid #f36b57' }),
         }}
       >
         <Box sx={{ alignItems: 'center', display: 'flex', justifyContent: 'center', flex: '0 0 auto' }}>
