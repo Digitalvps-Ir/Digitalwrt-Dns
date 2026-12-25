@@ -8,6 +8,7 @@ All notable DigitalWRT DNS changes are recorded here. UI releases are separate f
 - Removed the API command-shell route and its PTY implementation. The UI compatibility path continues to show logs only.
 - Passed 32 native plugin tests, ARM64 QEMU smoke checks, and an isolated physical X28 smoke check. The removed route returned HTTP 404 on the candidate.
 - Measured local DNS latency and process RSS against the installed pair. The candidate has not demonstrated lower RAM use or latency, so it remains experimental.
+- Packaged the modified pair as an isolated `0.1.0-rc2` X28 probe and checked its contents in QEMU and its OpenWrt package metadata with `opkg --noaction` on the X28.
 
 ## 1.0.0 — 2026-12-25
 
