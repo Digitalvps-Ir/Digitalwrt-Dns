@@ -430,7 +430,7 @@ class SmartDNSAPI {
             searchParams.append('domain_filter_mode', param.domain_filter_mode);
         }
 
-        if (param.domain_type) {
+        if (param.domain_type != null) {
             searchParams.append('domain_type', param.domain_type.toString());
         }
 
@@ -450,7 +450,7 @@ class SmartDNSAPI {
             searchParams.append('domain_group_filter_mode', param.domain_group_filter_mode);
         }
 
-        if (param.reply_code) {
+        if (param.reply_code != null) {
             searchParams.append('reply_code', param.reply_code.toString());
         }
 
@@ -462,7 +462,7 @@ class SmartDNSAPI {
             searchParams.append('timestamp_after', param.timestamp_after.toString());
         }
 
-        if (param.is_blocked) {
+        if (param.is_blocked != null) {
             searchParams.append('is_blocked', param.is_blocked.toString());
         }
 

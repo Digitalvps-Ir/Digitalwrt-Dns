@@ -45,7 +45,7 @@ The working X28 at `192.168.70.1` runs the DigitalWRT DNS static dashboard with 
 
 ## Release status
 
-The 0.1.0-preview.5 UI adds a self-hosted Vazirmatn Arabic-script subset for Persian text while retaining Inter for Latin text. The cache-memory label and cached-domains action have also been corrected. The Persian RTL dashboard, English switch, compact history charts, mobile cards and LuCI embedded mode remain available. Typecheck, lint, static build, archive checksum rejection and installer rollback passed; the font and dashboard were checked against the real X28 in desktop and mobile layouts. The installed font file is 46,308 bytes. The resolver and API plugin remain the existing SmartDNS binaries, so lower resolver RAM, CPU use and DNS latency have not been established. See [PERFORMANCE.md](docs/PERFORMANCE.md) and [LuCI integration](luci/README.fa.md). No target-built X28 engine package or production release is claimed yet.
+The 0.1.0-preview.6 UI adds reliable filtering, pagination and refresh behavior to the query log and clients views. It retains the self-hosted Vazirmatn Arabic-script subset for Persian text and Inter for Latin text, the corrected cache labels, the Persian RTL dashboard, English switch, compact history charts, mobile cards and LuCI embedded mode. Typecheck, lint, static build, archive checksum rejection and installer rollback are checked before deployment. The resolver and API plugin remain the existing SmartDNS binaries, so lower resolver RAM, CPU use and DNS latency have not been established. See [PERFORMANCE.md](docs/PERFORMANCE.md) and [LuCI integration](luci/README.fa.md). No target-built X28 engine package or production release is claimed yet.
 
 ## Contributing and support
 

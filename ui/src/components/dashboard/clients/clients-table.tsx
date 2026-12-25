@@ -24,6 +24,7 @@ import {
   QueryClientProvider,
   keepPreviousData,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query';
 
 import { type ClientList, type QueryClientsParams, smartdnsServer } from '@/lib/backend/server';
@@ -52,6 +53,7 @@ interface PageCursor {
 
 function TableClients(): React.JSX.Element {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const isMobile = useMediaQuery('(max-width:600px)');
   const [showFullTable, setShowFullTable] = useState(false);
   const mobileIpRef = React.useRef<HTMLInputElement>(null);
@@ -275,8 +277,8 @@ function TableClients(): React.JSX.Element {
         throw new Error(errorMsg);
       }
 
-      let totalCount = 0;
-      if (data.data.total_count > 0 && data.data.client_list.length > 0) {
+      const totalCount = data.data.total_count;
+      if (data.data.client_list.length > 0) {
         const newPageCursor: PageCursor = {
           firstID: data.data.client_list[0].id,
           lastID: data.data.client_list.at(-1)!.id,
@@ -284,7 +286,8 @@ function TableClients(): React.JSX.Element {
         };
 
         pageCursor.current = newPageCursor;
-        totalCount = data.data.total_count;
+      } else {
+        pageCursor.current = null;
       }
 
       setTotalRowCount(totalCount);
@@ -316,7 +319,9 @@ function TableClients(): React.JSX.Element {
     }
 
     enqueueSnackbar(t('Delete client {{id}} {{client_ip}} successfully.', { id, client_ip: clientIP }), { variant: 'success' });
-  }, [t, enqueueSnackbar]);
+    pageCursor.current = null;
+    await queryClient.invalidateQueries({ queryKey: ['table-data'] });
+  }, [t, enqueueSnackbar, queryClient]);
 
   const renderRowMenuItem = (closeMenu: () => void, row: MRTRow<ClientList>, table: MRTTableInstance<ClientList>): React.ReactNode[] => (
     [
@@ -383,10 +388,14 @@ function TableClients(): React.JSX.Element {
       : undefined,
     onColumnFilterFnsChange: setColumnFilterFns,
     onColumnFiltersChange: (filters) => {
+      pageCursor.current = null;
       setColumnFilters(filters);
+      setPagination(previous => ({ ...previous, pageIndex: 0 }));
     },
     onGlobalFilterChange: (filters: React.SetStateAction<string>) => {
+      pageCursor.current = null;
       setGlobalFilter(filters);
+      setPagination(previous => ({ ...previous, pageIndex: 0 }));
     },
     onPaginationChange: (updaterOrValue) => {
       const newPagination =
@@ -498,6 +507,7 @@ function TableClients(): React.JSX.Element {
       <div className="dw-mobile-list-toolbar">
         <input ref={mobileIpRef} aria-label={t('Client IP')} placeholder={t('Client IP')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileIp(); }} />
         <button type="button" onClick={applyMobileIp}>{t('Search')}</button>
+        <button type="button" disabled={isRefetching} onClick={() => { pageCursor.current = null; void refetch(); }}>{t('Refresh Data')}</button>
         <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
       </div>
       {isError ? <div className="dw-mobile-empty" role="alert">{errorMsg}</div> : null}

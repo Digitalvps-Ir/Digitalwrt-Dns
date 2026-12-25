@@ -25,6 +25,7 @@ import {
   QueryClientProvider,
   keepPreviousData,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query';
 
 import { type DomainList, type QueryLogsParams, smartdnsServer } from '@/lib/backend/server';
@@ -213,6 +214,7 @@ function TableQueryLogs(): React.JSX.Element {
   );
 
   const { checkSessionError } = useUser();
+  const queryClient = useQueryClient();
   const [columnFilters, setColumnFilters] = useState<MRTColumnFiltersState>(
     [],
   );
@@ -418,8 +420,8 @@ function TableQueryLogs(): React.JSX.Element {
         throw new Error(errorMsg);
       }
 
-      let totalCount = 0;
-      if (data.data.total_count > 0 && data.data.domain_list.length > 0) {
+      const totalCount = data.data.total_count;
+      if (data.data.domain_list.length > 0) {
         const newPageCursor: PageCursor = {
           firstID: data.data.domain_list[0].id,
           lastID: data.data.domain_list.at(-1)!.id,
@@ -427,7 +429,8 @@ function TableQueryLogs(): React.JSX.Element {
         };
 
         pageCursor.current = newPageCursor;
-        totalCount = data.data.total_count;
+      } else {
+        pageCursor.current = null;
       }
 
       setTotalRowCount(totalCount)
@@ -493,7 +496,9 @@ function TableQueryLogs(): React.JSX.Element {
     }
 
     enqueueSnackbar(t('Delete query log {{id}} {{domain}} successfully.', { id, domain }), { variant: 'success' });
-  }, [t, enqueueSnackbar]);
+    pageCursor.current = null;
+    await queryClient.invalidateQueries({ queryKey: ['table-data'] });
+  }, [t, enqueueSnackbar, queryClient]);
 
   const renderRowMenuItem = (closeMenu: () => void, row: MRTRow<DomainList>, table: MRTTableInstance<DomainList>): React.ReactNode[] => (
     [
@@ -617,10 +622,12 @@ function TableQueryLogs(): React.JSX.Element {
     onColumnFiltersChange: (filters) => {
       pageCursor.current = null;
       setColumnFilters(filters);
+      setPagination(previous => ({ ...previous, pageIndex: 0 }));
     },
     onGlobalFilterChange: (filters: React.SetStateAction<string>) => {
       pageCursor.current = null;
       setGlobalFilter(filters);
+      setPagination(previous => ({ ...previous, pageIndex: 0 }));
     },
     onPaginationChange: (updaterOrValue) => {
       const newPagination =
@@ -738,6 +745,7 @@ function TableQueryLogs(): React.JSX.Element {
       <div className="dw-mobile-list-toolbar">
         <input ref={mobileDomainRef} aria-label={t('Domain')} placeholder={t('Domain')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileDomain(); }} />
         <button type="button" onClick={applyMobileDomain}>{t('Search')}</button>
+        <button type="button" disabled={isRefetching} onClick={() => { pageCursor.current = null; void refetch(); }}>{t('Refresh Data')}</button>
         <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
       </div>
       {isError ? <div className="dw-mobile-empty" role="alert">{errorMsg}</div> : null}
