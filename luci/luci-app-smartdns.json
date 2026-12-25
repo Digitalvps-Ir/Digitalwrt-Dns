@@ -1,20 +1,13 @@
 {
   "admin/services/smartdns": {
     "title": "DigitalWRT DNS",
-    "order": 60,
     "action": {
       "type": "view",
-      "path": "smartdns/smartdns"
+      "path": "smartdns/smartdns_x28_full"
     },
     "depends": {
       "acl": ["luci-app-smartdns"],
       "uci": {"smartdns": true}
-    }
-  },
-  "admin/services/smartdns/log": {
-    "action": {
-      "type": "view",
-      "path": "smartdns/log"
     }
   }
 }

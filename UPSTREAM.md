@@ -6,4 +6,4 @@
 The two upstream license files remain in `core/LICENSE` and `ui/LICENSE`. DigitalWRT DNS modifications are documented in this repository.
 
 - LuCI integration: `luci/smartdns_x28_full.js` is based on the GPL-3.0 SmartDNS LuCI view installed on the X28. It retains the upstream copyright and license notice. The embedded dashboard and SSO helper are DigitalWRT DNS additions.
-- LuCI menu: `luci/luci-app-smartdns.json` retains the upstream route, ACL and UCI identifiers from `pymumu/luci-app-smartdns`; only its visible title is changed. The upstream LuCI package is GPL-3.0-or-later.
+- LuCI menu: `luci/luci-app-smartdns.json` matches the X28's installed menu route, view path, ACL and UCI identifiers; only its visible title is changed. The original LuCI package is GPL-3.0-or-later.
