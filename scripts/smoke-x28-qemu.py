@@ -90,7 +90,15 @@ def main():
                 except urllib.error.HTTPError as error:
                     if error.code not in (401, 403):
                         raise RuntimeError(f"protected API returned HTTP {error.code}") from error
-                print("PASS: ARM64 resolver answered local DNS; API version responded; protected API rejected anonymous access")
+                try:
+                    urllib.request.urlopen(
+                        f"http://127.0.0.1:{api_port}/api/tool/term", timeout=2
+                    )
+                    raise RuntimeError("command terminal endpoint remains available")
+                except urllib.error.HTTPError as error:
+                    if error.code != 404:
+                        raise RuntimeError(f"removed terminal returned HTTP {error.code}") from error
+                print("PASS: ARM64 DNS and API; anonymous access rejected; command terminal absent")
             except Exception:
                 log.flush()
                 log.seek(0)

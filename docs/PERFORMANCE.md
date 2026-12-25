@@ -51,3 +51,21 @@ Both experimental binaries started together under QEMU user-mode ARM64 with the 
 The probe `.ipk` was accepted by `opkg --noaction`, installed only under `/usr/lib/digitalwrt-dns-x28-probe/`, and its installed file hashes matched the cross-build. The sidecar resolver and API started on loopback ports `15353` and `16080` while the original SmartDNS process retained PID `6612`. A TCP DNS request for a local test override returned `192.0.2.1`; the public API version returned HTTP 200 and the protected DigitalWRT endpoint returned HTTP 401 without a session. The active port 53 still resolved a public domain. The sidecar was stopped and its package removed. The original engine and plugin hashes were unchanged before and after the probe.
 
 One simultaneous process sample showed **10,280 KiB RSS** for active SmartDNS and **10,096 KiB RSS** for the sidecar. These processes had different configurations and workloads. This result cannot establish a RAM improvement, a latency improvement, or suitability for replacing the active service.
+
+## Matched local-only comparison (2026-12-26)
+
+The installed engine/plugin pair and the candidate pair were started sequentially as sidecars with the same loopback ports, local test override, upstream line, cache setting, and 100 warmup plus 1,000 measured UDP queries per run. Each measurement used a native ARM64 client on the X28, so SSH forwarding latency was excluded. The query was answered locally; this test does not measure upstream DNS, 5G radio, cache misses, or production workload.
+
+| Run | Installed pair median / p95 | Candidate pair median / p95 |
+|---|---:|---:|
+| 1 | 181.8 / 299.4 µs | 145.5 / 274.2 µs |
+| 2 | 154.8 / 271.1 µs | 168.2 / 283.6 µs |
+| 3 | 131.1 / 247.4 µs | 162.8 / 297.8 µs |
+
+The runs overlap and do not establish lower latency. After one warm run, the installed sidecar was **9,668 KiB RSS** and the candidate was **10,056 KiB RSS**; those single snapshots do not establish lower RAM use either. The candidate must be improved and remeasured before replacing the active resolver. Both benchmark sidecars were stopped, their temporary files removed, and the original PID `6612` remained active.
+
+The benchmark client source is `scripts/bench-x28-udp.c`. It sends 100 warmup and 1,000 measured queries to an isolated loopback DNS service on port `15353`, checks the expected local override, then prints median and p95. It must not be used to claim real upstream or mobile-network latency.
+
+## Command-shell removal check (2026-12-26)
+
+After removing the command-shell route and PTY code from the candidate API plugin, the full native plugin suite passed **32 tests**. The rebuilt ARM64 pair passed QEMU DNS/API smoke checks. On the physical X28, the modified pair ran only on isolated loopback ports `15353` and `16080`: the local DNS override returned `192.0.2.1`, the version route returned HTTP 200, the protected product route returned HTTP 401 without a session, and `/api/tool/term` returned HTTP 404. The sidecar was stopped and its temporary files removed; the installed SmartDNS process remained PID `6612`. This validates the removal in the candidate, not in the still-active original plugin.

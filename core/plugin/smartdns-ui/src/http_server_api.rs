@@ -107,7 +107,6 @@ impl API {
         api.register(Method::GET, "/api/stats/daily-query-count", true, APIRoute!(API::api_stats_get_daily_query_count));
         api.register(Method::PUT, "/api/stats/refresh", true, APIRoute!(API::api_stats_refresh));
         api.register(Method::GET, "/api/whois", true, APIRoute!(API::api_whois));
-        api.register(Method::GET, "/api/tool/term", true, APIRoute!(API::api_tool_term));
         api
     }
 
@@ -1228,31 +1227,6 @@ impl API {
 
         let body = api_msg_gen_whois_info(&ret.unwrap());
         API::response_build(StatusCode::OK, body)
-    }
-
-    async fn api_tool_term(
-        this: Arc<HttpServer>,
-        _param: APIRouteParam,
-        mut req: Request<body::Incoming>,
-    ) -> Result<Response<Full<Bytes>>, HttpError> {
-        if this.get_conf().enable_terminal != true {
-            return API::response_error(StatusCode::FORBIDDEN, "Terminal is disabled.");
-        }
-
-        if hyper_tungstenite::is_upgrade_request(&req) {
-            let (response, websocket) = hyper_tungstenite::upgrade(&mut req, None)
-                .map_err(|e| HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-            tokio::spawn(async move {
-                if let Err(e) = http_server_stream::serve_term(websocket).await {
-                    dns_log!(LogLevel::DEBUG, "Error in websocket connection: {e}");
-                }
-            });
-
-            Ok(response)
-        } else {
-            return API::response_error(StatusCode::BAD_REQUEST, "Need websocket upgrade.");
-        }
     }
 
     async fn call_blocking<F, R>(

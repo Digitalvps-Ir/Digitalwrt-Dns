@@ -2,6 +2,13 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI releases are separate from resolver releases.
 
+## Unreleased — X28 engine candidate
+
+- Built a separate ARM64 resolver/API probe package and checked it on the X28 without replacing the active DNS service.
+- Removed the API command-shell route and its PTY implementation. The UI compatibility path continues to show logs only.
+- Passed 32 native plugin tests, ARM64 QEMU smoke checks, and an isolated physical X28 smoke check. The removed route returned HTTP 404 on the candidate.
+- Measured local DNS latency and process RSS against the installed pair. The candidate has not demonstrated lower RAM use or latency, so it remains experimental.
+
 ## 1.0.0 — 2026-12-25
 
 - Unified visible dashboard and LuCI branding as DigitalWRT DNS.
