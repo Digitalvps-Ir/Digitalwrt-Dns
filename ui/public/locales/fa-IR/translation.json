@@ -77,6 +77,7 @@
   "Close": "بستن",
   "Cache Hit Rate": "نرخ پاسخ از حافظهٔ نهان",
   "Cache Number": "تعداد پاسخ‌های ذخیره‌شده",
+  "Cache Memory Size": "حجم حافظهٔ نهان",
   "Cached Domains": "دامنه‌های ذخیره‌شده",
   "Query Per Second": "درخواست در ثانیه",
   "Average Query Time": "میانگین زمان پاسخ",

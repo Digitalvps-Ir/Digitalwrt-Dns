@@ -148,9 +148,9 @@ export function MetricsCards(): React.JSX.Element {
         <div className="dw-detail dw-detail-last">
           <span>{t('Average Query Time')}</span>
           <strong dir="ltr">{Number(metrics?.avg_query_time ?? 0).toLocaleString()} <em>ms</em></strong>
-          <small>{t('Cache Number')}: {size2str(metrics?.cache_memory_size ?? 0)}</small>
+          <small>{t('Cache Memory Size')}: {size2str(metrics?.cache_memory_size ?? 0)}</small>
           <div className="dw-detail-actions">
-            <button type="button" onClick={() => setCacheDialogOpen(true)}>{t('Cache Number')}</button>
+            <button type="button" onClick={() => setCacheDialogOpen(true)}>{t('Cached Domains')}</button>
             <button type="button" disabled={clearingCache} onClick={() => { void clearCache(); }}>{t('Clear Cache')}</button>
           </div>
         </div>
