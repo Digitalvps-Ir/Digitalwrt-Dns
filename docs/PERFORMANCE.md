@@ -37,3 +37,11 @@ The resolver and Rust plugin binaries on the router are still the original Smart
 The production static export measured **4,640 KiB** (`du -sk ui/out`), compared with **5,188 KiB** for the first local development build. Removing two unused error images accounts for 400 KiB of the change; the package also no longer declares the chart libraries replaced by native bars.
 
 On the same X28 DU, the webroot measured **5,092 KiB before** this deployment and **4,708 KiB after** the final UI-only installation, a reduction of **384 KiB (7.5%)**. The pre-deployment webroot and the new UI both retain the LuCI SSO helper. A verified backup archive is on the workstation, and the installer kept a router-side rollback directory. SmartDNS retained PID `6571` through the UI swaps; a local DNS lookup succeeded. These measurements do not show reduced resolver RSS, CPU use or query latency.
+
+## UI 1.0.0 and X28 cross-build (2026-12-26)
+
+The installed UI 1.0.0 webroot on X28 measured **4,396 KiB**, compared with **4,784 KiB** for the immediate previous UI backup. This is a **388 KiB (8.1%)** decrease for those two router directories. The active resolver was still the installed SmartDNS process. A single live sample showed `VmRSS` **10,200 KiB**, `MemAvailable` **131,516 KiB**, and load average **4.09/4.21/4.15**; it is not a before/after workload comparison.
+
+The experimental OpenWrt 23.05.5 `aarch64_generic` cross-build produced a stripped resolver of **604,744 bytes** and a size-profile API plugin of **4,680,048 bytes**. The installed binaries measured **5,714,720** and **4,675,952 bytes**, respectively. The experimental pair totals **5,284,792 bytes**, compared with **10,390,672 bytes** for those two installed files. These are file-size observations only. The new binaries have not replaced the router's active engine or plugin, so RAM, CPU, DNS latency, firmware ABI behavior and actual installed footprint are still unproven.
+
+Both experimental binaries started together under QEMU user-mode ARM64 with the SDK's musl root. A local DNS override returned the expected address, the public version endpoint responded, and an unauthenticated request to the protected DigitalWRT endpoint was rejected. This smoke check does not substitute for testing on the physical X28.

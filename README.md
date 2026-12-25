@@ -26,7 +26,7 @@ The release provides two **UI-only** archives with identical web assets:
 - `install-ui-openwrt.sh` for reversible OpenWrt UI deployment
 - `SHA256SUMS` for file verification
 
-The [installer](scripts/install-ui-openwrt.sh) backs up the current UI, preserves the X28 LuCI SSO helper if present, and switches the webroot without restarting DNS. It requires the archive and its expected SHA-256 digest. See the [installation guide](docs/INSTALL.fa.md) before use. A target-specific `.ipk`/`.apk` is **not available yet**; the inherited upstream package templates do not constitute a DigitalWRT DNS binary release.
+The [installer](scripts/install-ui-openwrt.sh) backs up the current UI, preserves the X28 LuCI SSO helper if present, and switches the webroot without restarting DNS. It requires the archive and its expected SHA-256 digest. See the [installation guide](docs/INSTALL.fa.md) before use. A target-specific production `.ipk`/`.apk` is **not available yet**; the inherited upstream package templates and the local sidecar probe do not constitute a DigitalWRT DNS binary release.
 
 ## Source layout
 

@@ -3,6 +3,8 @@
 **/out/
 **/target/
 **/.cache/
+**/__pycache__/
+*.pyc
 dist/
 docs/codebase/.codebase-scan.txt
 *.log
