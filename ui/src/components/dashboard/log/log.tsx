@@ -1,21 +1,21 @@
 "use client";
 
-import { Alert, Box, Button, Card, MenuItem, Select, type SelectChangeEvent, useTheme, useMediaQuery } from '@mui/material';
+import { Alert, Box, MenuItem, Select, type SelectChangeEvent, useTheme, useMediaQuery } from '@mui/material';
 import * as React from 'react';
 import { LazyLog } from "@melloware/react-logviewer";
 import { authClient } from '@/lib/auth/client';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/hooks/use-user';
-import { Stack } from '@mui/system';
 import { smartdnsServer } from '@/lib/backend/server';
 import { useTranslation } from 'react-i18next';
 import { removeColorCodes } from '@/lib/utils';
 
 export interface LogLevelProps {
   onLogLevelChange?: (level: string) => void;
+  disabled?: boolean;
 }
 
-export function LogLevel({ onLogLevelChange }: LogLevelProps): React.JSX.Element {
+export function LogLevel({ onLogLevelChange, disabled = false }: LogLevelProps): React.JSX.Element {
 
   const { t } = useTranslation();
 
@@ -68,7 +68,7 @@ export function LogLevel({ onLogLevelChange }: LogLevelProps): React.JSX.Element
   }
 
   return (
-    <Select onChange={handleSelect} size="small" value={logLevel}>
+    <Select inputProps={{ 'aria-label': t('Log level') }} disabled={disabled} onChange={handleSelect} size="small" value={logLevel}>
       <MenuItem value="debug">{t('Debug')}</MenuItem>
       <MenuItem value="info">{t('Info')}</MenuItem>
       <MenuItem value="notice">{t('Notice')}</MenuItem>
@@ -81,14 +81,15 @@ export function LogLevel({ onLogLevelChange }: LogLevelProps): React.JSX.Element
 
 export function Log(): React.JSX.Element {
   const logRef = React.useRef<LazyLog>(null);
-  const textRef = React.useRef<HTMLDivElement>(null);
   const controlLogRef = React.useRef<((event: number, data: string) => void) | null>(null);
   const [logType, setLogType] = React.useState('runlog');
   const [isPaused, setIsPaused] = React.useState(false);
-  const [lineCount, setLineCount] = React.useState(0);
-  const [notBottomCount, setNotBottomCount] = React.useState(0);
+  const [hasLines, setHasLines] = React.useState(false);
   const maxLines = 2000;
   const [autoFollow, setAutoFollow] = React.useState(true);
+  const [streamState, setStreamState] = React.useState<'connecting' | 'live' | 'paused' | 'offline'>('connecting');
+  const [streamError, setStreamError] = React.useState('');
+  const [reconnectId, setReconnectId] = React.useState(0);
   const { checkSessionError } = useUser();
   const router = useRouter();
   const socketRef = React.useRef<WebSocket | null>(null);
@@ -97,12 +98,11 @@ export function Log(): React.JSX.Element {
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('md'));
 
   React.useEffect(() => {
+    let disposed = false;
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     let api_url = `${protocol}://${window.location.host}/api/log/stream`;
-    let log_type_message = t('Run Log');
     if (logType === "auditlog") {
       api_url = `${protocol}://${window.location.host}/api/log/audit/stream`;
-      log_type_message = t('Audit Log');
     }
 
     const socket = new WebSocket(api_url);
@@ -129,7 +129,7 @@ export function Log(): React.JSX.Element {
         const count = lines.length;
         logRef.current.appendLines(lines);
         logRef.current.state.lines = logRef.current.state.lines.slice(-maxLines);
-        setLineCount(count);
+        if (count > 0) setHasLines(true);
       }
     }
 
@@ -174,6 +174,7 @@ export function Log(): React.JSX.Element {
     }
 
     const controlLog = (event: number, data: string): void => {
+      if (socket.readyState !== WebSocket.OPEN) return;
       switch (event) {
         case 1: {
           /* pause */
@@ -202,8 +203,6 @@ export function Log(): React.JSX.Element {
     }
     controlLogRef.current = controlLog;
 
-    appendLog("white", t('Connecting to {{logtype}} stream....\n', { logtype: log_type_message }));
-
     socket.onmessage = (event: MessageEvent) => {
       let data: ArrayBuffer;
       if (event.data instanceof ArrayBuffer) {
@@ -230,7 +229,7 @@ export function Log(): React.JSX.Element {
     };
 
     socket.onopen = () => {
-      appendLog("white", t('Connected to {{logtype}} stream.\n', { logtype: log_type_message }));
+      setStreamState('live');
     };
 
     socket.onerror = () => {
@@ -244,28 +243,30 @@ export function Log(): React.JSX.Element {
       }).catch((_error: unknown) => {
         //NOOP
       });
-      appendLog("red", t('unexpected socket close\n'));
     }
 
     socket.onclose = (event) => {
-      appendLog("white", t('Disconnected from {{logtype}} stream.\n', { logtype: log_type_message }));
-      if (event.code >= 4001 && event.code <= 4999) {
-        appendLog("red", t('Error') + " : " + t(event.reason) + "\n");
-      }
+      if (disposed) return;
+      setStreamState('offline');
+      setStreamError(event.code >= 4001 && event.code <= 4999
+        ? t(event.reason)
+        : t('Log stream disconnected. Reconnect to continue.'));
     }
 
     return () => {
+      disposed = true;
+      controlLogRef.current = null;
       if (socketRef.current) {
         socketRef.current.close();
         socketRef.current = null;
       }
     }
-  }, [t, logType, checkSessionError, router]);
+  }, [t, logType, checkSessionError, router, reconnectId]);
 
   const handleClearLog = (): void => {
     if (logRef.current) {
       logRef.current.clear();
-      setLineCount(0);
+      setHasLines(false);
     }
   };
 
@@ -294,7 +295,9 @@ export function Log(): React.JSX.Element {
 
   const handleButtonClick = (): void => {
     if (controlLogRef.current) {
+      if (socketRef.current?.readyState !== WebSocket.OPEN) return;
       setIsPaused(!isPaused);
+      setStreamState(isPaused ? 'live' : 'paused');
       if (isPaused) {
         controlLogRef.current(2, '');
       } else {
@@ -303,65 +306,48 @@ export function Log(): React.JSX.Element {
     }
   };
 
+  const changeStream = (event: SelectChangeEvent): void => {
+    logRef.current?.clear();
+    setHasLines(false);
+    setIsPaused(false);
+    setAutoFollow(true);
+    setStreamError('');
+    setStreamState('connecting');
+    setLogType(event.target.value);
+  };
+
   return (
-    <Card>
-      <Box sx={{
-        marginTop: '10px',
-        marginLeft: '20px',
-        marginRight: '20px',
-      }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          <Select
-            value={logType}
-            size="small"
-            onChange={(event: SelectChangeEvent) => {
-              if (socketRef.current) {
-                socketRef.current.close();
-                socketRef.current = null;
-              }
-              setLogType(event.target.value);
-            }}
-          >
+    <section className="dw-console-shell dw-log-shell" aria-label={t('Log')}>
+      <header className="dw-console-header">
+        <div>
+          <p className="dw-console-eyebrow">DigitalWRT DNS / LIVE</p>
+          <h1>{t('Log')}</h1>
+        </div>
+        <span className={`dw-console-status is-${streamState}`} role="status">
+          <i aria-hidden="true" />{t(streamState === 'live' ? 'Live' : streamState === 'paused' ? 'Paused' : streamState === 'connecting' ? 'Connecting' : 'Disconnected')}
+        </span>
+      </header>
+      <div className="dw-console-controls">
+        <div className="dw-console-selects">
+          <Select inputProps={{ 'aria-label': t('Log stream') }} value={logType} size="small" onChange={changeStream}>
             <MenuItem value="runlog">{t('Run Log')}</MenuItem>
             <MenuItem value="auditlog">{t('Audit Log')}</MenuItem>
           </Select>
-          <Button variant="contained"
-            size="small"
-            onClick={() => { handleButtonClick(); }}
-            color={isPaused ? 'secondary' : 'primary'}
-          >{isPaused ? t('Resume') : t('Pause')}</Button>
-          <Button variant="contained"
-            size="small"
-            onClick={() => { handleClearLog(); }}
-          >{t('Clear')}</Button>
-          <Button variant="contained"
-            size="small"
-            onClick={() => { handleCopyLog(); }}
-            disabled={lineCount === 0}
-          >{t('Copy')}</Button>
-          {logType === "runlog" && (<LogLevel onLogLevelChange={
-            (level: string) => {
-              if (controlLogRef.current) {
-                controlLogRef.current(3, level);
-              }
-            }
-          } />
-          )}
-        </Stack>
-      </Box>
-      <Box ref={textRef}
-        sx={{
-          width: '100%',
-          height: {
-            lg: 'calc(100vh - var(--MainNav-height) - var(--Footer-height) - 110px)',
-            xs: 'calc(100vh - var(--MainNav-height) - var(--Footer-height-mobile) - 110px)',
-          },
-          padding: '1rem',
-        }}
-      >
+          {logType === 'runlog' && <LogLevel disabled={streamState !== 'live'} onLogLevelChange={(level) => controlLogRef.current?.(3, level)} />}
+        </div>
+        <div className="dw-console-actions">
+          <button type="button" onClick={handleButtonClick} disabled={streamState === 'offline' || streamState === 'connecting'}>{isPaused ? t('Resume') : t('Pause')}</button>
+          <button type="button" onClick={handleClearLog} disabled={!hasLines}>{t('Clear')}</button>
+          <button type="button" onClick={() => { void handleCopyLog(); }} disabled={!hasLines}>{t('Copy')}</button>
+          {streamState === 'offline' && <button type="button" onClick={() => { setStreamState('connecting'); setStreamError(''); setReconnectId(id => id + 1); }}>{t('Reconnect')}</button>}
+        </div>
+      </div>
+      {streamError && <p className="dw-console-error" role="alert">{streamError}</p>}
+      <Box className="dw-log-output" dir="ltr">
+        {!hasLines && streamState === 'live' && <p className="dw-log-empty">{t('Waiting for new log events')}</p>}
         <LazyLog
           ref={logRef}
-          enableSearch={isLargeScreen}
+          enableSearch={isLargeScreen && hasLines}
           // text={logText}
           follow={autoFollow}
           selectableLines
@@ -369,28 +355,18 @@ export function Log(): React.JSX.Element {
           enableLineNumbers={isLargeScreen}
           onScroll={(scrollInfo) => {
             const { scrollTop, scrollHeight, clientHeight } = scrollInfo;
-            const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
-
-            if (isAtBottom) {
-              setAutoFollow(true);
-              if (notBottomCount !== 0) {
-                setNotBottomCount(0);
-              }
-            } else {
-              setNotBottomCount((prev) => prev + 1);
-              if (notBottomCount > 3) {
-                setAutoFollow(false);
-              }
-            }
+            setAutoFollow(scrollHeight - scrollTop - clientHeight < 50);
           }}
           style={{
             height: '100%',
             width: '100%',
-            fontFamily: 'monospace',
-            fontSize: '13px'
+            background: '#101722',
+            color: '#e8eef8',
+            fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+            fontSize: '13px',
           }}
         />
       </Box>
-    </Card>
+    </section>
   );
 }

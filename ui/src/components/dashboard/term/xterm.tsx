@@ -6,8 +6,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { SerializeAddon } from "@xterm/addon-serialize";
-import { Alert, Box, SpeedDialAction, SpeedDialIcon } from '@mui/material';
-import SpeedDial from '@mui/material/SpeedDial';
+import { Alert, Box } from '@mui/material';
 
 import "@xterm/xterm/css/xterm.css";
 import KeyboardOptionKeyIcon from '@mui/icons-material/KeyboardOptionKey';
@@ -15,8 +14,10 @@ import TransitEnterexitIcon from '@mui/icons-material/TransitEnterexit';
 
 // Move getCtrlChar to outer scope for unicorn/consistent-function-scoping
 const getCtrlChar = (char: string): string => {
-  const code = char.toUpperCase().codePointAt(0) ?? 0;
-  return String.fromCodePoint(code - 64);
+  const code = char.toUpperCase().codePointAt(0);
+  return char.length === 1 && code !== undefined && code >= 64 && code <= 95
+    ? String.fromCodePoint(code - 64)
+    : char;
 };
 
 import {
@@ -38,44 +39,26 @@ export function TerminalTable(): React.JSX.Element {
   const termRef = React.useRef<Terminal | null>(null);
   const sockRef = React.useRef<WebSocket | null>(null);
   const refreshWinSizeRef = React.useRef<RefreshWinSizeType | null>(null);
-  const speedDialRef = React.useRef<HTMLDivElement>(null);
-  const [open, setOpen] = React.useState(false);
   const ctrl = React.useRef(false);
   const alt = React.useRef(false);
   const [isCtrlPressed, setIsCtrlPressed] = React.useState(false);
   const [isAltPressed, setIsAltPressed] = React.useState(false);
+  const [connectionState, setConnectionState] = React.useState<'connecting' | 'live' | 'offline'>('connecting');
+  const [retryKey, setRetryKey] = React.useState(0);
   const { checkSessionError, setXtermSocket, setXtermBuff } = useUser();
   const hasInitialized = React.useRef(false);
   const { t } = useTranslation();
 
   const { user } = useUser();
+  const userRef = React.useRef(user);
+  const userId = user?.id;
   const isDisplayError = React.useMemo(() => user === null, [user]);
+
+  React.useEffect(() => { userRef.current = user; }, [user]);
 
   React.useEffect(() => {
     const handleResize = (): void => {
-      if (window.visualViewport) {
-        const keyboardHeight = window.innerHeight - window.visualViewport.height;
-        if (keyboardHeight > 20) {
-          if (terminalRef.current) {
-            terminalRef.current.style.height = `calc(${keyboardHeight}px + var(--Footer-height-mobile) + 24px)`;
-          }
-
-          if (speedDialRef.current) {
-            speedDialRef.current.style.bottom = `calc(${keyboardHeight}px - var(--Footer-height-mobile) + 8px)`;
-          }
-        } else {
-          if (terminalRef.current) {
-            terminalRef.current.style.height = "100%";
-          }
-          if (speedDialRef.current) {
-            speedDialRef.current.style.bottom = '16px';
-          }
-        }
-
-        if (refreshWinSizeRef.current) {
-          refreshWinSizeRef.current();
-        }
-      }
+      refreshWinSizeRef.current?.();
     };
 
     window.visualViewport?.addEventListener('resize', handleResize);
@@ -144,17 +127,28 @@ export function TerminalTable(): React.JSX.Element {
   }
 
   React.useEffect(() => {
-    if (hasInitialized.current) {
+    if (hasInitialized.current || !userRef.current) {
       return;
     }
 
+    let disposed = false;
     hasInitialized.current = true;
 
     const term = new Terminal(
       {
         smoothScrollDuration: 200,
-        scrollSensitivity: 5,
-        scrollback: 3500,
+        scrollSensitivity: 3,
+        scrollback: 1500,
+        fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+        fontSize: 13,
+        lineHeight: 1.35,
+        cursorBlink: false,
+        theme: {
+          background: '#101722',
+          foreground: '#e8eef8',
+          cursor: '#ff826e',
+          selectionBackground: '#465670',
+        },
       }
     );
     termRef.current = term;
@@ -199,24 +193,22 @@ export function TerminalTable(): React.JSX.Element {
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     let refreshWin = false;
 
-    if (user?.xtermSocket) {
-      const socket = user?.xtermSocket as WebSocket;
+    if (userRef.current?.xtermSocket) {
+      const socket = userRef.current.xtermSocket as WebSocket;
       if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-        sockRef.current = user.xtermSocket as WebSocket;
+        sockRef.current = socket;
         refreshWin = true;
         resumeTerm();
       } else {
-  socket.close();
-  setXtermSocket?.(null);
-        term.write("Resume session failed...\r\n");
+        socket.close();
+        setXtermSocket?.(null);
       }
     }
 
     if (!sockRef.current) {
-      term.write(t('Connecting to xterm server...\r\n'));
       const socket = new WebSocket(`${protocol}://${window.location.host}/api/tool/term`);
       sockRef.current = socket;
-  setXtermSocket?.(sockRef.current);
+      setXtermSocket?.(sockRef.current);
     }
 
     sockRef.current.onmessage = (event: MessageEvent) => {
@@ -260,100 +252,24 @@ export function TerminalTable(): React.JSX.Element {
     }
 
     sockRef.current.onopen = () => {
+      setConnectionState('live');
       term.clear();
       term.reset();
-      term.focus();
+      if (window.matchMedia('(pointer: fine)').matches) term.focus();
       addonfit.fit();
       setWinSize(term.cols, term.rows);
     };
 
     sockRef.current.onclose = () => {
-      term.write(t("Connection closed.\r\n"));
+      if (disposed) return;
+      setConnectionState('offline');
       sockRef.current = null;
     }
 
-    window.addEventListener('resize', () => {
-      addonfit.fit();
-      setWinSize(term.cols, term.rows);
-    })
-
-    window.addEventListener('beforeunload', () => {
+    const handleBeforeUnload = (): void => {
       sockRef.current?.close();
       sockRef.current = null;
-    })
-
-    terminalRef.current?.addEventListener('touchstart', (eventStart: TouchEvent) => {
-      const touch = eventStart.touches[0];
-      const startY = touch.clientY;
-      let isScrolling = false;
-
-      if (!terminalRef.current) {
-        return;
-      }
-
-      if (!termRef.current) {
-        return;
-      }
-
-      eventStart.preventDefault();
-      eventStart.stopPropagation();
-
-      terminalRef.current?.addEventListener('touchmove', (eventMove: TouchEvent) => {
-        eventMove.preventDefault();
-        eventMove.stopPropagation();
-        const touchMove = eventMove.touches[0];
-        const endY = touchMove.clientY;
-        const diffY = startY - endY;
-        if (!terminalRef.current) {
-          return;
-        }
-
-        if (!termRef.current) {
-          return;
-        }
-
-        if (diffY === 0) {
-          return;
-        }
-
-        if (diffY > 0) {
-          termRef.current.scrollLines(-Math.ceil(diffY / 30));
-        } else if (diffY < 0) {
-          termRef.current.scrollLines(Math.ceil(-diffY / 30));
-        }
-
-        isScrolling = true;
-      });
-
-      const handleTerminalTouchStart = (_eventEnd: TouchEvent): void => {
-        // NOOP
-      }
-
-      const handleTerminalTouchMove = (_eventEnd: TouchEvent): void => {
-        // NOOP
-      }
-
-      const handleTerminalTouchEnd = (_eventEnd: TouchEvent): void => {
-        // NOOP
-      }
-
-      terminalRef.current?.addEventListener('touchend', (eventEnd: TouchEvent) => {
-        eventEnd.preventDefault();
-        eventEnd.stopPropagation();
-        terminalRef.current?.removeEventListener('touchstart', handleTerminalTouchStart);
-        terminalRef.current?.removeEventListener('touchmove', handleTerminalTouchMove);
-        terminalRef.current?.removeEventListener('touchend', handleTerminalTouchEnd);
-
-        if (!termRef.current) {
-          return;
-        }
-
-        if (isScrolling) {
-          return;
-        }
-        termRef.current.focus();
-      });
-    })
+    };
 
     const refreshWinSize = (): void => {
       if (!termRef.current) {
@@ -363,9 +279,13 @@ export function TerminalTable(): React.JSX.Element {
       setWinSize(termRef.current.cols, termRef.current.rows);
     }
     refreshWinSizeRef.current = refreshWinSize;
+    const resizeObserver = new ResizeObserver(refreshWinSize);
+    if (terminalRef.current) resizeObserver.observe(terminalRef.current);
+    window.addEventListener('beforeunload', handleBeforeUnload);
 
     const processMessage = (data: ArrayBuffer): void => {
       const dataview = new DataView(data);
+      if (dataview.byteLength === 0) return;
       const type = dataview.getUint8(0);
       switch (type) {
         case 0: {
@@ -379,6 +299,7 @@ export function TerminalTable(): React.JSX.Element {
           break;
         }
         case 2: {
+          if (dataview.byteLength < 5) break;
           const cols = dataview.getUint16(1);
           const rows = dataview.getUint16(3);
           term.resize(cols, rows);
@@ -388,14 +309,15 @@ export function TerminalTable(): React.JSX.Element {
     }
 
     if (refreshWin) {
+      if (sockRef.current?.readyState === WebSocket.OPEN) setConnectionState('live');
       if (refreshWinSizeRef.current) {
         setWinSize(term.cols, term.rows + 10);
         addonfit.fit();
         refreshWinSizeRef.current();
       }
 
-      if (user?.xtermBuff) {
-        term.write(user.xtermBuff as Uint8Array);
+      if (userRef.current?.xtermBuff) {
+        term.write(userRef.current.xtermBuff as Uint8Array);
       }
     }
 
@@ -419,7 +341,7 @@ export function TerminalTable(): React.JSX.Element {
       };
       sockRef.current.onmessage = () => {
         // NOOP
-        if (user?.xtermBuff) {
+        if (userRef.current?.xtermBuff) {
           setXtermBuff?.(null);
         }
       };
@@ -433,6 +355,10 @@ export function TerminalTable(): React.JSX.Element {
     }
 
     return () => {
+      disposed = true;
+      resizeObserver.disconnect();
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      refreshWinSizeRef.current = null;
       socketSetBackgroupd();
       const strXterm = addonserialize.serialize();
       if (strXterm) {
@@ -442,20 +368,9 @@ export function TerminalTable(): React.JSX.Element {
       hasInitialized.current = false;
       term.dispose();
     }
-  }, [t, checkSessionError, router, user, setXtermSocket, setXtermBuff]);
+  }, [t, checkSessionError, router, userId, retryKey, setXtermSocket, setXtermBuff]);
 
-  const handleSpeedDialClick = (event: React.MouseEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    event.stopPropagation();
-    setOpen((prevOpen) => !prevOpen);
-    if (termRef.current) {
-      termRef.current.focus();
-    }
-  };
-
-  const handleSpeedDialActionClick = (id: ActionId) => (event: React.MouseEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    event.stopPropagation();
+  const handleAction = (id: ActionId): void => {
     switch (id) {
       case 'SELECT_ALL': {
         if (termRef.current) {
@@ -493,44 +408,28 @@ export function TerminalTable(): React.JSX.Element {
   };
 
   if (isDisplayError) {
-    if (user?.xtermSocket) {
-      const socket = user.xtermSocket as WebSocket;
-      socket.close();
-      setXtermSocket?.(null);
-    }
-    return <Alert severity="info">Please Refresh Page.</Alert>;
+    return <Alert severity="info">{t('Refresh the page to restore the terminal session.')}</Alert>;
   }
 
   return (
-    <Box sx={{ position: 'relative', height: '100%', width: '100%' }}>
-      <SpeedDial
-        ref={speedDialRef}
-        ariaLabel="Xterm ToolBar"
-        sx={{
-          position: 'absolute', bottom: 16, right: 16,
-        }}
-
-        icon={<SpeedDialIcon />}
-        onClick={handleSpeedDialClick}
-        open={open}
-        direction="up"
-      >
+    <section className="dw-console-shell dw-terminal-shell" aria-label={t('Terminal')}>
+      <header className="dw-console-header">
+        <div><p className="dw-console-eyebrow">DigitalWRT DNS / SHELL</p><h1>{t('Terminal')}</h1></div>
+        <span className={`dw-console-status is-${connectionState}`} role="status"><i aria-hidden="true" />{t(connectionState === 'live' ? 'Connected' : connectionState === 'connecting' ? 'Connecting' : 'Disconnected')}</span>
+      </header>
+      {connectionState === 'offline' && <div className="dw-console-notice" role="alert"><span>{t('Terminal connection is unavailable. Check whether terminal access is enabled, then reconnect.')}</span><button type="button" onClick={() => { sockRef.current?.close(); setXtermSocket?.(null); setConnectionState('connecting'); setRetryKey(value => value + 1); }}>{t('Reconnect')}</button></div>}
+      <Box className="dw-terminal-output" ref={terminalRef} dir="ltr" />
+      <div className="dw-terminal-keys" role="toolbar" aria-label={t('Terminal keys')}>
         {actions.map((action) => (
-          <SpeedDialAction
-            key={action.name}
-            tooltipTitle={action.name}
-            icon={action.icon}
-            onClick={handleSpeedDialActionClick(action.id)}
-          />
+          <button key={action.id} type="button" title={action.name} aria-label={action.name}
+            aria-pressed={action.id === 'CTRL' ? isCtrlPressed : action.id === 'ALT' ? isAltPressed : undefined}
+            className={(action.id === 'CTRL' && isCtrlPressed) || (action.id === 'ALT' && isAltPressed) ? 'is-active' : undefined}
+            disabled={connectionState !== 'live'}
+            onClick={() => handleAction(action.id)}>
+            {action.icon}<span>{action.id === 'SELECT_ALL' ? t('All') : action.name}</span>
+          </button>
         ))}
-      </SpeedDial>
-      <Box
-        ref={terminalRef}
-        sx={{
-          height: '100%',
-          width: '100%',
-        }}
-      />
-    </Box>
+      </div>
+    </section>
   );
 }

@@ -38,7 +38,7 @@ function renderFullDashboard() {
 	var origin = 'https://192.168.70.1:6080';
 	var frame = E('iframe', {
 		title: _('Full SmartDNS dashboard'),
-		src: origin + '/x28-luci-sso.html?build=0.1.0-preview.6',
+		src: origin + '/x28-luci-sso.html?build=0.1.0-preview.9',
 		style: 'display:block;width:100%;height:360px;border:0;background:transparent'
 	});
 	var slot = E('div', { id: 'smartdns_full_dashboard', style: 'width:100%;min-width:0;margin:0' });
