@@ -4,12 +4,12 @@
 
 | فایل | محتوا | دستگاه/کاربرد | وضعیت |
 |---|---|---|---|
-| `digitalwrt-dns-ui-<version>.tar.gz` | رابط ایستا | نصب روی OpenWrt دارای API و وب‌روت سازگار | ساخته و محلی آزموده شده |
+| `digitalwrt-dns-ui-<version>.tar.gz` | رابط ایستا | نصب روی OpenWrt دارای API و وب‌روت سازگار | نسخهٔ 1.0.0 روی X28 DU نصب و بررسی شد |
 | `digitalwrt-dns-ui-<version>.zip` | همان رابط ایستا | بازبینی در Windows/Linux و استخراج دستی | ساخته و محلی آزموده شده |
-| `install-ui-openwrt.sh` | نصب/بازگشت رابط | OpenWrt دارای API و وب‌روت سازگار | روی fixture و از نظر سازگاری shell دستگاه بررسی شده |
-| `digitalwrt-dns-luci.js` | نمای LuCI | جایگزینی پس از پشتیبان‌گیری در مسیر نمای فعلی | همراه رابط ساخته می‌شود |
-| `digitalwrt-dns-luci-sso.html` | ورود یکپارچهٔ LuCI | جایگزینی پس از پشتیبان‌گیری در وب‌روت | همراه رابط ساخته می‌شود |
-| `digitalwrt-dns-luci-menu.json` | عنوان منوی LuCI | فقط پس از تطبیق مسیرها و ACL با فایل دستگاه | همراه رابط ساخته می‌شود |
+| `install-ui-openwrt.sh` | نصب/بازگشت رابط | OpenWrt دارای API و وب‌روت سازگار | نصب زنده و بازگشت روی fixture آزموده شد |
+| `digitalwrt-dns-luci.js` | نمای LuCI | جایگزینی پس از پشتیبان‌گیری در مسیر نمای فعلی | روی X28 DU نصب و بررسی شد |
+| `digitalwrt-dns-luci-sso.html` | ورود یکپارچهٔ LuCI | جایگزینی پس از پشتیبان‌گیری در وب‌روت | روی X28 DU نصب و بررسی شد |
+| `digitalwrt-dns-luci-menu.json` | عنوان منوی LuCI | فقط پس از تطبیق مسیرها و ACL با فایل دستگاه | روی X28 DU نصب و بررسی شد |
 | `SHA256SUMS` | digest آرشیوها | تأیید دانلود | ساخته شده |
 | Source archive | منبع همین tag | توسعه‌دهنده | GitHub از tag می‌سازد |
 | `digitalwrt-dns_*.ipk` | هسته و افزونه برای OpenWrt مبتنی بر opkg | X28 با `aarch64_generic` | **هنوز ساخته و تأیید نشده** |
