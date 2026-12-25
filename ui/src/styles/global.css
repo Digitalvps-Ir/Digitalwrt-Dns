@@ -1,8 +1,18 @@
-/* Ship only the Latin weights used by the dashboard. Persian uses system fonts. */
+/* Ship only the Latin weights used by the dashboard. */
 @import '@fontsource/inter/latin-400.css';
 @import '@fontsource/inter/latin-500.css';
 @import '@fontsource/inter/latin-600.css';
 @import '@fontsource/inter/latin-700.css';
+
+/* One variable Arabic-script subset serves Persian at every UI weight. */
+@font-face {
+  font-family: 'DigitalWRT Persian';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC;
+}
 
 /* Variables */
 :root {
@@ -43,7 +53,7 @@ html.dw-luci-embedded body { overflow-x: hidden; }
   opacity: .10;
 }
 
-html[dir="rtl"] body { font-family: Tahoma, Inter, Arial, sans-serif; }
+html[dir="rtl"] body { font-family: 'DigitalWRT Persian', Inter, Arial, sans-serif; }
 html[dir="rtl"] input, html[dir="rtl"] textarea { text-align: start; }
 html[dir="rtl"] .MuiTableContainer-root { direction: rtl; }
 .MuiTableContainer-root { max-width: 100%; overflow-x: auto; }

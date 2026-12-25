@@ -36,7 +36,7 @@
           expiresAt: Date.now() + 540000
         }));
         sessionStorage.setItem('digitalwrt-luci-embed', '1');
-        location.replace('/dashboard?embed=luci&build=0.1.0-preview.3');
+        location.replace('/dashboard?embed=luci&build=0.1.0-preview.4');
       } catch {
         document.cookie = 'token=; Path=/api; Secure; Max-Age=0';
         status.textContent = 'Could not open the dashboard.';
