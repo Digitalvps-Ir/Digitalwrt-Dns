@@ -26,12 +26,13 @@ Architecture: aarch64_generic
 Maintainer: DigitalVPS
 Section: net
 Priority: optional
-Depends: libc, libgcc, libopenssl
+Depends: libc, libgcc1, libopenssl3
 Description: Isolated DigitalWRT DNS binaries for X28 DU acceptance testing; no service changes
 EOF
 printf '2.0\n' > "$tmp/debian-binary"
 tar -C "$tmp/control" --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -czf "$tmp/control.tar.gz" .
 tar -C "$tmp/data" --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -czf "$tmp/data.tar.gz" .
-(cd "$tmp" && ar Drcs "$ipk" debian-binary control.tar.gz data.tar.gz)
-ar t "$ipk"
+tar -C "$tmp" --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
+  -czf "$ipk" ./debian-binary ./data.tar.gz ./control.tar.gz
+tar -tzf "$ipk"
 sha256sum "$ipk"

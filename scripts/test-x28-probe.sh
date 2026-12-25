@@ -7,9 +7,9 @@ sdk_root=$(realpath "${2:?SDK root-armsr required}")
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-ar p "$ipk" debian-binary > "$tmp/debian-binary"
-ar p "$ipk" control.tar.gz > "$tmp/control.tar.gz"
-ar p "$ipk" data.tar.gz > "$tmp/data.tar.gz"
+tar -xOzf "$ipk" ./debian-binary > "$tmp/debian-binary"
+tar -xOzf "$ipk" ./control.tar.gz > "$tmp/control.tar.gz"
+tar -xOzf "$ipk" ./data.tar.gz > "$tmp/data.tar.gz"
 test "$(cat "$tmp/debian-binary")" = 2.0
 mkdir "$tmp/root"
 tar -C "$tmp/root" -xzf "$tmp/data.tar.gz"
