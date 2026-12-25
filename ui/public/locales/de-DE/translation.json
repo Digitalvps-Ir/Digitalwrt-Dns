@@ -17,7 +17,7 @@
   "Confirm password is required.": "Passwort zur Bestätigung angeben.",
   "Username is required.": "Benutzername fehlt.",
   "Password is required.": "Passwort fehlt.",
-  "Sign in smartdns dashboard.": "Anmelden am SmartDNS Dashboard",
+    "Sign in to DigitalWRT DNS.": "Bei DigitalWRT DNS anmelden",
   "Dashboard": "Dashboard",
   "Hourly Query Count": "Anfragen pro Stunde",
   "Query Count": "Anfragen",
@@ -126,7 +126,7 @@
   "Not implemented yet.": "Nicht Implementiert.",
   "Delete client {{id}} {{client_ip}} successfully.": "Client {{id}} {{client_ip}} gelöscht.",
   "Server request processing has been suspended, please check whether there is enough disk space.": "Bearbeitung unterbrochen. Prüfen Sie, ob genutz Platz auf dem Laufwerk ist.",
-  "Audit log is not enabled, please set `audit-enable` to `yes` in smartdns config file.": "Audit-Log is inaktiv. Setzen Sie `audit-enable` auf `yes` in der smartdns.conf-Datei.",
+    "Audit log is disabled. Enable audit-enable in DNS engine settings.": "Audit-Log ist inaktiv. Setzen Sie `audit-enable` in der DNS-Konfiguration auf `yes`.",
   "QPS": "QPS",
   "UI Version": "UI-Version",
   "Server Version": "Server-Version"

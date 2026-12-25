@@ -1,14 +1,16 @@
-name: UI preview
+name: DigitalWRT DNS UI
 
 on:
   push:
     paths:
       - 'ui/**'
+      - 'luci/**'
       - 'scripts/**'
       - '.github/workflows/ui.yml'
   pull_request:
     paths:
       - 'ui/**'
+      - 'luci/**'
       - 'scripts/**'
       - '.github/workflows/ui.yml'
   workflow_dispatch:

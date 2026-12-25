@@ -33,10 +33,6 @@ const defaultValues = { username: '', password: '' } satisfies Values;
 async function setupUserSettings(settings: Settings): Promise<void> {
   const user = await authClient.getUser();
   if (user.data && settings) {
-    if (settings?.enable_terminal !== 'true') {
-      user.data.sideNavVisibility.set('term', false);
-    }
-
     authClient.saveUserSettings();
   }
 }
@@ -97,7 +93,7 @@ export function SignInForm(): React.JSX.Element {
         <Stack spacing={1}>
           <Typography variant="h4">{t('Sign in')}</Typography>
           <Typography color="text.secondary" variant="body2">
-            {t('Sign in smartdns dashboard.')}
+            {t('Sign in to DigitalWRT DNS.')}
           </Typography>
         </Stack>
       </Stack>

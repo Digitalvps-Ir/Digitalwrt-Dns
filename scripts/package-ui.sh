@@ -47,7 +47,10 @@ tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
 mv -- "$tar_path.tmp" "$tar_path"
 mv -- "$zip_temp" "$zip_path"
 cp -- "$repo_dir/scripts/install-ui-openwrt.sh" "$dist_dir/install-ui-openwrt.sh"
-(cd "$dist_dir" && sha256sum "$base.tar.gz" "$base.zip" install-ui-openwrt.sh > SHA256SUMS)
+cp -- "$repo_dir/luci/smartdns_x28_full.js" "$dist_dir/digitalwrt-dns-luci.js"
+cp -- "$repo_dir/luci/x28-luci-sso.html" "$dist_dir/digitalwrt-dns-luci-sso.html"
+cp -- "$repo_dir/luci/luci-app-smartdns.json" "$dist_dir/digitalwrt-dns-luci-menu.json"
+(cd "$dist_dir" && sha256sum "$base.tar.gz" "$base.zip" install-ui-openwrt.sh digitalwrt-dns-luci.js digitalwrt-dns-luci-sso.html digitalwrt-dns-luci-menu.json > SHA256SUMS)
 
 printf 'UI-only archives created in %s\n' "$dist_dir"
 du -h "$tar_path" "$zip_path"

@@ -248,8 +248,11 @@ export function Log(): React.JSX.Element {
     socket.onclose = (event) => {
       if (disposed) return;
       setStreamState('offline');
+      const reason = event.reason.includes('Audit log is not enabled')
+        ? t('Audit log is disabled. Enable audit-enable in DNS engine settings.')
+        : t(event.reason);
       setStreamError(event.code >= 4001 && event.code <= 4999
-        ? t(event.reason)
+        ? reason
         : t('Log stream disconnected. Reconnect to continue.'));
     }
 

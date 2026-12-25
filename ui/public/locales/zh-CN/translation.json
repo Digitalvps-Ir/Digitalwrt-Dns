@@ -17,7 +17,7 @@
     "Confirm password is required.": "确认密码是必需的",
     "Username is required.": "用户名是必需的",
     "Password is required.": "密码是必需的",
-    "Sign in smartdns dashboard.": "登录 smartdns 仪表盘",
+    "Sign in to DigitalWRT DNS.": "登录 DigitalWRT DNS",
     "Dashboard": "仪表盘",
     "Hourly Query Count": "每小时查询次数",
     "Query Count": "查询次数",
@@ -137,7 +137,7 @@
 
     "Server request processing has been suspended, please check whether there is enough disk space.": "服务器请求处理已暂停，请检查是否有足够的磁盘空间。",
 
-    "Audit log is not enabled, please set `audit-enable` to `yes` in smartdns config file.": "审计日志未启用，请在smartdns配置文件中将 `audit-enable` 设置为 `yes`。",
+    "Audit log is disabled. Enable audit-enable in DNS engine settings.": "审计日志未启用，请在 DNS 配置中将 `audit-enable` 设置为 `yes`。",
 
     "QPS": "查询数",
     

@@ -75,20 +75,13 @@ html[dir="rtl"] .MuiTableContainer-root { direction: rtl; }
 .dw-console-selects .MuiOutlinedInput-notchedOutline { border-color: #51627b; }
 .dw-console-selects .MuiSelect-icon { color: #cbd6e4; }
 .dw-console-selects .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline { border-color: #ff9a86; }
-.dw-console-actions button, .dw-console-notice button, .dw-terminal-keys button { min-height: 40px; border: 1px solid #4d5e75; border-radius: 9px; background: #1d2b40; color: #e8eef8; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; padding: 0 13px; transition: background-color 120ms ease, border-color 120ms ease; }
-.dw-console-actions button:hover, .dw-console-notice button:hover, .dw-terminal-keys button:hover { background: #283b56; border-color: #ff9a86; }
-.dw-console-actions button:disabled, .dw-terminal-keys button:disabled { opacity: .48; cursor: default; }
+.dw-console-actions button { min-height: 40px; border: 1px solid #4d5e75; border-radius: 9px; background: #1d2b40; color: #e8eef8; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; padding: 0 13px; transition: background-color 120ms ease, border-color 120ms ease; }
+.dw-console-actions button:hover { background: #283b56; border-color: #ff9a86; }
+.dw-console-actions button:disabled { opacity: .48; cursor: default; }
 .dw-console-shell button:focus-visible, .dw-console-shell .MuiOutlinedInput-root:focus-within { outline: 2px solid #ff9a86; outline-offset: 2px; }
-.dw-console-error, .dw-console-notice { margin: 12px 18px; border: 1px solid #945154; border-radius: 9px; background: #332329; color: #ffd5d1; padding: 10px 13px; font-size: 13px; line-height: 1.6; }
-.dw-console-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dw-console-error { margin: 12px 18px; border: 1px solid #945154; border-radius: 9px; background: #332329; color: #ffd5d1; padding: 10px 13px; font-size: 13px; line-height: 1.6; }
 .dw-log-output { position: relative; height: min(70dvh, 760px); min-height: 320px; margin: 12px; overflow: hidden; border: 1px solid #34445a; border-radius: 10px; background: #101722; }
 .dw-log-empty { position: absolute; z-index: 1; inset: 52px 16px auto; margin: 0; color: #aab9ce; text-align: center; font-size: 13px; pointer-events: none; }
-.dw-terminal-output { box-sizing: border-box; height: min(68dvh, 720px); min-height: 340px; min-width: 0; width: 100%; padding: 12px; overflow: hidden; background: #101722; direction: ltr; }
-.dw-terminal-output .xterm { height: 100%; max-width: 100%; }
-.dw-terminal-keys { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px; border-top: 1px solid #34445a; background: #121e2e; scrollbar-width: thin; }
-.dw-terminal-keys button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 0 auto; min-height: 44px; }
-.dw-terminal-keys button svg { width: 16px; height: 16px; }
-.dw-terminal-keys button.is-active { color: #ffbcac; border-color: #ff826e; background: #463340; }
 @media (max-width: 600px) {
   .dw-console-shell { border-radius: 14px; }
   .dw-console-header { padding: 14px; }
@@ -99,9 +92,6 @@ html[dir="rtl"] .MuiTableContainer-root { direction: rtl; }
   .dw-console-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dw-console-actions button { min-width: 0; min-height: 42px; padding-inline: 5px; }
   .dw-log-output { height: min(62dvh, 580px); margin: 8px; }
-  .dw-terminal-output { height: min(60dvh, 620px); min-height: 320px; padding: 8px; }
-  .dw-terminal-keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
-  .dw-terminal-keys button { flex-direction: column; gap: 1px; min-width: 0; min-height: 50px; padding: 3px 1px; font-size: 10px; }
 }
 
 /* DigitalWRT DNS dashboard: one operational surface instead of six SmartDNS tiles. */

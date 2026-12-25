@@ -1,15 +1,15 @@
 # DigitalWRT DNS
 
-DigitalWRT DNS is a Persian-first, RTL dashboard and ongoing development of [SmartDNS](https://github.com/pymumu/smartdns) for OpenWrt. English is available in the interface. The source preserves the upstream DNS engine and API compatibility while this project develops its own UI and backend.
+DigitalWRT DNS is a Persian-first, RTL DNS dashboard for OpenWrt. English is available in the interface. The source preserves compatibility with the installed DNS engine and API while this project develops its own UI and backend. [Upstream sources and licenses](UPSTREAM.md) are documented separately.
 
-> **Preview status:** The X28 DU currently runs this project's static dashboard with the existing SmartDNS engine and API. A DigitalWRT DNS resolver/plugin package has not been built or installed on the router. UI archives are **not firmware images** and do not replace OpenWrt.
+> **Release scope:** Version 1.0.0 is a DigitalWRT DNS **UI release**. Its static dashboard uses the compatible DNS engine and API already installed on OpenWrt. A separately built DigitalWRT DNS resolver/plugin package is not included. UI archives are **not firmware images** and do not replace OpenWrt.
 
 ## Start here
 
 | Document | Purpose |
 |---|---|
-| [راهنمای نصب و بازگشت](docs/INSTALL.fa.md) | Install the UI preview, verify it, and restore the previous UI |
-| [پیش‌نمایش و وضعیت صفحه‌ها](docs/PREVIEW.fa.md) | Live page map and current visual limits |
+| [راهنمای نصب و بازگشت](docs/INSTALL.fa.md) | Install the UI, verify it, and restore the previous UI |
+| [وضعیت صفحه‌ها](docs/PREVIEW.fa.md) | Page map and current visual limits |
 | [بسته‌ها و انتشار](docs/RELEASES.fa.md) | Download formats, compatibility, checksums, and release gates |
 | [توپولوژی](docs/TOPOLOGY.fa.md) | Router, clients, resolver, and upstream DNS paths |
 | [معماری](docs/ARCHITECTURE.fa.md) | C resolver, Rust API plugin, static UI, data flow, and trust boundaries |
@@ -19,7 +19,7 @@ DigitalWRT DNS is a Persian-first, RTL dashboard and ongoing development of [Sma
 
 ## Downloads
 
-The preview release provides two **UI-only** archives with identical web assets:
+The release provides two **UI-only** archives with identical web assets:
 
 - `digitalwrt-dns-ui-<version>.tar.gz` for OpenWrt/Linux installation
 - `digitalwrt-dns-ui-<version>.zip` for inspection or extraction on desktop systems
@@ -30,7 +30,7 @@ The [installer](scripts/install-ui-openwrt.sh) backs up the current UI, preserve
 
 ## Source layout
 
-- `core/`: SmartDNS C resolver, Rust UI/API plugin, OpenWrt and LuCI packaging (GPL-3.0-or-later)
+- `core/`: inherited C resolver, Rust UI/API plugin, OpenWrt and LuCI packaging (GPL-3.0-or-later)
 - `ui/`: Next.js dashboard source (MIT)
 - `scripts/`: UI archive builder and reversible OpenWrt installer
 - `docs/`: user guides, design, performance and codebase notes
@@ -41,11 +41,11 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
-The working X28 at `192.168.70.1` runs the DigitalWRT DNS static dashboard with its existing SmartDNS engine and API. The new Rust plugin endpoint is source-tested but is not installed on the router. No router credentials belong in this repository.
+The working X28 at `192.168.70.1` runs the DigitalWRT DNS static dashboard with its existing DNS engine and API. The new Rust plugin endpoint is source-tested but is not installed on the router. No router credentials belong in this repository.
 
 ## Release status
 
-The 0.1.0-preview.9 UI gives live logs and the interactive terminal a shared, responsive console design. It adds explicit connection status and retry controls, fixes terminal resize and event-listener leaks, and reduces terminal scrollback memory. It retains the filtering, pagination and refresh fixes, the self-hosted Vazirmatn Arabic-script subset for Persian text and Inter for Latin text, the corrected cache labels, the Persian RTL dashboard, English switch, compact history charts, mobile cards and LuCI embedded mode. Typecheck, lint, static build, archive checksum rejection and installer rollback are checked before deployment. The resolver and API plugin remain the existing SmartDNS binaries, so lower resolver RAM, CPU use and DNS latency have not been established. See [PERFORMANCE.md](docs/PERFORMANCE.md) and [LuCI integration](luci/README.fa.md). No target-built X28 engine package or production release is claimed yet.
+Version 1.0.0 makes DigitalWRT DNS the visible product name across the dashboard and LuCI view. The logs console is the sole terminal-style surface; `/dashboard/term` remains a compatibility path to the live logs. The command-shell UI and its xterm dependencies are removed. The release retains Persian RTL, English, mobile cards, compact charts, and LuCI embedded mode. The installed DNS engine and API are unchanged, so lower resolver RAM, CPU use and DNS latency have not been established. See [PERFORMANCE.md](docs/PERFORMANCE.md), [LuCI integration](luci/README.fa.md), and [release notes](docs/releases/v1.0.0.md).
 
 ## Contributing and support
 

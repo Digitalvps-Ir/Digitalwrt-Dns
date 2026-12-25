@@ -4,17 +4,15 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
 function CopyRight(): React.JSX.Element {
-  const { t } = useTranslation();
   return (
     <Typography variant="body2" color="textSecondary" align="center">
-      {t('Copyright')} © {new Date().getFullYear()} {t('Nick Peng. All rights reserved.')}
+      © {new Date().getFullYear()} DigitalWRT DNS
     </Typography>
   );
 }
 
 function Version(): React.JSX.Element {
   const [serverVersion, setServerVersion] = React.useState<string | null>(null);
-  const [uiVersion, setUiVersion] = React.useState<string | null>(null);
   const { t } = useTranslation();
 
   React.useEffect(() => {
@@ -23,16 +21,13 @@ function Version(): React.JSX.Element {
         return;
       }
 
-      const smartdnsVersion = version.data?.smartdns ?? null;
-      const smartdnsUIVersion = version.data?.smartdns_ui ?? null;
-      setServerVersion(smartdnsVersion);
-      setUiVersion(smartdnsUIVersion);
+      setServerVersion(version.data?.smartdns ?? null);
 
     }).catch((_error: unknown) => {
       // NOOP
     }
     );
-  }, [uiVersion, serverVersion]);
+  }, []);
 
 
   return (
@@ -47,8 +42,8 @@ function Version(): React.JSX.Element {
         },
       }}
     >
-      {t('UI Version')}: {uiVersion}<br />
-      {t('Server Version')}: {serverVersion}
+      DigitalWRT DNS 1.0.0<br />
+      {t('DNS engine version')}: {serverVersion ?? '—'}
     </Typography>
   );
 }
@@ -58,13 +53,13 @@ function Navs(): React.JSX.Element {
 
   return (
     <Stack direction="row" spacing={4}>
-      <Link href="https://pymumu.github.io/smartdns" color="inherit">
-        {t('Official Site')}
+      <Link href="https://github.com/Digitalvps-Ir/Digitalwrt-Dns" color="inherit">
+        {t('Project')}
       </Link>
-      <Link href="https://github.com/pymumu/smartdns" color="inherit">
-        {t('Source')}
+      <Link href="https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases" color="inherit">
+        {t('Releases')}
       </Link>
-      <Link href="https://github.com/pymumu/smartdns/issues" color="inherit">
+      <Link href="https://github.com/Digitalvps-Ir/Digitalwrt-Dns/issues" color="inherit">
         {t('Issues')}
       </Link>
     </Stack>

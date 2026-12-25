@@ -1,6 +1,6 @@
 # Security policy
 
-This project is in preview. The UI controls a DNS service and may expose query history, configuration and management actions; deploy it only through a trusted management network and HTTPS.
+The DigitalWRT DNS UI controls a DNS service and may expose query history, configuration and management actions; deploy it only through a trusted management network and HTTPS.
 
 ## Reporting
 
@@ -8,7 +8,7 @@ Please use GitHub's private vulnerability reporting for this repository when ava
 
 ## Supported versions
 
-Only the latest preview source is actively developed. No stable release or security support window is promised yet. The preview UI uses the installed SmartDNS API; security fixes to that binary require updating or replacing the underlying package, not only the static UI.
+Only the latest UI source and published release are actively developed. No fixed security support window is promised. The UI uses the installed SmartDNS API; security fixes to that binary require updating or replacing the underlying package, not only the static UI.
 
 ## Deployment safeguards
 

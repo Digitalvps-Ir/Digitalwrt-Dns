@@ -37,26 +37,26 @@ var pollAdded = false;
 function renderFullDashboard() {
 	var origin = 'https://192.168.70.1:6080';
 	var frame = E('iframe', {
-		title: _('Full SmartDNS dashboard'),
-		src: origin + '/x28-luci-sso.html?build=0.1.0-preview.9',
+		title: _('Full DigitalWRT DNS dashboard'),
+		src: origin + '/x28-luci-sso.html?build=1.0.0',
 		style: 'display:block;width:100%;height:360px;border:0;background:transparent'
 	});
-	var slot = E('div', { id: 'smartdns_full_dashboard', style: 'width:100%;min-width:0;margin:0' });
+	var slot = E('div', { id: 'digitalwrt_full_dashboard', style: 'width:100%;min-width:0;margin:0' });
 	var style = document.createElement('style');
-	style.textContent = '#view:has(#smartdns_full_dashboard) > .cbi-page-actions { position:static!important; bottom:auto!important; } #smartdns_full_dashboard { overflow:hidden; }';
+	style.textContent = '#view:has(#digitalwrt_full_dashboard) > .cbi-page-actions { position:static!important; bottom:auto!important; } #digitalwrt_full_dashboard { overflow:hidden; }';
 	slot.append(style, frame);
 	var sendAppearance = function () {
 		if (!frame.contentWindow) return;
 		var background = getComputedStyle(document.body).backgroundColor;
 		var color = background.match(/[\d.]+/g) || [];
 		var brightness = color.length >= 3 && !(background.startsWith('rgba') && Number(color[3]) === 0) ? (Number(color[0]) * .2126 + Number(color[1]) * .7152 + Number(color[2]) * .0722) : 255;
-		frame.contentWindow.postMessage({ kind: 'x28-smartdns-appearance', mode: brightness < 128 ? 'dark' : 'light' }, origin);
+		frame.contentWindow.postMessage({ kind: 'digitalwrt-appearance', mode: brightness < 128 ? 'dark' : 'light' }, origin);
 	};
 	frame.addEventListener('load', sendAppearance);
 	new MutationObserver(sendAppearance).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
 	window.addEventListener('message', function (event) {
 		if (event.origin !== origin || event.source !== frame.contentWindow ||
-			!event.data || event.data.kind !== 'x28-smartdns-height')
+			!event.data || event.data.kind !== 'digitalwrt-height')
 			return;
 		var height = Number(event.data.height);
 		var path = String(event.data.path || '');
@@ -69,14 +69,14 @@ function renderFullDashboard() {
 	});
 	var onReady = function (event) {
 		if (event.origin !== origin || event.source !== frame.contentWindow ||
-			!event.data || event.data.kind !== 'x28-smartdns-ready')
+			!event.data || event.data.kind !== 'digitalwrt-ready')
 			return;
 		window.removeEventListener('message', onReady);
 		fs.exec('/usr/libexec/smartdns-luci-dashboard', ['token']).then(function (res) {
 			var token = String(res.stdout || '').trim();
 			if (!/^[A-Za-z0-9._-]+$/.test(token))
 				throw new Error('Invalid token');
-			frame.contentWindow.postMessage({ kind: 'x28-smartdns-token', token: token }, origin);
+			frame.contentWindow.postMessage({ kind: 'digitalwrt-token', token: token }, origin);
 		}).catch(function () {
 			slot.replaceChildren(E('p', {}, _('Could not open the full dashboard.')));
 		});
@@ -112,9 +112,9 @@ function smartdnsRenderStatus(res) {
 	var dnsmasqServer = uci.get_first('dhcp', 'dnsmasq', 'server');
 
 	if (isRunning) {
-		renderHTML += "<span style=\"color:green;font-weight:bold\">SmartDNS - " + _("RUNNING") + "</span>";
+		renderHTML += "<span style=\"color:green;font-weight:bold\">DigitalWRT DNS - " + _("RUNNING") + "</span>";
 	} else {
-		renderHTML += "<span style=\"color:red;font-weight:bold\">SmartDNS - " + _("NOT RUNNING") + "</span>";
+		renderHTML += "<span style=\"color:red;font-weight:bold\">DigitalWRT DNS - " + _("NOT RUNNING") + "</span>";
 		if (smartdnsEnable === '1') {
 			renderHTML += "<br /><span style=\"color:red;font-weight:bold\">" + _("Please check the system logs and check if the configuration is valid.");
 			renderHTML += "</span>";
@@ -128,7 +128,7 @@ function smartdnsRenderStatus(res) {
 		uci.unload('dhcp');
 		uci.load('dhcp');
 		if (dnsmasqServer == undefined || dnsmasqServer.indexOf(matchLine) < 0) {
-			renderHTML += "<br /><span style=\"color:red;font-weight:bold\">" + _("Dnsmasq Forwarded To Smartdns Failure") + "</span>";
+			renderHTML += "<br /><span style=\"color:red;font-weight:bold\">" + _("Dnsmasq forwarding to DNS engine failed") + "</span>";
 		}
 	}
 
@@ -146,7 +146,7 @@ return view.extend({
 		var ss, so;
 		var servers, download_files;
 
-		m = new form.Map('smartdns', _('SmartDNS'));
+		m = new form.Map('smartdns', _('DigitalWRT DNS'));
 		m.title = '';
 		m.description = '';
 
@@ -196,19 +196,19 @@ return view.extend({
 		///////////////////////////////////////
 		// Basic Settings
 		///////////////////////////////////////
-		o = s.taboption("settings", form.Flag, "enabled", _("Enable"), _("Enable or disable smartdns server"));
+		o = s.taboption("settings", form.Flag, "enabled", _("Enable"), _("Enable or disable the DNS engine"));
 		o.rmempty = false;
 		o.default = o.disabled;
 
 		// server name;
-		o = s.taboption("settings", form.Value, "server_name", _("Server Name"), _("Smartdns server name"));
+		o = s.taboption("settings", form.Value, "server_name", _("Server Name"), _("DNS server name"));
 		o.placeholder = "server name";
 		o.datatype = "hostname";
 		o.rempty = true;
 
 		// Port;
 		o = s.taboption("settings", form.Value, "port", _("Local Port"),
-			_("Smartdns local server port, smartdns will be automatically set as main dns when the port is 53."));
+			_("Local DNS server port; port 53 sets it as the primary DNS resolver."));
 		o.placeholder = 53;
 		o.default = 53;
 		o.datatype = "port";
@@ -223,7 +223,7 @@ return view.extend({
 		// advanced settings;
 		///////////////////////////////////////
 		// Speed check mode;
-		o = s.taboption("advanced", form.Value, "speed_check_mode", _("Speed Check Mode"), _("Smartdns speed check mode."));
+		o = s.taboption("advanced", form.Value, "speed_check_mode", _("Speed Check Mode"), _("DNS speed check mode."));
 		o.rmempty = true;
 		o.placeholder = "default";
 		o.value("", _("default"));
@@ -264,7 +264,7 @@ return view.extend({
 
 		// response mode;
 		o = s.taboption("advanced", form.ListValue, "response_mode", _("Response Mode"),
-			_("Smartdns response mode, First Ping: return the first ping IP, Fastest IP: return the fastest IP, Fastest Response: return the fastest DNS response."));
+			_("DNS response mode: first ping, fastest IP, or fastest DNS response."));
 		o.rmempty = true;
 		o.placeholder = "default";
 		o.value("", _("default"));
@@ -282,7 +282,7 @@ return view.extend({
 		o.rmempty = false;
 		o.default = o.disabled;
 
-		o = s.taboption("advanced", form.Value, "tls_server_port", _("DOT Server Port"), _("Smartdns DOT server port."));
+		o = s.taboption("advanced", form.Value, "tls_server_port", _("DOT Server Port"), _("DNS-over-TLS server port."));
 		o.placeholder = 853;
 		o.default = 853;
 		o.datatype = "port";
@@ -298,7 +298,7 @@ return view.extend({
 		o.rmempty = true;
 		o.default = o.disabled;
 
-		o = s.taboption("advanced", form.Value, "doh_server_port", _("DOH Server Port"), _("Smartdns DOH server port."));
+		o = s.taboption("advanced", form.Value, "doh_server_port", _("DOH Server Port"), _("DNS-over-HTTPS server port."));
 		o.placeholder = 843;
 		o.default = 843;
 		o.datatype = "port";
@@ -500,8 +500,8 @@ return view.extend({
 
 		// include config
 		download_files = uci.sections('smartdns', 'download-file');
-		o = s.taboption("advanced", form.DynamicList, "conf_files", _("Include Config Files<br>/etc/smartdns/conf.d"),
-			_("Include other config files from /etc/smartdns/conf.d or custom path, can be downloaded from the download page."));
+		o = s.taboption("advanced", form.DynamicList, "conf_files", _("Include configuration files"),
+			_("Include other DNS configuration files or a custom path."));
 		for (var i = 0; i < download_files.length; i++) {
 			if (download_files[i].type == undefined) {
 				continue;
@@ -538,7 +538,7 @@ return view.extend({
 		o.rempty = true;
 
 		// Port;
-		o = s.taboption("seconddns", form.Value, "seconddns_port", _("Local Port"), _("Smartdns local server port"));
+		o = s.taboption("seconddns", form.Value, "seconddns_port", _("Local Port"), _("Local DNS server port"));
 		o.placeholder = 6553;
 		o.default = 6553;
 		o.datatype = "port";
@@ -689,14 +689,14 @@ return view.extend({
 		o.depends('enable_auto_update', '1');
 
 		o = s.taboption("files", form.FileUpload, "upload_conf_file", _("Upload Config File"),
-			_("Upload smartdns config file to /etc/smartdns/conf.d"));
+			_("Upload a DNS configuration file"));
 		o.rmempty = true
 		o.datatype = "file"
 		o.rempty = true
 		o.root_directory = "/etc/smartdns/conf.d"
 
 		o = s.taboption("files", form.FileUpload, "upload_list_file", _("Upload Domain List File"),
-			_("Upload domain list file to /etc/smartdns/domain-set"));
+			_("Upload a domain list file"));
 		o.rmempty = true
 		o.datatype = "file"
 		o.rempty = true
@@ -749,10 +749,10 @@ return view.extend({
 		}
 
 		so = ss.option(form.ListValue, "type", _("type"), _("File Type"));
-		so.value("list", _("domain list (/etc/smartdns/domain-set)"));
-		so.value("config", _("smartdns config (/etc/smartdns/conf.d)"));
-		so.value("ip-set", _("ip-set file (/etc/smartdns/ip-set)"));
-		so.value("other", _("other file (/etc/smartdns/download)"));
+		so.value("list", _("Domain list"));
+		so.value("config", _("DNS configuration"));
+		so.value("ip-set", _("IP set file"));
+		so.value("other", _("Other file"));
 		so.default = "list";
 		so.rempty = false;
 
@@ -781,7 +781,7 @@ return view.extend({
 		// custom settings;
 		///////////////////////////////////////
 		o = s.taboption("custom", form.TextValue, "custom_conf",
-			"", _("smartdns custom settings"));
+			"", _("Custom DNS settings"));
 		o.rows = 20;
 		o.cfgvalue = function (section_id) {
 			return fs.trimmed('/etc/smartdns/custom.conf');
@@ -796,7 +796,7 @@ return view.extend({
 		};
 
 		o = s.taboption("custom", form.Flag, "coredump", _("Generate Coredump"),
-			_("Generate Coredump file when smartdns crash, coredump file is located at /tmp/smartdns.xxx.core."));
+			_("Generate a core dump when the DNS engine crashes."));
 		o.rmempty = true;
 		o.default = o.disabled;
 
@@ -1114,7 +1114,7 @@ return view.extend({
 		}
 
 		// Speed check mode;
-		o = s.taboption("advanced", form.Value, "speed_check_mode", _("Speed Check Mode"), _("Smartdns speed check mode."));
+		o = s.taboption("advanced", form.Value, "speed_check_mode", _("Speed Check Mode"), _("DNS speed check mode."));
 		o.rmempty = true;
 		o.placeholder = "default";
 		o.value("", _("default"));
@@ -1211,8 +1211,8 @@ return view.extend({
 
 		// include config
 		download_files = uci.sections('smartdns', 'download-file');
-		o = s.taboption("advanced", form.DynamicList, "conf_files", _("Include Config Files<br>/etc/smartdns/conf.d"),
-			_("Include other config files from /etc/smartdns/conf.d or custom path, can be downloaded from the download page."));
+		o = s.taboption("advanced", form.DynamicList, "conf_files", _("Include configuration files"),
+			_("Include other DNS configuration files or a custom path."));
 		for (var i = 0; i < download_files.length; i++) {
 			if (download_files[i].type == undefined) {
 				continue;
@@ -1273,7 +1273,7 @@ return view.extend({
 		}
 
 		// Speed check mode;
-		o = s.taboption("forwarding", form.Value, "speed_check_mode", _("Speed Check Mode"), _("Smartdns speed check mode."));
+		o = s.taboption("forwarding", form.Value, "speed_check_mode", _("Speed Check Mode"), _("DNS speed check mode."));
 		o.rmempty = true;
 		o.placeholder = "default";
 		o.value("", _("default"));
@@ -1496,7 +1496,7 @@ return view.extend({
 		so.value("yes", _("Yes"));
 		so.value("no", _("No"));
 
-		so = ss.option(form.Value, "speed_check_mode", _("Speed Check Mode"), _("Smartdns speed check mode."));
+		so = ss.option(form.Value, "speed_check_mode", _("Speed Check Mode"), _("DNS speed check mode."));
 		so.rmempty = true;
 		so.placeholder = "default";
 		so.modalonly = true;
@@ -1693,16 +1693,16 @@ return view.extend({
 		////////////////
 		// Support
 		////////////////
-		s = m.section(form.TypedSection, "smartdns", _("Technical Support"),
-			_("If you like this software, please buy me a cup of coffee."));
+		s = m.section(form.TypedSection, "smartdns", _("DigitalWRT DNS support"),
+			_("Project documentation, releases, and issue tracking."));
 		s.anonymous = true;
 
 		o = s.option(form.Button, "web");
-		o.title = _("SmartDNS official website");
-		o.inputtitle = _("open website");
+		o.title = _("DigitalWRT DNS project");
+		o.inputtitle = _("Open project");
 		o.inputstyle = "apply";
 		o.onclick = function () {
-			window.open("https://pymumu.github.io/smartdns", '_blank');
+			window.open("https://github.com/Digitalvps-Ir/Digitalwrt-Dns", '_blank');
 		};
 
 		o = s.option(form.Button, "report");
@@ -1710,15 +1710,15 @@ return view.extend({
 		o.inputtitle = _("Report bugs");
 		o.inputstyle = "apply";
 		o.onclick = function () {
-			window.open("https://github.com/pymumu/smartdns/issues", '_blank');
+			window.open("https://github.com/Digitalvps-Ir/Digitalwrt-Dns/issues", '_blank');
 		};
 
-		o = s.option(form.Button, "Donate");
-		o.title = _("Donate to smartdns");
-		o.inputtitle = _("Donate");
+		o = s.option(form.Button, "Releases");
+		o.title = _("DigitalWRT DNS releases");
+		o.inputtitle = _("Open releases");
 		o.inputstyle = "apply";
 		o.onclick = function () {
-			window.open("https://pymumu.github.io/smartdns/#donate", '_blank');
+			window.open("https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases", '_blank');
 		};
 
 		o = s.option(form.DummyValue, "_restart", _("Restart Service"));

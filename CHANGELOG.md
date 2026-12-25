@@ -1,6 +1,13 @@
 # Changelog
 
-All notable DigitalWRT DNS changes are recorded here. This project is in preview; a UI preview is not a full resolver release.
+All notable DigitalWRT DNS changes are recorded here. UI releases are separate from resolver releases.
+
+## 1.0.0 — 2026-12-25
+
+- Unified visible dashboard and LuCI branding as DigitalWRT DNS.
+- Replaced the unused command-shell page with a compatibility view of live logs and removed xterm packages.
+- Updated project links, login copy, status text, and release documentation.
+- Preserved upstream license and engine/API identifiers required by the installed service.
 
 ## 0.1.0-preview.3 — 2026-12-24
 
