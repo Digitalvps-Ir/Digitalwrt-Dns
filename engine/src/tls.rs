@@ -6,11 +6,36 @@ use std::fs;
 use std::io::{self, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const MAX_HTTP_HEADERS: usize = 8_192;
 const MAX_DNS_REPLY: usize = 65_535;
+pub type TlsStream = StreamOwned<ClientConnection, TcpStream>;
+pub struct Pool {
+    streams: Mutex<Vec<TlsStream>>,
+    limit: usize,
+}
+
+impl Pool {
+    pub fn new(limit: usize) -> Self {
+        Self {
+            streams: Mutex::new(Vec::new()),
+            limit,
+        }
+    }
+
+    fn pop(&self) -> Option<TlsStream> {
+        self.streams.lock().unwrap().pop()
+    }
+
+    fn recycle(&self, stream: TlsStream) {
+        let mut available = self.streams.lock().unwrap();
+        if available.len() < self.limit {
+            available.push(stream);
+        }
+    }
+}
 
 pub fn config(extra_ca: Option<&Path>) -> io::Result<Arc<ClientConfig>> {
     let mut roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -37,7 +62,7 @@ fn connect(
     host: &str,
     timeout: Duration,
     config: Arc<ClientConfig>,
-) -> io::Result<StreamOwned<ClientConnection, TcpStream>> {
+) -> io::Result<TlsStream> {
     let socket = TcpStream::connect_timeout(&address, timeout)?;
     socket.set_read_timeout(Some(timeout))?;
     socket.set_write_timeout(Some(timeout))?;
@@ -52,8 +77,21 @@ pub fn dot(
     host: &str,
     timeout: Duration,
     config: Arc<ClientConfig>,
+    pool: &Pool,
 ) -> io::Result<Vec<u8>> {
+    if let Some(mut stream) = pool.pop() {
+        if let Ok(reply) = dot_exchange(&mut stream, query) {
+            pool.recycle(stream);
+            return Ok(reply);
+        }
+    }
     let mut stream = connect(address, host, timeout, config)?;
+    let reply = dot_exchange(&mut stream, query)?;
+    pool.recycle(stream);
+    Ok(reply)
+}
+
+fn dot_exchange(stream: &mut TlsStream, query: &[u8]) -> io::Result<Vec<u8>> {
     stream.write_all(&(query.len() as u16).to_be_bytes())?;
     stream.write_all(query)?;
     stream.flush()?;
@@ -78,12 +116,34 @@ pub fn doh(
     path: &str,
     timeout: Duration,
     config: Arc<ClientConfig>,
+    pool: &Pool,
 ) -> io::Result<Vec<u8>> {
+    if let Some(mut stream) = pool.pop() {
+        if let Ok((reply, keep_alive)) = doh_exchange(&mut stream, query, host, path) {
+            if keep_alive {
+                pool.recycle(stream);
+            }
+            return Ok(reply);
+        }
+    }
     let mut stream = connect(address, host, timeout, config)?;
+    let (reply, keep_alive) = doh_exchange(&mut stream, query, host, path)?;
+    if keep_alive {
+        pool.recycle(stream);
+    }
+    Ok(reply)
+}
+
+fn doh_exchange(
+    stream: &mut TlsStream,
+    query: &[u8],
+    host: &str,
+    path: &str,
+) -> io::Result<(Vec<u8>, bool)> {
     let mut payload = query.to_vec();
     payload[..2].copy_from_slice(&0u16.to_be_bytes());
     let header = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/dns-message\r\nAccept: application/dns-message\r\nAccept-Encoding: identity\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/dns-message\r\nAccept: application/dns-message\r\nAccept-Encoding: identity\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
         payload.len()
     );
     stream.write_all(header.as_bytes())?;
@@ -101,6 +161,7 @@ pub fn doh(
     let mut content_type = false;
     let mut content_length = None;
     let mut chunked = false;
+    let mut connection_close = status.starts_with("HTTP/1.0");
     loop {
         let line = read_http_line(&mut reader, &mut header_budget)?;
         if line.is_empty() {
@@ -119,6 +180,8 @@ pub fn doh(
                 content_length = value.parse::<usize>().ok();
             } else if name.eq_ignore_ascii_case("transfer-encoding") {
                 chunked = value.eq_ignore_ascii_case("chunked");
+            } else if name.eq_ignore_ascii_case("connection") {
+                connection_close = value.eq_ignore_ascii_case("close");
             }
         }
     }
@@ -157,7 +220,7 @@ pub fn doh(
         ));
     }
     reply[..2].copy_from_slice(&query[..2]);
-    Ok(reply)
+    Ok((reply, !connection_close))
 }
 
 fn read_http_line(reader: &mut impl Read, budget: &mut usize) -> io::Result<String> {

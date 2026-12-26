@@ -35,6 +35,13 @@ for provider in google cloudflare digitaldns; do
         # TCP DNS message: two-byte length, ID d017, example.com A/IN.
         printf '\000\035\320\027\001\000\000\001\000\000\000\000\000\000\007example\003com\000\000\001\000\001' |
             timeout 7 nc 127.0.0.1 "$port" | hexdump -C -n 16
+        if [ "$provider" = digitaldns ]; then
+            printf 'second query: '
+            printf '\000\035\320\027\001\000\000\001\000\000\000\000\000\000\007example\003com\000\000\001\000\001' |
+                timeout 7 nc 127.0.0.1 "$port" | hexdump -C -n 16
+            netstat -ant 2>/dev/null | grep '185.118.15.14' || true
+        fi
+        grep '^VmRSS:' "/proc/$pid/status" || true
         cleanup
         pid=
     done

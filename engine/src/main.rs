@@ -625,6 +625,7 @@ struct State {
     next_upstream: AtomicUsize,
     upstream_health: Vec<Mutex<UpstreamHealth>>,
     tls_config: Option<Arc<ClientConfig>>,
+    tls_pools: Vec<tls::Pool>,
     queries: AtomicU64,
     hits: AtomicU64,
     failures: AtomicU64,
@@ -714,6 +715,7 @@ impl State {
                     host,
                     self.config.timeout,
                     Arc::clone(self.tls_config.as_ref().unwrap()),
+                    &self.tls_pools[index],
                 ),
                 Upstream::Doh {
                     address,
@@ -726,6 +728,7 @@ impl State {
                     path,
                     self.config.timeout,
                     Arc::clone(self.tls_config.as_ref().unwrap()),
+                    &self.tls_pools[index],
                 ),
             };
             #[cfg(debug_assertions)]
@@ -862,6 +865,9 @@ fn main() -> io::Result<()> {
     } else {
         None
     };
+    let tls_pools = (0..config.upstreams.len())
+        .map(|_| tls::Pool::new(config.workers))
+        .collect();
     let mut cache = Cache::new(config.cache_entries, config.ttl_min, config.stale_seconds);
     if let Some(path) = &config.cache_file {
         if let Ok(metadata) = fs::metadata(path) {
@@ -883,6 +889,7 @@ fn main() -> io::Result<()> {
         next_upstream: AtomicUsize::new(0),
         upstream_health,
         tls_config,
+        tls_pools,
         queries: AtomicU64::new(0),
         hits: AtomicU64::new(0),
         failures: AtomicU64::new(0),

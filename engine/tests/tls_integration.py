@@ -32,16 +32,26 @@ def read_exact(connection, length: int) -> bytes:
     return bytes(data)
 
 
-def serve(listener: socket.socket, context: ssl.SSLContext, mode: str, stop: threading.Event) -> None:
+def serve(listener: socket.socket, context: ssl.SSLContext, mode: str, stop: threading.Event,
+          stats: dict[str, int]) -> None:
     listener.settimeout(0.1)
     while not stop.is_set():
         try:
             raw, _ = listener.accept()
         except socket.timeout:
             continue
-        try:
-            raw.settimeout(1)
-            with context.wrap_socket(raw, server_side=True) as connection:
+        threading.Thread(target=handle_connection, args=(raw, context, mode, stop, stats),
+                         daemon=True).start()
+
+
+def handle_connection(raw: socket.socket, context: ssl.SSLContext, mode: str,
+                      stop: threading.Event, stats: dict[str, int]) -> None:
+    try:
+        raw.settimeout(1)
+        with context.wrap_socket(raw, server_side=True) as connection:
+            stats['connections'] += 1
+            served = 0
+            while not stop.is_set():
                 if mode == 'dot':
                     size = struct.unpack('!H', read_exact(connection, 2))[0]
                     payload = answer(read_exact(connection, size))
@@ -57,11 +67,15 @@ def serve(listener: socket.socket, context: ssl.SSLContext, mode: str, stop: thr
                         body += read_exact(connection, length - len(body))
                     payload = answer(body[:length])
                     response = (b'HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\n'
-                                + f'Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n'.encode()
+                                + f'Content-Length: {len(payload)}\r\nConnection: keep-alive\r\n\r\n'.encode()
                                 + payload)
                     connection.sendall(response)
-        except (OSError, ValueError, StopIteration):
-            raw.close()
+                stats['queries'] += 1
+                served += 1
+                if stats.get('close_after') == served:
+                    break
+    except (OSError, ValueError, StopIteration):
+        raw.close()
 
 
 def free_port() -> int:
@@ -71,7 +85,8 @@ def free_port() -> int:
 
 
 def engine_probe(command: list[str], mode: str, tls_port: int, ca: Path | None,
-                 host: str, expect_success: bool) -> None:
+                 host: str, expect_success: bool, stats: dict[str, int],
+                 expected_connections: int = 1) -> None:
     listen = free_port()
     upstream = f'{host}=127.0.0.1:{tls_port}' if mode == 'dot' else f'{host}/dns-query=127.0.0.1:{tls_port}'
     args = command + ['--listen', f'127.0.0.1:{listen}', f'--{mode}', upstream,
@@ -82,19 +97,24 @@ def engine_probe(command: list[str], mode: str, tls_port: int, ca: Path | None,
     try:
         time.sleep(0.15)
         assert process.poll() is None, 'engine failed to start'
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-            client.settimeout(3)
-            client.sendto(query(0xE001), ('127.0.0.1', listen))
-            response = client.recvfrom(4096)[0]
-        assert response[:2] == b'\xe0\x01'
+        before = stats['connections']
+        for identity in (0xE001, 0xE002) if expect_success else (0xE001,):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(3)
+                client.sendto(query(identity), ('127.0.0.1', listen))
+                response = client.recvfrom(4096)[0]
+            assert response[:2] == struct.pack('!H', identity)
+            if expect_success:
+                if response[3] & 15 != 0 or response[-4:] != b'\xc0\x00\x02\x2a':
+                    process.terminate()
+                    diagnostic = process.communicate(timeout=2)[1].decode(errors='replace')
+                    raise AssertionError(f'{mode} returned rcode={response[3] & 15}, '
+                                         f'answer={response.hex()}, stderr={diagnostic[:400]}')
+            else:
+                assert response[3] & 15 == 2, 'invalid TLS identity unexpectedly accepted'
         if expect_success:
-            if response[3] & 15 != 0 or response[-4:] != b'\xc0\x00\x02\x2a':
-                process.terminate()
-                diagnostic = process.communicate(timeout=2)[1].decode(errors='replace')
-                raise AssertionError(f'{mode} returned rcode={response[3] & 15}, '
-                                     f'answer={response.hex()}, stderr={diagnostic[:400]}')
-        else:
-            assert response[3] & 15 == 2, 'invalid TLS identity unexpectedly accepted'
+            actual = stats['connections'] - before
+            assert actual == expected_connections, f'{mode} TLS connections: {actual}'
     finally:
         if process.poll() is None:
             process.terminate()
@@ -135,13 +155,17 @@ def main(command: list[str]) -> None:
                 listener.bind(('127.0.0.1', 0))
                 listener.listen(8)
                 listeners.append(listener)
-                thread = threading.Thread(target=serve, args=(listener, context, mode, stop), daemon=True)
+                stats = {'connections': 0, 'queries': 0}
+                thread = threading.Thread(target=serve, args=(listener, context, mode, stop, stats), daemon=True)
                 thread.start()
                 threads.append(thread)
                 port = listener.getsockname()[1]
-                engine_probe(command, mode, port, der, 'localhost', True)
-                engine_probe(command, mode, port, der, 'wrong.example', False)
-                engine_probe(command, mode, port, None, 'localhost', False)
+                engine_probe(command, mode, port, der, 'localhost', True, stats)
+                stats['close_after'] = 1
+                engine_probe(command, mode, port, der, 'localhost', True, stats, 2)
+                stats.pop('close_after')
+                engine_probe(command, mode, port, der, 'wrong.example', False, stats)
+                engine_probe(command, mode, port, None, 'localhost', False, stats)
         finally:
             stop.set()
             for thread in threads:

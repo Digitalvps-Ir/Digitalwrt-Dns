@@ -24,6 +24,8 @@ port 53 service or dashboard API.
 - No background query-history database
 - Certificate-verified DNS over TLS and DNS over HTTPS upstreams with
   explicit numeric bootstrap addresses and hostname verification
+- Bounded per-upstream TLS connection pools with one fresh connection retry
+  when a reused connection was closed by its server
 - Optional loopback-only read-only HTTP control endpoint with `/health` and
   `/stats`; disabled unless `--control-listen 127.0.0.1:PORT` is supplied
 - Optional compact cache checkpoints (`--cache-file PATH`), capped at 1 MiB;
@@ -50,8 +52,8 @@ certificate verification; the IP is only the bootstrap address. For example,
 `--dot dns.digitalvps.ir=185.118.15.14:853` or
 `--doh dns.digitalvps.ir/dns-query=185.118.15.14:443`.
 `--tls-ca-der` adds a DER-encoded CA for controlled test deployments.
-Each encrypted cache miss currently opens a new TLS connection; connection
-pooling and a matched router benchmark remain necessary before replacement.
+Encrypted connections are reused across cache misses up to the configured
+worker count. A matched router benchmark remains necessary before replacement.
 The stale fallback is used only after all upstream attempts fail; it is not
 background refresh or a replacement for the installed resolver's full
 `serve-expired` behavior. Answers with an upstream TTL of zero remain uncached.

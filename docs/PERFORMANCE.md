@@ -14,9 +14,21 @@ network path. Direct workstation probes also timed out or reset for those
 providers while DigitalDNS worked. This cannot establish a provider outage or
 an engine defect. The test did not alter port 53 or the installed resolver.
 
-Each encrypted cache miss currently makes a fresh TLS connection, so the
-sidecar cannot yet be claimed faster or lighter than the installed resolver
-under an equivalent encrypted-upstream workload. Connection reuse, sustained
+The first encrypted-upstream candidate opened a fresh TLS connection on each
+cache miss. No matched encrypted workload comparison with the installed
+resolver was made for that candidate.
+
+The next candidate added bounded per-upstream TLS connection pools. A local
+fixture confirmed two queries over one certificate-verified connection for
+both transports, and a fresh-connection retry after a pooled socket closes.
+The revised ARM64 ELF SHA-256 was
+`fababd9bdf22783b8ffc0540169e196ca8186dc4e2a098c101c069651c8c8382`;
+its hash matched on the X28. Two uncached X28 queries through each DigitalDNS
+transport returned rcode 0 with two answers. A live TCP connection to
+`185.118.15.14:853` and `:443` remained established after the second query.
+One warm sidecar RSS sample was 584 KiB for DoT and 924 KiB for DoH. These
+single-process snapshots are not a matched comparison with the installed
+resolver. Google and Cloudflare still returned SERVFAIL on this path. Sustained
 load and error-rate testing remain acceptance work.
 
 ## Bounded cache persistence (2026-12-26)
