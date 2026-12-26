@@ -1,0 +1,34 @@
+name: DigitalWRT DNS independent engine
+
+on:
+  push:
+    paths:
+      - 'engine/**'
+      - 'scripts/build-independent-engine-x28.sh'
+      - '.github/workflows/engine.yml'
+  pull_request:
+    paths:
+      - 'engine/**'
+      - 'scripts/build-independent-engine-x28.sh'
+      - '.github/workflows/engine.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Unit tests
+        working-directory: engine
+        run: cargo test --locked --offline
+      - name: Clippy
+        working-directory: engine
+        run: cargo clippy --locked --offline --all-targets -- -D warnings
+      - name: Release build and protocol fixture
+        working-directory: engine
+        run: |
+          cargo build --locked --offline --release
+          python3 tests/integration.py target/release/digitalwrt-dns-engine

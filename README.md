@@ -2,6 +2,12 @@
 
 DigitalWRT DNS is a Persian-first, RTL DNS dashboard for OpenWrt. English is available in the interface. The source preserves compatibility with the installed DNS engine and API while this project develops its own UI and backend. [Upstream sources and licenses](UPSTREAM.md) are documented separately.
 
+An [independent engine](engine/README.md) is now under development. It is a
+separate implementation with its own MIT license and no code dependency on the
+inherited resolver. It has passed local, ARM64/QEMU and isolated X28 sidecar
+checks, but is not yet a production replacement. The X28 continues to run its
+existing resolver on port 53.
+
 > **Release scope:** Version 1.1.0 includes the static dashboard and an X28 DU API plugin for an authenticated command terminal. The tested X28 keeps its existing DNS resolver. These files are **not a firmware image** and do not replace OpenWrt.
 
 ## Start here
@@ -12,7 +18,7 @@ DigitalWRT DNS is a Persian-first, RTL DNS dashboard for OpenWrt. English is ava
 | [وضعیت صفحه‌ها](docs/PREVIEW.fa.md) | Page map and current visual limits |
 | [بسته‌ها و انتشار](docs/RELEASES.fa.md) | Download formats, compatibility, checksums, and release gates |
 | [توپولوژی](docs/TOPOLOGY.fa.md) | Router, clients, resolver, and upstream DNS paths |
-| [معماری](docs/ARCHITECTURE.fa.md) | C resolver, Rust API plugin, static UI, data flow, and trust boundaries |
+| [معماری](docs/ARCHITECTURE.fa.md) | Current resolver/API, independent engine prototype, static UI and trust boundaries |
 | [توسعه](docs/DEVELOPMENT.fa.md) | Reproducible WSL build and local checks |
 | [کارایی](docs/PERFORMANCE.md) | Measured size and remaining RAM, CPU, and DNS benchmarks |
 | [نقشهٔ راه](docs/ROADMAP.fa.md) | Milestones and acceptance criteria |
@@ -33,6 +39,7 @@ The [UI installer](scripts/install-ui-openwrt.sh) backs up the current UI, prese
 ## Source layout
 
 - `core/`: inherited C resolver, Rust UI/API plugin, OpenWrt and LuCI packaging (GPL-3.0-or-later)
+- `engine/`: new independent DNS engine (MIT; experimental)
 - `ui/`: Next.js dashboard source (MIT)
 - `scripts/`: UI archive builder and reversible OpenWrt installer
 - `docs/`: user guides, design, performance and codebase notes

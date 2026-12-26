@@ -1,0 +1,13 @@
+[package]
+name = "digitalwrt-dns-engine"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Independent, small DNS forwarding engine for DigitalWRT DNS"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

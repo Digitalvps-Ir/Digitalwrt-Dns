@@ -25,6 +25,8 @@ TMPDIR=/absolute/path/to/scratch bash scripts/test-ui-installer.sh \
 
 ## هسته و API
 
+موتور تازه و مستقل در `engine/` قرار دارد و هیچ وابستگی کدی به `core/` ندارد. راه‌اندازی جانبی، آزمون‌ها و محدودیت‌های آن در [engine/README.md](../engine/README.md) ثبت شده‌اند. برای ساخت ARM64 با SDK همین مودم، از `scripts/build-independent-engine-x28.sh` استفاده کنید؛ این اسکریپت فقط باینری آزمایشی می‌سازد و سرویس فعال را تغییر نمی‌دهد.
+
 Resolver در `core/src/`، API در `core/plugin/smartdns-ui/src/` و آزمون‌های یکپارچهٔ Rust در `core/plugin/smartdns-ui/tests/` هستند. برای تست محلی افزونه از `make test` در پوشهٔ افزونه استفاده کنید. نتیجهٔ build محلی، سازگاری binary با X28 را اثبات نمی‌کند؛ بستهٔ هدف باید با toolchain/SDK منطبق با OpenWrt هدف ساخته شود.
 
 ### ساخت آزمایشی برای X28 DU

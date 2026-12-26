@@ -1,5 +1,9 @@
 # Performance budget
 
+## Independent engine prototype (2026-12-26)
+
+The new dependency-free Rust engine built to an approximately **390 KiB** stripped ARM64 ELF. It passed six unit tests, a local UDP/TCP/failover/cache/rules integration test, the same test under ARM64 QEMU, and isolated X28 loopback DNS checks. The binary hash matched after transfer. At one light sidecar sample with two UDP and two TCP workers, it used **652 KiB RSS**; the concurrently active legacy resolver used **12,260 KiB RSS**. The sidecar used simple rules and forwarded to the active resolver, so this is **not** a matched workload or feature-parity comparison. The new engine has no dashboard API, encrypted upstream support, persistent cache, lease integration, or advanced rules yet. It remains off port 53.
+
 DigitalWRT DNS must be measured against the installed SmartDNS package on the same X28 before replacement. A smaller source tree is not evidence of lower router resource use.
 
 ## Installed X28 baseline (2026-12-16)
