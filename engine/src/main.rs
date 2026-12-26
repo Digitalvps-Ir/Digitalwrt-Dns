@@ -70,28 +70,55 @@ impl Rule {
             action,
         })
     }
+}
 
-    fn matches(&self, wire_name: &[u8]) -> bool {
-        if wire_name.eq_ignore_ascii_case(&self.wire_domain) {
-            return true;
+struct RuleIndex {
+    exact: HashMap<Vec<u8>, (usize, RuleAction)>,
+    suffix: HashMap<Vec<u8>, (usize, RuleAction)>,
+}
+
+impl RuleIndex {
+    fn new(rules: Vec<Rule>) -> Self {
+        let mut index = Self {
+            exact: HashMap::new(),
+            suffix: HashMap::new(),
+        };
+        for (order, rule) in rules.into_iter().enumerate() {
+            let table = if rule.include_subdomains {
+                &mut index.suffix
+            } else {
+                &mut index.exact
+            };
+            table
+                .entry(rule.wire_domain)
+                .or_insert((order, rule.action));
         }
-        if !self.include_subdomains {
-            return false;
-        }
+        index
+    }
+
+    fn find(&self, wire_name: &[u8]) -> Option<&RuleAction> {
+        let name = wire_name.to_ascii_lowercase();
+        let mut best = self
+            .exact
+            .get(&name)
+            .map(|(order, action)| (*order, action));
         let mut at = 0;
-        while let Some(&length) = wire_name.get(at) {
+        while let Some(&length) = name.get(at) {
+            if let Some((order, action)) = self.suffix.get(&name[at..]) {
+                if best.is_none_or(|(current, _)| order < &current) {
+                    best = Some((*order, action));
+                }
+            }
             if length == 0 {
                 break;
             }
             at += 1 + length as usize;
-            if wire_name
-                .get(at..)
-                .is_some_and(|suffix| suffix.eq_ignore_ascii_case(&self.wire_domain))
-            {
-                return true;
-            }
         }
-        false
+        best.map(|(_, action)| action)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.exact.is_empty() && self.suffix.is_empty()
     }
 }
 
@@ -366,6 +393,7 @@ impl Cache {
 
 struct State {
     config: Config,
+    rules: RuleIndex,
     cache: Mutex<Cache>,
     next_upstream: AtomicUsize,
     queries: AtomicU64,
@@ -386,10 +414,10 @@ impl State {
         if !wire::valid_query(query) {
             return Some(wire::ensure_opt(query, wire::error_reply(query, 1)));
         }
-        if !self.config.rules.is_empty() {
+        if !self.rules.is_empty() {
             if let Some(name) = wire::question_name(query) {
-                if let Some(rule) = self.config.rules.iter().find(|rule| rule.matches(name)) {
-                    return Some(match &rule.action {
+                if let Some(rule) = self.rules.find(name) {
+                    return Some(match rule {
                         RuleAction::Block => wire::ensure_opt(query, wire::error_reply(query, 3)),
                         RuleAction::Address(address) => {
                             wire::ensure_opt(query, wire::address_reply(query, *address))
@@ -481,9 +509,10 @@ impl State {
 }
 
 fn main() -> io::Result<()> {
-    let config = Config::parse().map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let mut config = Config::parse().map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     let udp = UdpSocket::bind(config.listen)?;
     let tcp = TcpListener::bind(config.listen)?;
+    let rules = RuleIndex::new(std::mem::take(&mut config.rules));
     let state = Arc::new(State {
         cache: Mutex::new(Cache::new(
             config.cache_entries,
@@ -491,6 +520,7 @@ fn main() -> io::Result<()> {
             config.stale_seconds,
         )),
         config,
+        rules,
         next_upstream: AtomicUsize::new(0),
         queries: AtomicU64::new(0),
         hits: AtomicU64::new(0),
@@ -571,19 +601,53 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{wire, Cache, Rule, RuleAction};
+    use super::{wire, Cache, Rule, RuleAction, RuleIndex};
     use std::time::{Duration, Instant};
 
     #[test]
     fn domain_rules_match_exact_and_suffix_only() {
-        let exact = Rule::new("EXAMPLE.com", RuleAction::Block).unwrap();
-        assert!(exact.matches(b"\x07example\x03com\x00"));
-        assert!(!exact.matches(b"\x03www\x07example\x03com\x00"));
-        let suffix = Rule::new(".example.com", RuleAction::Block).unwrap();
-        assert!(suffix.matches(b"\x03www\x07example\x03com\x00"));
-        assert!(!suffix.matches(b"\x0anotexample\x03com\x00"));
-        assert!(!suffix.matches(b"\x0cxxxx\x07example\x03com\x00"));
+        let exact = RuleIndex::new(vec![Rule::new("EXAMPLE.com", RuleAction::Block).unwrap()]);
+        assert!(matches!(
+            exact.find(b"\x07example\x03com\x00"),
+            Some(RuleAction::Block)
+        ));
+        assert!(exact.find(b"\x03www\x07example\x03com\x00").is_none());
+        let suffix = RuleIndex::new(vec![Rule::new(".example.com", RuleAction::Block).unwrap()]);
+        assert!(matches!(
+            suffix.find(b"\x03www\x07example\x03com\x00"),
+            Some(RuleAction::Block)
+        ));
+        assert!(suffix.find(b"\x0anotexample\x03com\x00").is_none());
+        assert!(suffix.find(b"\x0cxxxx\x07example\x03com\x00").is_none());
         assert!(Rule::new("bad domain", RuleAction::Block).is_err());
+    }
+
+    #[test]
+    fn indexed_rules_preserve_first_match_precedence() {
+        let index = RuleIndex::new(vec![
+            Rule::new(".example.com", RuleAction::Block).unwrap(),
+            Rule::new(
+                "www.example.com",
+                RuleAction::Address("192.0.2.1".parse().unwrap()),
+            )
+            .unwrap(),
+        ]);
+        assert!(matches!(
+            index.find(b"\x03www\x07EXAMPLE\x03com\x00"),
+            Some(RuleAction::Block)
+        ));
+        let index = RuleIndex::new(vec![
+            Rule::new(
+                "www.example.com",
+                RuleAction::Address("192.0.2.1".parse().unwrap()),
+            )
+            .unwrap(),
+            Rule::new(".example.com", RuleAction::Block).unwrap(),
+        ]);
+        assert!(matches!(
+            index.find(b"\x03www\x07example\x03com\x00"),
+            Some(RuleAction::Address(_))
+        ));
     }
 
     #[test]

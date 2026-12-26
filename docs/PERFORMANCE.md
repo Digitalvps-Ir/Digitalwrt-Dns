@@ -1,5 +1,16 @@
 # Performance budget
 
+## Indexed domain rules (2026-12-26)
+
+The engine now indexes exact and suffix rules by DNS wire name instead of
+scanning every rule for each query. The original first-match order is retained
+for overlapping exact and suffix rules. Ten unit tests and the local and ARM64
+QEMU integration suites passed. The new ARM64 ELF hash is
+`fe5b323d77946c3cf26a6830ba31abdb0d218aedd6dede36cae2c9ee54e62224`.
+The workstation was on another subnet during this build, so this exact binary
+has not yet been checked on the physical X28. No new matched-workload latency
+or RSS result is claimed for the index change.
+
 ## Independent engine: TTL floor, stale fallback and strict config (2026-12-26)
 
 The engine now accepts a bounded positive-cache TTL floor, a stale-answer

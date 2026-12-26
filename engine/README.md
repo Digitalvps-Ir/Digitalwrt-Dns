@@ -16,7 +16,7 @@ port 53 service or dashboard API.
 - Optional positive-answer cache TTL floor (`--ttl-min 600`) and bounded
   stale-answer fallback after upstream failure (`--serve-stale-seconds 3600`);
   both disabled by default. Stale answers use a three-second reply TTL.
-- Exact and suffix local address/block rules
+- Indexed exact and suffix local address/block rules; first matching rule wins
 - Basic DNS packet validation, transaction and question matching, and
   UDP-truncation fallback to TCP upstream
 - No third-party Rust dependencies or background query-history database
