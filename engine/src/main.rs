@@ -2,8 +2,10 @@ mod wire;
 
 use std::collections::{HashMap, VecDeque};
 use std::env;
+use std::fs;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -20,6 +22,8 @@ struct Config {
     timeout: Duration,
     rules: Vec<Rule>,
     retry_servfail: bool,
+    ttl_min: u32,
+    stale_seconds: u32,
 }
 
 #[derive(Clone)]
@@ -101,47 +105,18 @@ impl Config {
             timeout: Duration::from_millis(1500),
             rules: Vec::new(),
             retry_servfail: false,
+            ttl_min: 0,
+            stale_seconds: 0,
         };
         let mut args = env::args().skip(1);
         while let Some(flag) = args.next() {
             let value = args
                 .next()
                 .ok_or_else(|| format!("missing value for {flag}"))?;
-            match flag.as_str() {
-                "--listen" => {
-                    config.listen = value.parse().map_err(|_| "invalid listen address")?
-                }
-                "--upstream" => config
-                    .upstreams
-                    .push(value.parse().map_err(|_| "invalid upstream address")?),
-                "--workers" => {
-                    config.workers = value.parse().map_err(|_| "invalid worker count")?
-                }
-                "--cache-entries" => {
-                    config.cache_entries = value.parse().map_err(|_| "invalid cache size")?
-                }
-                "--timeout-ms" => {
-                    config.timeout =
-                        Duration::from_millis(value.parse().map_err(|_| "invalid timeout")?)
-                }
-                "--address" => {
-                    let (domain, ip) = value
-                        .split_once('=')
-                        .ok_or("address rule must be domain=IP")?;
-                    let address = ip.parse().map_err(|_| "invalid address rule IP")?;
-                    config
-                        .rules
-                        .push(Rule::new(domain, RuleAction::Address(address))?);
-                }
-                "--block" => config.rules.push(Rule::new(&value, RuleAction::Block)?),
-                "--retry-servfail" => {
-                    config.retry_servfail = match value.as_str() {
-                        "yes" => true,
-                        "no" => false,
-                        _ => return Err("retry-servfail must be yes or no".into()),
-                    }
-                }
-                _ => return Err(format!("unknown option {flag}")),
+            if flag == "--config" {
+                config.load_file(Path::new(&value))?;
+            } else {
+                config.apply(&flag, &value, Path::new("."))?;
             }
         }
         if config.upstreams.is_empty()
@@ -150,6 +125,8 @@ impl Config {
             || config.timeout.as_millis() < 50
             || config.timeout.as_millis() > 30_000
             || config.upstreams.contains(&config.listen)
+            || config.ttl_min > 3_600
+            || config.stale_seconds > 3_600
         {
             return Err(
                 "specify --upstream IP:port; workers 1..32, cache 0..16384, timeout 50..30000ms"
@@ -157,6 +134,94 @@ impl Config {
             );
         }
         Ok(config)
+    }
+
+    fn load_file(&mut self, path: &Path) -> Result<(), String> {
+        let contents = fs::read_to_string(path)
+            .map_err(|error| format!("cannot read config {}: {error}", path.display()))?;
+        if contents.len() > 65_536 {
+            return Err("config file exceeds 64 KiB".into());
+        }
+        for (index, line) in contents.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (flag, value) = line
+                .split_once(char::is_whitespace)
+                .ok_or_else(|| format!("config line {} needs a value", index + 1))?;
+            let value = value.trim();
+            if value.is_empty() || value.contains(char::is_whitespace) {
+                return Err(format!("invalid config value at line {}", index + 1));
+            }
+            if flag == "config" || flag.starts_with("--") {
+                return Err(format!("invalid config directive at line {}", index + 1));
+            }
+            self.apply(
+                &format!("--{flag}"),
+                value,
+                path.parent().unwrap_or(Path::new(".")),
+            )
+            .map_err(|error| format!("config line {}: {error}", index + 1))?;
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, flag: &str, value: &str, base: &Path) -> Result<(), String> {
+        match flag {
+            "--listen" => self.listen = value.parse().map_err(|_| "invalid listen address")?,
+            "--upstream" => self
+                .upstreams
+                .push(value.parse().map_err(|_| "invalid upstream address")?),
+            "--workers" => self.workers = value.parse().map_err(|_| "invalid worker count")?,
+            "--cache-entries" => {
+                self.cache_entries = value.parse().map_err(|_| "invalid cache size")?
+            }
+            "--timeout-ms" => {
+                self.timeout = Duration::from_millis(value.parse().map_err(|_| "invalid timeout")?)
+            }
+            "--address" => {
+                let (domain, ip) = value
+                    .split_once('=')
+                    .ok_or("address rule must be domain=IP")?;
+                let address = ip.parse().map_err(|_| "invalid address rule IP")?;
+                self.rules
+                    .push(Rule::new(domain, RuleAction::Address(address))?);
+            }
+            "--block" => self.rules.push(Rule::new(value, RuleAction::Block)?),
+            "--block-file" => {
+                let path = base.join(value);
+                let contents = fs::read_to_string(&path).map_err(|error| {
+                    format!("cannot read block file {}: {error}", path.display())
+                })?;
+                if contents.len() > 1_048_576 {
+                    return Err("block file exceeds 1 MiB".into());
+                }
+                for (index, line) in contents.lines().enumerate() {
+                    let domain = line.trim();
+                    if domain.is_empty() || domain.starts_with('#') {
+                        continue;
+                    }
+                    self.rules.push(
+                        Rule::new(domain, RuleAction::Block)
+                            .map_err(|error| format!("block file line {}: {error}", index + 1))?,
+                    );
+                }
+            }
+            "--retry-servfail" => {
+                self.retry_servfail = match value {
+                    "yes" => true,
+                    "no" => false,
+                    _ => return Err("retry-servfail must be yes or no".into()),
+                }
+            }
+            "--ttl-min" => self.ttl_min = value.parse().map_err(|_| "invalid TTL floor")?,
+            "--serve-stale-seconds" => {
+                self.stale_seconds = value.parse().map_err(|_| "invalid stale window")?
+            }
+            _ => return Err(format!("unknown option {flag}")),
+        }
+        Ok(())
     }
 }
 
@@ -166,36 +231,51 @@ struct Entry {
     inserted: Instant,
     expires: Instant,
     name_error: bool,
+    negative: bool,
+    stale_until: Instant,
 }
 
 struct Cache {
     items: HashMap<Vec<u8>, Entry>,
     order: VecDeque<Vec<u8>>,
     capacity: usize,
+    ttl_min: u32,
+    stale_seconds: u32,
 }
 
 impl Cache {
-    fn new(capacity: usize) -> Self {
+    fn new(capacity: usize, ttl_min: u32, stale_seconds: u32) -> Self {
         Self {
             items: HashMap::new(),
             order: VecDeque::new(),
             capacity,
+            ttl_min,
+            stale_seconds,
         }
     }
 
     fn get(&mut self, query: &[u8]) -> Option<Vec<u8>> {
         let positive_key = wire::cache_key(query)?;
-        if let Some(reply) = self.lookup_key(&positive_key, query) {
+        if let Some(reply) = self.lookup_key(&positive_key, query, false) {
             return Some(reply);
         }
-        self.lookup_key(&wire::negative_name_key(query)?, query)
+        self.lookup_key(&wire::negative_name_key(query)?, query, false)
     }
 
-    fn lookup_key(&mut self, key: &[u8], query: &[u8]) -> Option<Vec<u8>> {
+    fn get_stale(&mut self, query: &[u8]) -> Option<Vec<u8>> {
+        let key = wire::cache_key(query)?;
+        self.lookup_key(&key, query, true)
+    }
+
+    fn lookup_key(&mut self, key: &[u8], query: &[u8], stale: bool) -> Option<Vec<u8>> {
         let entry = self.items.get(key)?;
-        if Instant::now() >= entry.expires {
+        let now = Instant::now();
+        if now >= entry.stale_until {
             self.items.remove(key);
             self.order.retain(|entry_key| entry_key != key);
+            return None;
+        }
+        if stale != (now >= entry.expires) || (stale && entry.negative) {
             return None;
         }
         let mut reply = entry.response.clone();
@@ -206,8 +286,12 @@ impl Cache {
         let elapsed = entry.inserted.elapsed().as_secs().min(u32::MAX as u64) as u32;
         for &offset in &entry.ttl_offsets {
             let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
-            reply[offset..offset + 4]
-                .copy_from_slice(&initial.saturating_sub(elapsed).to_be_bytes());
+            let remaining = if stale {
+                3
+            } else {
+                initial.saturating_sub(elapsed)
+            };
+            reply[offset..offset + 4].copy_from_slice(&remaining.to_be_bytes());
         }
         Some(wire::ensure_opt(query, reply))
     }
@@ -244,14 +328,37 @@ impl Cache {
                 stored[offset..offset + 4].copy_from_slice(&initial.min(plan.ttl).to_be_bytes());
             }
         }
+        let lifetime = if plan.negative {
+            plan.ttl
+        } else {
+            plan.ttl.max(self.ttl_min)
+        };
+        if lifetime == 0 {
+            return;
+        }
+        if !plan.negative {
+            for &offset in &plan.ttl_offsets {
+                let initial = u32::from_be_bytes(stored[offset..offset + 4].try_into().unwrap());
+                stored[offset..offset + 4]
+                    .copy_from_slice(&initial.max(self.ttl_min).to_be_bytes());
+            }
+        }
+        let now = Instant::now();
+        let expires = now + Duration::from_secs(lifetime as u64);
         self.items.insert(
             key,
             Entry {
                 response: stored,
                 ttl_offsets: plan.ttl_offsets,
-                inserted: Instant::now(),
-                expires: Instant::now() + Duration::from_secs(plan.ttl as u64),
+                inserted: now,
+                expires,
                 name_error: plan.name_error,
+                negative: plan.negative,
+                stale_until: expires + Duration::from_secs(if plan.negative {
+                    0
+                } else {
+                    self.stale_seconds
+                } as u64),
             },
         );
     }
@@ -331,6 +438,11 @@ impl State {
             }
         }
         self.failures.fetch_add(1, Ordering::Relaxed);
+        if self.config.stale_seconds > 0 {
+            if let Some(reply) = self.cache.lock().unwrap().get_stale(query) {
+                return reply;
+            }
+        }
         wire::ensure_opt(query, wire::error_reply(query, 2))
     }
 
@@ -373,7 +485,11 @@ fn main() -> io::Result<()> {
     let udp = UdpSocket::bind(config.listen)?;
     let tcp = TcpListener::bind(config.listen)?;
     let state = Arc::new(State {
-        cache: Mutex::new(Cache::new(config.cache_entries)),
+        cache: Mutex::new(Cache::new(
+            config.cache_entries,
+            config.ttl_min,
+            config.stale_seconds,
+        )),
         config,
         next_upstream: AtomicUsize::new(0),
         queries: AtomicU64::new(0),
@@ -476,10 +592,11 @@ mod tests {
             0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, b'a', 0, 0, 1, 0, 1,
         ];
         let reply = wire::address_reply(&query, "192.0.2.7".parse().unwrap());
-        let mut cache = Cache::new(1);
+        let mut cache = Cache::new(1, 0, 0);
         cache.put(&query, &reply);
         let key = wire::cache_key(&query).unwrap();
         cache.items.get_mut(&key).unwrap().expires = Instant::now() - Duration::from_secs(1);
+        cache.items.get_mut(&key).unwrap().stale_until = Instant::now() - Duration::from_secs(1);
         assert!(cache.get(&query).is_none());
         assert!(cache.order.is_empty());
         assert!(cache.items.is_empty());

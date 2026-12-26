@@ -4,8 +4,10 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 
 def query(identity: int, name: str = 'example.com', edns: bool = False, dnssec: bool = False) -> bytes:
@@ -29,7 +31,7 @@ def response(request: bytes) -> bytes:
                                        1, 0 if negative else 1,
                                        1 if negative and name != 'no-soa.example' else 0,
                                        int(has_edns))
-    answer = b'' if negative else (b'\xc0\x0c\x00\x01\x00\x01' + struct.pack('!I', 20) + b'\x00\x04\xc0\x00\x02\x01')
+    answer = b'' if negative else (b'\xc0\x0c\x00\x01\x00\x01' + struct.pack('!I', 1 if name == 'short.example' else 20) + b'\x00\x04\xc0\x00\x02\x01')
     soa_data = b'\x02ns\xc0\x0c\x05admin\xc0\x0c' + b''.join(struct.pack('!I', n) for n in (1, 2, 3, 4, 60))
     soa = b'\xc0\x0c\x00\x06\x00\x01' + struct.pack('!IH', 300, len(soa_data)) + soa_data
     opt = b'\x00\x00\x29\x10\x00\x00\x00\x00\x00\x00\x00' if has_edns else b''
@@ -188,8 +190,79 @@ def run_servfail_retry(command: list[str]) -> None:
             thread.join(timeout=1)
 
 
+def run_stale_fallback(command: list[str]) -> None:
+    upstream = free_port()
+    listen = free_port()
+    stop = threading.Event()
+    counts = {'udp': 0}
+    thread = threading.Thread(target=serve_upstream, args=(upstream, stop, counts), daemon=True)
+    thread.start()
+    process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
+                                '--upstream', f'127.0.0.1:{upstream}', '--timeout-ms', '200',
+                                '--ttl-min', '2', '--serve-stale-seconds', '5'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.15)
+        assert process.poll() is None, 'stale engine failed to start'
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            client.sendto(query(0x7001, 'short.example'), ('127.0.0.1', listen))
+            assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+            time.sleep(1.1)
+            client.sendto(query(0x7002, 'short.example'), ('127.0.0.1', listen))
+            assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+            assert counts['udp'] == 1, 'TTL floor should retain response for 2 seconds'
+            stop.set()
+            thread.join(timeout=1)
+            time.sleep(1.1)
+            client.sendto(query(0x7003, 'short.example'), ('127.0.0.1', listen))
+            answer = client.recvfrom(4096)[0]
+            assert answer[-4:] == b'\xc0\x00\x02\x01', 'stale fallback lost the answer'
+            ttl = struct.unpack_from('!I', answer, len(query(0, 'short.example')) + 6)[0]
+            assert ttl == 3, 'stale reply must use short client TTL'
+        print('PASS: TTL floor and bounded stale fallback after upstream failure')
+    finally:
+        process.terminate()
+        process.wait(timeout=2)
+        stop.set()
+        thread.join(timeout=1)
+
+
+def run_config_file(command: list[str]) -> None:
+    listen = free_port()
+    upstream = free_port()
+    with tempfile.TemporaryDirectory(prefix='dwrt-engine-config-') as folder:
+        root = Path(folder)
+        (root / 'blocked.txt').write_text('# comment\nblocked-from-file.example\n')
+        config = root / 'engine.conf'
+        config.write_text(f'listen 127.0.0.1:{listen}\nupstream 127.0.0.1:{upstream}\n'
+                          'workers 1\nblock-file blocked.txt\naddress local-from-file.example=192.0.2.9\n')
+        process = subprocess.Popen(command + ['--config', str(config)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.15)
+            assert process.poll() is None, 'config engine failed to start'
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(1)
+                client.sendto(query(0x8001, 'blocked-from-file.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][3] & 15 == 3
+                client.sendto(query(0x8002, 'local-from-file.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x09'
+        finally:
+            process.terminate()
+            process.wait(timeout=2)
+        config.write_text(config.read_text() + 'unexpected-directive yes\n')
+        rejected = subprocess.run(command + ['--config', str(config)],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  timeout=2)
+        assert rejected.returncode != 0, 'unknown config directive must fail closed'
+    print('PASS: strict config file, relative block file and local rules')
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         raise SystemExit('usage: integration.py COMMAND [ARGUMENTS...]')
     run(sys.argv[1:])
     run_servfail_retry(sys.argv[1:])
+    run_stale_fallback(sys.argv[1:])
+    run_config_file(sys.argv[1:])

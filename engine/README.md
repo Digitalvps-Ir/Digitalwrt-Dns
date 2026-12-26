@@ -13,6 +13,9 @@ port 53 service or dashboard API.
   responses are cached without persisting the transaction-specific OPT record
 - Optional SERVFAIL retry across configured upstreams (`--retry-servfail yes`);
   disabled by default
+- Optional positive-answer cache TTL floor (`--ttl-min 600`) and bounded
+  stale-answer fallback after upstream failure (`--serve-stale-seconds 3600`);
+  both disabled by default. Stale answers use a three-second reply TTL.
 - Exact and suffix local address/block rules
 - Basic DNS packet validation, transaction and question matching, and
   UDP-truncation fallback to TCP upstream
@@ -33,6 +36,33 @@ All addresses must be numeric `IP:port`; IPv6 addresses use `[IPv6]:port`.
 `--address` accepts an IPv4 or IPv6 literal. Rules match exactly; a leading dot
 also matches subdomains. The first matching rule wins. The default listen
 address is `127.0.0.1:5353`, so LAN exposure requires an explicit setting.
+The stale fallback is used only after all upstream attempts fail; it is not
+background refresh or a replacement for the installed resolver's full
+`serve-expired` behavior. Answers with an upstream TTL of zero remain uncached.
+
+## Configuration file
+
+`--config /path/to/engine.conf` reads one `name value` directive per line.
+Blank lines and lines beginning with `#` are ignored. Unknown directives,
+missing values and invalid rules stop startup. `block-file` paths are relative
+to the configuration file and contain one domain per line. This is the new
+engine's format; do not pass an existing SmartDNS configuration to it.
+
+```text
+listen 127.0.0.1:15353
+upstream 127.0.0.1:6053
+workers 2
+cache-entries 256
+timeout-ms 1500
+ttl-min 600
+serve-stale-seconds 3600
+retry-servfail yes
+block-file domain-block.list
+```
+
+The example is for isolated loopback testing on the X28. The production
+upstream must be configured independently before replacing the installed
+resolver, or DNS would loop back through itself.
 
 ## Test and cross-build
 
@@ -49,7 +79,9 @@ sidecar and compare active DNS before making any port 53 change.
 
 ## Remaining before replacement
 
-The active X28 uses advanced domain rules, configuration includes, leases,
+The active X28 uses dnsmasq on port 53 forwarding to the installed resolver
+on port 6053. dnsmasq owns local hosts and DHCP leases. The installed resolver
+also uses configuration includes, a domain set, a TTL floor, stale answers,
 cache persistence, and a dashboard API. This engine currently has no
 equivalent for those features, no DoT/DoH upstream, no
 configuration migration, and no production service package. EDNS queries with

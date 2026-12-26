@@ -1,5 +1,20 @@
 # Performance budget
 
+## Independent engine: TTL floor, stale fallback and strict config (2026-12-26)
+
+The engine now accepts a bounded positive-cache TTL floor, a stale-answer
+fallback only after all upstream attempts fail, and a strict config file with
+relative block-list loading. The local and ARM64 QEMU fixtures passed the TTL
+floor, upstream-loss fallback, config loading, and unknown-directive rejection.
+The ARM64 ELF SHA-256 was
+`81904d75c3d32cf4f147f0a045a043b49486f636d9a6059f2da26ebbc6b1f2da`.
+That hash matched on the X28. The config-file sidecar on `127.0.0.1:15353`
+returned a positive `example.com` response. At inventory time, dnsmasq owned
+port 53 and forwarded nonlocal DNS to SmartDNS on port 6053. These tests do
+not prove matched-workload speed, memory or feature parity. The workstation
+later moved off the X28 subnet, so sidecar cleanup requires a fresh check when
+the X28 is reachable again.
+
 ## Independent engine: negative cache and SERVFAIL retry (2026-12-26)
 
 The current independent engine has an SOA-bounded negative cache for NXDOMAIN
