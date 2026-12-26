@@ -20,7 +20,7 @@ IP و رفتار refresh در سرویس قبلی را ثابت نمی‌کند.
 | `conf-file` | ۳ | شامل‌ها و ترتیب قوانین هنوز مهاجرت نشده‌اند |
 | `domain-set` و `domain-rules` | ۱ و ۱ | پشتیبانی معادل قوانین گروهی هنوز وجود ندارد |
 | `dnsmasq-lease-file` و `resolv-file` | ۱ و ۱ | dnsmasq فعلاً مالک DHCP و نام‌های محلی است؛ مسیر resolver باید بررسی شود |
-| `rr-ttl-min` و `serve-expired` | ۱ و ۱ | کف TTL و fallback محدود موجود است؛ refresh کامل پاسخ منقضی معادل نیست |
+| `rr-ttl-min` و `serve-expired` | ۱ و ۱ | کف TTL، fallback و refresh اختیاریِ محدود ساخته شده؛ رفتار معادل روی بار واقعی X28 هنوز تأیید نشده |
 | `cache-file` و `cache-persist` | ۱ و ۱ | checkpoint محدود موجود است؛ قالب و رفتار کش یکسان نیست |
 | تنظیمات log و audit | چند مورد | API و گزارش‌های فعلی هنوز به سرویس قدیمی متصل‌اند |
 

@@ -4,6 +4,10 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 
 ## Unreleased — independent engine work
 
+- Added opt-in single-flight stale refresh with a 32-job cap. Native and
+  ARM64/QEMU fixtures passed; the X28 loopback smoke test confirmed the new
+  binary starts and answers with the option enabled. The installed `rc4` IPK
+  remains disabled and was downgraded to `rc3` then reinstalled successfully.
 - Added loopback-only independent `/v1/status` and `/v1/upstreams` endpoints;
   live X28 sidecar verification returned real query and upstream counters.
 - Added an opt-in bounded RAM query history and `/v1/queries`. The default

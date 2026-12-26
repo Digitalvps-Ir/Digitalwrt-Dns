@@ -2,7 +2,8 @@
 # Probe the new loopback-only read API without changing the installed package.
 set -eu
 binary=${1:-/tmp/dwrt-engine-v1-probe}
-"$binary" --config /etc/digitalwrt-dns/engine.conf --query-log-entries 8 </dev/null \
+if [ "$#" -gt 0 ]; then shift; fi
+"$binary" --config /etc/digitalwrt-dns/engine.conf --query-log-entries 8 "$@" </dev/null \
     >/tmp/dwrt-engine-v1-probe.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -f /tmp/dwrt-engine-v1-probe.log' EXIT INT TERM

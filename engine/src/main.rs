@@ -2,7 +2,7 @@ mod tls;
 mod wire;
 
 use rustls::ClientConfig;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
 use std::fmt::Write as FmtWrite;
 use std::fs::{self, OpenOptions};
@@ -30,6 +30,7 @@ struct Config {
     retry_servfail: bool,
     ttl_min: u32,
     stale_seconds: u32,
+    stale_refresh: bool,
     control_listen: Option<SocketAddr>,
     cache_file: Option<PathBuf>,
     cache_checkpoint_seconds: u64,
@@ -213,6 +214,7 @@ impl Config {
             retry_servfail: false,
             ttl_min: 0,
             stale_seconds: 0,
+            stale_refresh: false,
             control_listen: None,
             cache_file: None,
             cache_checkpoint_seconds: 300,
@@ -242,6 +244,7 @@ impl Config {
                 .any(|upstream| upstream.address() == config.listen)
             || config.ttl_min > 3_600
             || config.stale_seconds > 3_600
+            || (config.stale_refresh && config.stale_seconds == 0)
             || config
                 .control_listen
                 .is_some_and(|control| !control.ip().is_loopback() || control == config.listen)
@@ -343,6 +346,13 @@ impl Config {
             "--ttl-min" => self.ttl_min = value.parse().map_err(|_| "invalid TTL floor")?,
             "--serve-stale-seconds" => {
                 self.stale_seconds = value.parse().map_err(|_| "invalid stale window")?
+            }
+            "--stale-refresh" => {
+                self.stale_refresh = match value {
+                    "yes" => true,
+                    "no" => false,
+                    _ => return Err("stale-refresh must be yes or no".into()),
+                }
             }
             "--control-listen" => {
                 self.control_listen = Some(value.parse().map_err(|_| "invalid control address")?)
@@ -638,6 +648,7 @@ struct State {
     failures: AtomicU64,
     started: Instant,
     history: Mutex<VecDeque<QueryEvent>>,
+    refreshing: Mutex<HashSet<Vec<u8>>>,
 }
 
 struct QueryEvent {
@@ -733,7 +744,7 @@ impl State {
         history.push_back(event);
     }
 
-    fn resolve(&self, query: &[u8], tcp: bool) -> Vec<u8> {
+    fn resolve(self: &Arc<Self>, query: &[u8], tcp: bool) -> Vec<u8> {
         self.queries.fetch_add(1, Ordering::Relaxed);
         if let Some(reply) = self.resolve_fast(query, tcp) {
             return reply;
@@ -741,7 +752,7 @@ impl State {
         self.resolve_slow(query, tcp)
     }
 
-    fn resolve_fast(&self, query: &[u8], tcp: bool) -> Option<Vec<u8>> {
+    fn resolve_fast(self: &Arc<Self>, query: &[u8], tcp: bool) -> Option<Vec<u8>> {
         if !wire::valid_query(query) {
             return Some(wire::ensure_opt(query, wire::error_reply(query, 1)));
         }
@@ -761,6 +772,25 @@ impl State {
             if tcp || reply.len() <= wire::udp_limit(query) {
                 self.hits.fetch_add(1, Ordering::Relaxed);
                 return Some(reply);
+            }
+        }
+        if self.config.stale_refresh {
+            if let Some(reply) = self.cache.lock().unwrap().get_stale(query) {
+                if tcp || reply.len() <= wire::udp_limit(query) {
+                    if let Some(key) = wire::cache_key(query) {
+                        let mut refreshing = self.refreshing.lock().unwrap();
+                        if refreshing.len() < 32 && refreshing.insert(key.clone()) {
+                            let state = Arc::clone(self);
+                            let request = query.to_vec();
+                            thread::spawn(move || {
+                                let _ = state.resolve_slow(&request, tcp);
+                                state.refreshing.lock().unwrap().remove(&key);
+                            });
+                        }
+                    }
+                    self.hits.fetch_add(1, Ordering::Relaxed);
+                    return Some(reply);
+                }
             }
         }
         None
@@ -1041,6 +1071,7 @@ fn main() -> io::Result<()> {
         failures: AtomicU64::new(0),
         started: Instant::now(),
         history: Mutex::new(VecDeque::new()),
+        refreshing: Mutex::new(HashSet::new()),
     });
     eprintln!("DigitalWRT DNS engine listening on {}", udp.local_addr()?);
     if let Some(path) = state.config.cache_file.clone() {

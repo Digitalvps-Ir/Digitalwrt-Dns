@@ -143,7 +143,7 @@ uses the DigitalDNS DoT and DoH endpoints as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc3_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc4_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 After verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start
@@ -167,3 +167,7 @@ fresh OPT record per response. The existing
 dashboard still talks to the inherited API. A feature and security acceptance
 pass, matched workload benchmark, service package, and tested rollback are
 required before replacing the active resolver.
+
+# Optional bounded stale refresh
+
+When `serve-stale-seconds` is positive, `stale-refresh yes` can serve a cached positive answer immediately after expiry while one background request refreshes it. The default is `no`. A maximum of 32 distinct refresh jobs can run at once; simultaneous requests for the same cache key share one job. This is separate from the existing stale fallback after upstream failure. The feature has local integration coverage and must pass physical X28 sidecar and matched-load checks before production use.

@@ -95,7 +95,7 @@ def run(command: list[str]) -> None:
                                 '--timeout-ms', '200'], stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL)
     try:
-        time.sleep(0.15)
+        time.sleep(0.3)
         assert process.poll() is None, 'engine failed to start'
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
             client.settimeout(1)
@@ -230,6 +230,61 @@ def run_stale_fallback(command: list[str]) -> None:
         thread.join(timeout=1)
 
 
+def run_stale_refresh(command: list[str]) -> None:
+    upstream = free_port()
+    listen = free_port()
+    stop = threading.Event()
+    counts = {'udp': 0}
+
+    def serve() -> None:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind(('127.0.0.1', upstream))
+            sock.settimeout(0.1)
+            while not stop.is_set():
+                try:
+                    data, peer = sock.recvfrom(4096)
+                except socket.timeout:
+                    continue
+                counts['udp'] += 1
+                if counts['udp'] > 1:
+                    time.sleep(0.3)
+                answer = response(data)
+                if counts['udp'] > 1:
+                    answer = answer[:-1] + b'\x02'
+                sock.sendto(answer, peer)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
+                                '--upstream', f'127.0.0.1:{upstream}', '--timeout-ms', '800',
+                                '--serve-stale-seconds', '5', '--stale-refresh', 'yes'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.15)
+        assert process.poll() is None, 'refresh engine failed to start'
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            client.sendto(query(0x7101, 'short.example'), ('127.0.0.1', listen))
+            assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+            time.sleep(1.1)
+            for identity in (0x7102, 0x7103, 0x7104):
+                started = time.monotonic()
+                client.sendto(query(identity, 'short.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+                assert time.monotonic() - started < 0.2, 'stale response waited for refresh'
+            time.sleep(0.5)
+            client.sendto(query(0x7105, 'short.example'), ('127.0.0.1', listen))
+            refreshed = client.recvfrom(4096)[0]
+            assert refreshed[-4:] == b'\xc0\x00\x02\x02', (counts, refreshed[-4:])
+            assert counts['udp'] == 2, 'refresh was not coalesced'
+        print('PASS: bounded single-flight stale refresh replaces cached answer')
+    finally:
+        process.terminate()
+        process.wait(timeout=2)
+        stop.set()
+        thread.join(timeout=1)
+
+
 def run_config_file(command: list[str]) -> None:
     listen = free_port()
     upstream = free_port()
@@ -258,6 +313,12 @@ def run_config_file(command: list[str]) -> None:
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                   timeout=2)
         assert rejected.returncode != 0, 'unknown config directive must fail closed'
+        invalid_refresh = subprocess.run(command + ['--listen', f'127.0.0.1:{listen}',
+                                                 '--upstream', f'127.0.0.1:{upstream}',
+                                                 '--stale-refresh', 'yes'],
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                         timeout=2)
+        assert invalid_refresh.returncode != 0, 'refresh requires a bounded stale window'
     print('PASS: strict config file, relative block file and local rules')
 
 
@@ -437,6 +498,7 @@ if __name__ == '__main__':
     run(sys.argv[1:])
     run_servfail_retry(sys.argv[1:])
     run_stale_fallback(sys.argv[1:])
+    run_stale_refresh(sys.argv[1:])
     run_config_file(sys.argv[1:])
     run_control_api(sys.argv[1:])
     run_upstream_cooldown(sys.argv[1:])

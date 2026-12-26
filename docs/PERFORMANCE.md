@@ -1,5 +1,11 @@
 # Performance budget
 
+## Optional stale refresh and rc4 on X28 (2026-12-26)
+
+The engine now has opt-in `stale-refresh yes` when `serve-stale-seconds` is positive. Native and ARM64/QEMU fixtures verified immediate stale replies, one refresh for simultaneous requests to the same name, and replacement with the refreshed answer. An ARM64 binary (SHA-256 `0d04075cc5aca5fc728f09dca79ea16b3b3a8630c50e86f8f2f3ad29b0c7bf09`) ran with this option on a loopback X28 sidecar and answered one DigitalDNS DoT query with no error. That physical smoke test did not wait for expiry, so it does not prove physical refresh behavior.
+
+The disabled `0.1.0-rc4` IPK (SHA-256 `8f0b0849f86ba2d4dccc5eb168a46e0b0eff0236c50af86ce77fdffdc9d25002`) was installed, downgraded to `rc3` with byte-for-byte binary verification, and reinstalled. Final package version is `rc4`, UCI enabled `0`. Production dnsmasq and the old resolver were running after downgrade and re-upgrade; port 53 resolved after re-upgrade. The original package configs matched pre-upgrade backups; temporary transfer files and extra opkg conffile were removed.
+
 ## Independent loopback status and bounded query history (2026-12-26)
 
 The engine now reports its own counters and per-upstream health at `/v1/status`
