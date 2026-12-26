@@ -29,7 +29,7 @@ enum RuleAction {
 
 #[derive(Clone)]
 struct Rule {
-    domain: String,
+    wire_domain: Vec<u8>,
     include_subdomains: bool,
     action: RuleAction,
 }
@@ -53,19 +53,40 @@ impl Rule {
         {
             return Err("invalid rule domain".into());
         }
+        let mut wire_domain = Vec::with_capacity(domain.len() + 2);
+        for label in domain.split('.') {
+            wire_domain.push(label.len() as u8);
+            wire_domain.extend_from_slice(label.as_bytes());
+        }
+        wire_domain.push(0);
         Ok(Self {
-            domain,
+            wire_domain,
             include_subdomains,
             action,
         })
     }
 
-    fn matches(&self, domain: &str) -> bool {
-        domain == self.domain
-            || (self.include_subdomains
-                && domain
-                    .strip_suffix(&self.domain)
-                    .is_some_and(|prefix| prefix.ends_with('.')))
+    fn matches(&self, wire_name: &[u8]) -> bool {
+        if wire_name.eq_ignore_ascii_case(&self.wire_domain) {
+            return true;
+        }
+        if !self.include_subdomains {
+            return false;
+        }
+        let mut at = 0;
+        while let Some(&length) = wire_name.get(at) {
+            if length == 0 {
+                break;
+            }
+            at += 1 + length as usize;
+            if wire_name
+                .get(at..)
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case(&self.wire_domain))
+            {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -168,7 +189,7 @@ impl Cache {
             reply[offset..offset + 4]
                 .copy_from_slice(&initial.saturating_sub(elapsed).to_be_bytes());
         }
-        Some(reply)
+        Some(wire::ensure_opt(query, reply))
     }
 
     fn put(&mut self, query: &[u8], reply: &[u8]) {
@@ -178,7 +199,7 @@ impl Cache {
         let Some(key) = wire::cache_key(query) else {
             return;
         };
-        let Some((ttl, offsets)) = wire::cacheable_reply(query, reply) else {
+        let Some((ttl, offsets, end)) = wire::cacheable_reply(query, reply) else {
             return;
         };
         if !self.items.contains_key(&key) {
@@ -191,10 +212,12 @@ impl Cache {
             }
             self.order.push_back(key.clone());
         }
+        let mut stored = reply[..end].to_vec();
+        stored[10..12].copy_from_slice(&0u16.to_be_bytes());
         self.items.insert(
             key,
             Entry {
-                response: reply.to_vec(),
+                response: stored,
                 ttl_offsets: offsets,
                 inserted: Instant::now(),
                 expires: Instant::now() + Duration::from_secs(ttl as u64),
@@ -215,23 +238,38 @@ struct State {
 impl State {
     fn resolve(&self, query: &[u8], tcp: bool) -> Vec<u8> {
         self.queries.fetch_add(1, Ordering::Relaxed);
-        if !wire::valid_query(query) {
-            return wire::error_reply(query, 1);
+        if let Some(reply) = self.resolve_fast(query, tcp) {
+            return reply;
         }
-        if let Some((domain, _, _)) = wire::question(query) {
-            if let Some(rule) = self.config.rules.iter().find(|rule| rule.matches(&domain)) {
-                return match &rule.action {
-                    RuleAction::Block => wire::error_reply(query, 3),
-                    RuleAction::Address(address) => wire::address_reply(query, *address),
-                };
+        self.resolve_slow(query, tcp)
+    }
+
+    fn resolve_fast(&self, query: &[u8], tcp: bool) -> Option<Vec<u8>> {
+        if !wire::valid_query(query) {
+            return Some(wire::ensure_opt(query, wire::error_reply(query, 1)));
+        }
+        if !self.config.rules.is_empty() {
+            if let Some(name) = wire::question_name(query) {
+                if let Some(rule) = self.config.rules.iter().find(|rule| rule.matches(name)) {
+                    return Some(match &rule.action {
+                        RuleAction::Block => wire::ensure_opt(query, wire::error_reply(query, 3)),
+                        RuleAction::Address(address) => {
+                            wire::ensure_opt(query, wire::address_reply(query, *address))
+                        }
+                    });
+                }
             }
         }
         if let Some(reply) = self.cache.lock().unwrap().get(query) {
             if tcp || reply.len() <= wire::udp_limit(query) {
                 self.hits.fetch_add(1, Ordering::Relaxed);
-                return reply;
+                return Some(reply);
             }
         }
+        None
+    }
+
+    fn resolve_slow(&self, query: &[u8], tcp: bool) -> Vec<u8> {
         let offset = self.next_upstream.fetch_add(1, Ordering::Relaxed);
         for index in 0..self.config.upstreams.len() {
             let upstream = self.config.upstreams[(offset + index) % self.config.upstreams.len()];
@@ -248,11 +286,15 @@ impl State {
                     return wire::truncated_reply(query);
                 }
                 self.cache.lock().unwrap().put(query, &reply);
+                let reply = wire::ensure_opt(query, reply);
+                if !tcp && reply.len() > wire::udp_limit(query) {
+                    return wire::truncated_reply(query);
+                }
                 return reply;
             }
         }
         self.failures.fetch_add(1, Ordering::Relaxed);
-        wire::error_reply(query, 2)
+        wire::ensure_opt(query, wire::error_reply(query, 2))
     }
 
     fn forward_udp(&self, query: &[u8], upstream: SocketAddr) -> io::Result<Vec<u8>> {
@@ -311,7 +353,7 @@ fn main() -> io::Result<()> {
         thread::spawn(move || loop {
             let job = receiver.lock().unwrap().recv();
             let Ok((query, client)) = job else { break };
-            let reply = state.resolve(&query, false);
+            let reply = state.resolve_slow(&query, false);
             let _ = socket.send_to(&reply, client);
         });
     }
@@ -358,10 +400,18 @@ fn main() -> io::Result<()> {
     loop {
         let mut buffer = [0; 4096];
         let (size, client) = udp.recv_from(&mut buffer)?;
+        state.queries.fetch_add(1, Ordering::Relaxed);
+        if let Some(reply) = state.resolve_fast(&buffer[..size], false) {
+            let _ = udp.send_to(&reply, client);
+            continue;
+        }
         if let Err(mpsc::TrySendError::Full((query, client))) =
             sender.try_send((buffer[..size].to_vec(), client))
         {
-            let _ = udp.send_to(&wire::error_reply(&query, 2), client);
+            let _ = udp.send_to(
+                &wire::ensure_opt(&query, wire::error_reply(&query, 2)),
+                client,
+            );
         }
     }
 }
@@ -374,11 +424,12 @@ mod tests {
     #[test]
     fn domain_rules_match_exact_and_suffix_only() {
         let exact = Rule::new("EXAMPLE.com", RuleAction::Block).unwrap();
-        assert!(exact.matches("example.com"));
-        assert!(!exact.matches("www.example.com"));
+        assert!(exact.matches(b"\x07example\x03com\x00"));
+        assert!(!exact.matches(b"\x03www\x07example\x03com\x00"));
         let suffix = Rule::new(".example.com", RuleAction::Block).unwrap();
-        assert!(suffix.matches("www.example.com"));
-        assert!(!suffix.matches("notexample.com"));
+        assert!(suffix.matches(b"\x03www\x07example\x03com\x00"));
+        assert!(!suffix.matches(b"\x0anotexample\x03com\x00"));
+        assert!(!suffix.matches(b"\x0cxxxx\x07example\x03com\x00"));
         assert!(Rule::new("bad domain", RuleAction::Block).is_err());
     }
 

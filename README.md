@@ -21,6 +21,7 @@ existing resolver on port 53.
 | [معماری](docs/ARCHITECTURE.fa.md) | Current resolver/API, independent engine prototype, static UI and trust boundaries |
 | [توسعه](docs/DEVELOPMENT.fa.md) | Reproducible WSL build and local checks |
 | [کارایی](docs/PERFORMANCE.md) | Measured size and remaining RAM, CPU, and DNS benchmarks |
+| [معیار پذیرش هسته](docs/ENGINE-ACCEPTANCE.fa.md) | Functional parity, performance, reliability and safe replacement gates |
 | [نقشهٔ راه](docs/ROADMAP.fa.md) | Milestones and acceptance criteria |
 
 ## Downloads

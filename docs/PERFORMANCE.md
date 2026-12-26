@@ -4,6 +4,20 @@
 
 The new dependency-free Rust engine built to an approximately **390 KiB** stripped ARM64 ELF. It passed six unit tests, a local UDP/TCP/failover/cache/rules integration test, the same test under ARM64 QEMU, and isolated X28 loopback DNS checks. The binary hash matched after transfer. At one light sidecar sample with two UDP and two TCP workers, it used **652 KiB RSS**; the concurrently active legacy resolver used **12,260 KiB RSS**. The sidecar used simple rules and forwarded to the active resolver, so this is **not** a matched workload or feature-parity comparison. The new engine has no dashboard API, encrypted upstream support, persistent cache, lease integration, or advanced rules yet. It remains off port 53.
 
+## Independent engine local-override comparison (2026-12-26)
+
+The installed SmartDNS binary and the independent engine were run sequentially as loopback sidecars on the same physical X28. Both answered `smoke.invalid` as `192.0.2.1` with an upstream at `127.0.0.1:53`. A native ARM64 client made 100 warmup and 1,000 measured UDP queries per run. Each sidecar had six threads at the measured point. The first independent-engine version queued even local replies; the revised version answers local rules and cache hits directly in the receiving thread.
+
+| Sidecar | Run 1 median / p95 | Run 2 median / p95 | Run 3 median / p95 | One warm RSS sample |
+|---|---:|---:|---:|---:|
+| Installed SmartDNS | 215.0 / 302.2 µs | 174.1 / 279.5 µs | 135.0 / 227.4 µs | 5,168 KiB |
+| Independent engine before fast path | 255.7 / 379.8 µs | 249.4 / 373.0 µs | 249.8 / 378.5 µs | not sampled |
+| Independent engine with fast path | 161.5 / 209.5 µs | 143.8 / 172.9 µs | 123.5 / 156.9 µs | 948 KiB |
+| Independent engine, later EDNS-capable build | 140.7 / 195.4 µs | 123.2 / 150.5 µs | 98.7 / 129.8 µs | not sampled in that run |
+| Installed SmartDNS, later repeat | 223.4 / 313.9 µs | 140.0 / 245.9 µs | 132.7 / 223.7 µs | not sampled in that run |
+
+These are local-rule measurements, not public upstream, EDNS, high-concurrency or feature-parity benchmarks. The runs were sequential and show warmup drift; more interleaved runs and production-like workloads are required before claiming generally lower latency or RAM at equal capability. The local-rule improvement is real within this fixture; the active port 53 resolver was not changed. Basic EDNS caching and DNSSEC bypass passed local and ARM64/QEMU fixture tests; on the physical X28, TCP `dig` confirmed an OPT record for both a local answer and a forwarded answer. The current unit suite has eight tests. EDNS under router load still needs measurement.
+
 DigitalWRT DNS must be measured against the installed SmartDNS package on the same X28 before replacement. A smaller source tree is not evidence of lower router resource use.
 
 ## Installed X28 baseline (2026-12-16)

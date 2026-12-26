@@ -9,7 +9,8 @@ port 53 service or dashboard API.
 
 - DNS over UDP and TCP on one listen address
 - Bounded worker queues, configurable upstream failover and timeouts
-- Positive-answer cache with TTL countdown and a fixed entry cap
+- Positive-answer cache with TTL countdown and a fixed entry cap; basic EDNS
+  responses are cached without persisting the transaction-specific OPT record
 - Exact and suffix local address/block rules
 - Basic DNS packet validation, transaction and question matching, and
   UDP-truncation fallback to TCP upstream
@@ -49,8 +50,9 @@ sidecar and compare active DNS before making any port 53 change.
 The active X28 uses advanced domain rules, configuration includes, leases,
 cache persistence, and a dashboard API. This engine currently has no
 equivalent for those features, no DoT/DoH upstream, no negative cache, no
-configuration migration, and no production service package. EDNS queries are
-forwarded, but responses with OPT records are not cached. The existing
+configuration migration, and no production service package. EDNS queries with
+options or DNSSEC DO are forwarded without caching; basic EDNS is cached with a
+fresh OPT record per response. The existing
 dashboard still talks to the inherited API. A feature and security acceptance
 pass, matched workload benchmark, service package, and tested rollback are
 required before replacing the active resolver.

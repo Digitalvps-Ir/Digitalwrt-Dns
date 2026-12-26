@@ -2,6 +2,12 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## Unreleased — independent engine work
+
+- Removed the worker-queue hop from local-rule and cache-hit UDP responses, eliminating a measured latency regression on the X28 local-override fixture.
+- Added basic EDNS positive caching without storing OPT records, fresh OPT responses for local answers with EDNS options, case-insensitive reply question matching, and malformed-packet regression tests.
+- Measured the independent engine and installed resolver as isolated X28 sidecars. The independent engine was faster and used less RSS in the limited local-rule test; feature-parity and production-load comparison remain open. No active DNS service was replaced.
+
 ## 1.1.0 — 2026-12-26
 
 - Added an opt-in command terminal with two authentication layers: the dashboard session and the X28 system login. The API checks WebSocket Origin, limits one session, bounds message sizes, and closes idle sessions.

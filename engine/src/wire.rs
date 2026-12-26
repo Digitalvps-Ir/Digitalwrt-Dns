@@ -84,35 +84,16 @@ pub fn valid_query(query: &[u8]) -> bool {
     at == query.len()
 }
 
-pub fn question(query: &[u8]) -> Option<(String, u16, u16)> {
+pub fn question_name(query: &[u8]) -> Option<&[u8]> {
     let end = question_end(query)?;
-    let mut at = 12;
-    let mut labels = Vec::new();
-    loop {
-        let length = *query.get(at)? as usize;
-        at += 1;
-        if length == 0 {
-            break;
-        }
-        let label = std::str::from_utf8(query.get(at..at + length)?).ok()?;
-        if !label
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
-        {
-            return None;
-        }
-        labels.push(label.to_ascii_lowercase());
-        at += length;
-    }
-    Some((
-        labels.join("."),
-        number(query, end - 4)?,
-        number(query, end - 2)?,
-    ))
+    query.get(12..end - 4)
 }
 
 pub fn address_reply(query: &[u8], address: IpAddr) -> Vec<u8> {
-    let Some((_, kind, class)) = question(query) else {
+    let Some(end) = question_end(query) else {
+        return error_reply(query, 1);
+    };
+    let (Some(kind), Some(class)) = (number(query, end - 4), number(query, end - 2)) else {
         return error_reply(query, 1);
     };
     let mut reply = error_reply(query, 0);
@@ -144,7 +125,10 @@ pub fn matching_reply(query: &[u8], reply: &[u8]) -> bool {
         && number(reply, 4) == Some(1)
         && reply.get(..2) == query.get(..2)
         && q_end == r_end
-        && query.get(12..q_end) == reply.get(12..r_end)
+        && question_name(query)
+            .zip(question_name(reply))
+            .is_some_and(|(requested, returned)| requested.eq_ignore_ascii_case(returned))
+        && query.get(q_end - 4..q_end) == reply.get(r_end - 4..r_end)
         && valid_reply_records(reply, r_end)
 }
 
@@ -209,22 +193,64 @@ pub fn error_reply(query: &[u8], code: u8) -> Vec<u8> {
 pub fn truncated_reply(query: &[u8]) -> Vec<u8> {
     let mut reply = error_reply(query, 0);
     reply[2] |= 0x02;
-    reply
+    ensure_opt(query, reply)
 }
 
 pub fn cache_key(query: &[u8]) -> Option<Vec<u8>> {
-    if !valid_query(query) || number(query, 10) != Some(0) {
+    if !valid_query(query) || (number(query, 10) != Some(0) && simple_edns_payload(query).is_none())
+    {
         return None;
     }
     Some(query[2..].to_vec())
 }
 
-pub fn cacheable_reply(query: &[u8], reply: &[u8]) -> Option<(u32, Vec<usize>)> {
+fn edns_meta(query: &[u8]) -> Option<(u16, bool)> {
+    if !valid_query(query) || number(query, 10) != Some(1) {
+        return None;
+    }
+    let at = question_end(query)?;
+    if query.get(at) != Some(&0)
+        || number(query, at + 1) != Some(41)
+        || query.get(at + 5..at + 7)? != [0, 0]
+    {
+        return None;
+    }
+    Some((
+        number(query, at + 3)?.clamp(512, 4096),
+        query.get(at + 7)? & 0x80 != 0,
+    ))
+}
+
+fn simple_edns_payload(query: &[u8]) -> Option<u16> {
+    let (payload, do_bit) = edns_meta(query)?;
+    let at = question_end(query)?;
+    if do_bit
+        || query.get(at + 7) != Some(&0)
+        || query.get(at + 8) != Some(&0)
+        || number(query, at + 9) != Some(0)
+    {
+        return None;
+    }
+    Some(payload)
+}
+
+pub fn ensure_opt(query: &[u8], mut reply: Vec<u8>) -> Vec<u8> {
+    if let Some((payload, do_bit)) = edns_meta(query) {
+        if number(&reply, 10) == Some(0) {
+            reply[11] = 1;
+            reply.extend_from_slice(&[0, 0, 41]);
+            reply.extend_from_slice(&payload.to_be_bytes());
+            reply.extend_from_slice(&[0, 0, u8::from(do_bit) << 7, 0, 0, 0]);
+        }
+    }
+    reply
+}
+
+pub fn cacheable_reply(query: &[u8], reply: &[u8]) -> Option<(u32, Vec<usize>, usize)> {
     if !matching_reply(query, reply)
         || reply[2] & 0x02 != 0
         || reply[3] & 0x0f != 0
         || number(reply, 6)? == 0
-        || number(reply, 10)? != 0
     {
         return None;
     }
@@ -249,10 +275,23 @@ pub fn cacheable_reply(query: &[u8], reply: &[u8]) -> Option<(u32, Vec<usize>)> 
         ttl = ttl.min(value);
         offsets.push(offset);
     }
-    if at != reply.len() || ttl == 0 || ttl == u32::MAX {
+    let end = match number(reply, 10)? {
+        0 if at == reply.len() => at,
+        1 if simple_edns_payload(query).is_some()
+            && reply.get(at) == Some(&0)
+            && number(reply, at + 1) == Some(41)
+            && reply.get(at + 5..at + 9)? == [0, 0, 0, 0]
+            && number(reply, at + 9) == Some(0)
+            && reply.len() == at + 11 =>
+        {
+            at
+        }
+        _ => return None,
+    };
+    if ttl == 0 || ttl == u32::MAX {
         None
     } else {
-        Some((ttl.min(86_400), offsets))
+        Some((ttl.min(86_400), offsets, end))
     }
 }
 
@@ -291,6 +330,9 @@ mod tests {
         let mut forged = r.clone();
         forged[13] = b'X';
         assert!(!matching_reply(&q, &forged));
+        let mut case_changed = r.clone();
+        case_changed[13] = b'E';
+        assert!(matching_reply(&q, &case_changed));
     }
 
     #[test]
@@ -308,12 +350,20 @@ mod tests {
     }
 
     #[test]
-    fn edns_request_is_forwardable_but_not_cached() {
+    fn basic_edns_can_cache_dnssec_bypasses() {
         let mut q = query();
         q[11] = 1;
         q.extend_from_slice(&[0, 0, 41, 0x10, 0, 0, 0, 0, 0, 0, 0]);
         assert!(valid_query(&q));
         assert_eq!(udp_limit(&q), 4096);
+        assert!(cache_key(&q).is_some());
+        let mut reply = answer(60);
+        reply[..2].copy_from_slice(&q[..2]);
+        reply = ensure_opt(&q, reply);
+        assert_eq!(number(&reply, 10), Some(1));
+        assert_eq!(cacheable_reply(&q, &reply).unwrap().2, reply.len() - 11);
+        let do_offset = q.len() - 4;
+        q[do_offset] = 0x80; // DNSSEC DO: forward, never cache.
         assert!(cache_key(&q).is_none());
     }
 
@@ -324,5 +374,42 @@ mod tests {
         assert!(matching_reply(&q, &reply));
         assert_eq!(&reply[reply.len() - 4..], &[192, 0, 2, 7]);
         assert_eq!(number(&reply, 6), Some(1));
+    }
+
+    #[test]
+    fn edns_with_options_gets_fresh_opt_for_local_answer() {
+        let mut q = query();
+        q[11] = 1;
+        q.extend_from_slice(&[0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 4, 0, 1, 0, 0]);
+        assert!(valid_query(&q));
+        assert!(cache_key(&q).is_none());
+        let reply = ensure_opt(&q, address_reply(&q, "192.0.2.7".parse().unwrap()));
+        assert_eq!(number(&reply, 10), Some(1));
+        assert_eq!(
+            &reply[reply.len() - 11..],
+            &[0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn malformed_packets_do_not_panic() {
+        let valid = query();
+        let mut seed = 0x5eed_1234u32;
+        for size in 0..512 {
+            let mut packet = vec![0; size];
+            for byte in &mut packet {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                *byte = seed as u8;
+            }
+            let _ = valid_query(&packet);
+            let _ = question_name(&packet);
+            let _ = matching_reply(&valid, &packet);
+            let _ = cache_key(&packet);
+            let _ = error_reply(&packet, 1);
+            let _ = truncated_reply(&packet);
+            let _ = cacheable_reply(&valid, &packet);
+        }
     }
 }

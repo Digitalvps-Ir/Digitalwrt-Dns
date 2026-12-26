@@ -8,15 +8,22 @@ import threading
 import time
 
 
-def query(identity: int, name: str = 'example.com') -> bytes:
+def query(identity: int, name: str = 'example.com', edns: bool = False, dnssec: bool = False) -> bytes:
     qname = b''.join(bytes([len(label)]) + label.encode('ascii') for label in name.split('.')) + b'\x00'
-    return struct.pack('!HHHHHH', identity, 0x0100, 1, 0, 0, 0) + qname + b'\x00\x01\x00\x01'
+    additional = b'\x00\x00\x29\x10\x00\x00\x00' + (b'\x80' if dnssec else b'\x00') + b'\x00\x00\x00' if edns else b''
+    return struct.pack('!HHHHHH', identity, 0x0100, 1, 0, 0, int(edns)) + qname + b'\x00\x01\x00\x01' + additional
 
 
 def response(request: bytes) -> bytes:
-    header = request[:2] + struct.pack('!HHHHH', 0x8180, 1, 1, 0, 0)
+    at = 12
+    while request[at]:
+        at += request[at] + 1
+    at += 5
+    has_edns = struct.unpack_from('!H', request, 10)[0] == 1
+    header = request[:2] + struct.pack('!HHHHH', 0x8180, 1, 1, 0, int(has_edns))
     answer = b'\xc0\x0c\x00\x01\x00\x01' + struct.pack('!I', 20) + b'\x00\x04\xc0\x00\x02\x01'
-    return header + request[12:] + answer
+    opt = b'\x00\x00\x29\x10\x00\x00\x00\x00\x00\x00\x00' if has_edns else b''
+    return header + request[12:at] + answer + opt
 
 
 def free_port() -> int:
@@ -64,6 +71,16 @@ def run(command: list[str]) -> None:
                 assert answer[:2] == struct.pack('!H', identity)
                 assert answer[-4:] == b'\xc0\x00\x02\x01'
             assert counts['udp'] == 1, 'warm repeat was not cached'
+            for identity in (0x2345, 0x6789):
+                client.sendto(query(identity, edns=True), ('127.0.0.1', listen))
+                answer = client.recvfrom(4096)[0]
+                assert answer[:2] == struct.pack('!H', identity)
+                assert answer[11] == 1 and answer[-11:] == b'\x00\x00\x29\x10\x00\x00\x00\x00\x00\x00\x00'
+            assert counts['udp'] == 2, 'basic EDNS warm repeat was not cached'
+            for identity in (0x3456, 0x789a):
+                client.sendto(query(identity, edns=True, dnssec=True), ('127.0.0.1', listen))
+                client.recvfrom(4096)
+            assert counts['udp'] == 4, 'DNSSEC query must bypass basic cache'
             client.sendto(b'bad', ('127.0.0.1', listen))
             assert client.recvfrom(4096)[0][3] & 15 == 1, 'malformed query not rejected'
             client.sendto(query(0x4444, 'local.digitalwrt'), ('127.0.0.1', listen))
@@ -77,7 +94,7 @@ def run(command: list[str]) -> None:
             size = struct.unpack('!H', client.recv(2))[0]
             answer = client.recv(size)
             assert answer[:2] == b'\x9a\xbc' and answer[-4:] == b'\xc0\x00\x02\x01'
-        print('PASS: UDP failover, transaction IDs, cache, FORMERR, local rules, TCP client')
+        print('PASS: UDP failover, IDs, plain/EDNS cache, DNSSEC bypass, FORMERR, local rules, TCP client')
     finally:
         process.terminate()
         process.wait(timeout=2)
