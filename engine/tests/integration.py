@@ -362,7 +362,9 @@ def run_control_api(command: list[str]) -> None:
                                 '--control-listen', f'127.0.0.1:{control}',
                                 '--upstream', f'127.0.0.1:{upstream}',
                                 '--query-log-entries', '8',
+                                '--analytics-entries', '8',
                                 '--address', 'local-control.example=192.0.2.3',
+                                '--address', '.analytics.example=192.0.2.4',
                                 '--block', 'blocked-control.example'],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -417,6 +419,46 @@ def run_control_api(command: list[str]) -> None:
         assert metrics['completed'] == 2 and metrics['blocked'] == 1
         assert metrics['average_duration_us'] >= 0
         assert metrics['cache_hit_rate_basis_points'] == 0
+        connection.close()
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/top/domains')
+        response = connection.getresponse()
+        top_domains = json.loads(response.read())
+        assert response.status == 200 and top_domains['capacity'] == 8
+        assert len(top_domains['domains']) == 2
+        assert {row['domain'] for row in top_domains['domains']} == {
+            'local-control.example', 'blocked-control.example'}
+        connection.close()
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/top/clients')
+        response = connection.getresponse()
+        top_clients = json.loads(response.read())
+        assert response.status == 200 and top_clients['clients'] == [
+            {'client': '127.0.0.1', 'queries': 2, 'error': 0}]
+        connection.close()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            for identity in range(10):
+                client.sendto(query(0x9050 + identity, f'{identity}.analytics.example'),
+                              ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x04'
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/top/domains')
+        response = connection.getresponse()
+        assert json.loads(response.read())['tracked'] == 8
+        connection.close()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            for identity in range(20):
+                client.sendto(query(0x9080 + identity, 'late.analytics.example'),
+                              ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x04'
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/top/domains')
+        response = connection.getresponse()
+        top = json.loads(response.read())
+        assert top['approximate'] and top['tracked'] == 8
+        assert top['domains'][0]['domain'] == 'late.analytics.example'
         connection.close()
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
             client.settimeout(1)

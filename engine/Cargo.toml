@@ -1,6 +1,6 @@
 [package]
 name = "digitalwrt-dns-engine"
-version = "0.1.0-rc6"
+version = "0.1.0-rc7"
 edition = "2021"
 license = "MIT"
 description = "Independent, small DNS forwarding engine for DigitalWRT DNS"

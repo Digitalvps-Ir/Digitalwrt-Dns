@@ -1,5 +1,11 @@
 # Performance budget
 
+## Bounded approximate top lists and rc7 on X28 (2026-12-26)
+
+Opt-in `analytics-entries` (0 by default, maximum 256) stores bounded heavy-hitter estimates for domain and client IP. The `/v1/top/domains` and `/v1/top/clients` responses explicitly mark counts approximate and include per-key error bounds. Native and ARM64/QEMU fixtures tested capacity and a late frequent domain entering the top list. The ARM64 X28 sidecar ELF SHA-256 was `8591c148014781359b204d28de9b55232efc325844bf57ae11ce156f11efa2d7`; one DigitalDNS DoT query populated both lists with `example.com` and `127.0.0.1`. This is a functional smoke test, not a resource or accuracy comparison under load.
+
+The disabled `0.1.0-rc7` IPK SHA-256 was `ba17690a5e882463a64bf6b4329171935f89b5e9403626e930a8e8863a2dd4f2`. It was installed, downgraded to `rc6` with byte-for-byte binary verification, and reinstalled. Final package version is `rc7`, UCI enabled `0`, no engine process. Package configs matched backups; temporary copies were removed. The installed resolver and dnsmasq remained running and port 53 resolved after re-upgrade.
+
 ## Independent metrics and rc6 on X28 (2026-12-26)
 
 The loopback-only `/v1/metrics` endpoint now reports completed queries, local blocks, cache-hit rate in basis points and average response duration in microseconds. These are aggregate atomics and require no query-history allocation. Native and ARM64/QEMU integration fixtures passed. An ARM64 sidecar ELF (SHA-256 `39c79d33c4c9b2dd0babb3c4a2f412d0d4b53a3b240d425849b115b87d8c6dc7`) answered one DigitalDNS DoT query on X28 and reported `queries=1`, `completed=1`, `blocked=0`, `failures=0` and `average_duration_us=277839`. That single timing is a smoke result, not a performance comparison.

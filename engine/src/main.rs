@@ -37,6 +37,7 @@ struct Config {
     cache_checkpoint_seconds: u64,
     tls_ca_der: Option<PathBuf>,
     query_log_entries: usize,
+    analytics_entries: usize,
 }
 
 #[derive(Clone)]
@@ -222,6 +223,7 @@ impl Config {
             cache_checkpoint_seconds: 300,
             tls_ca_der: None,
             query_log_entries: 0,
+            analytics_entries: 0,
         };
         let mut args = env::args().skip(1);
         while let Some(flag) = args.next() {
@@ -245,6 +247,7 @@ impl Config {
             || !(1..=32).contains(&config.workers)
             || config.cache_entries > 16_384
             || config.query_log_entries > 4_096
+            || config.analytics_entries > 256
             || config.timeout.as_millis() < 50
             || config.timeout.as_millis() > 30_000
             || config.upstreams.iter().any(|upstream| {
@@ -318,6 +321,9 @@ impl Config {
             }
             "--query-log-entries" => {
                 self.query_log_entries = value.parse().map_err(|_| "invalid query log size")?
+            }
+            "--analytics-entries" => {
+                self.analytics_entries = value.parse().map_err(|_| "invalid analytics size")?
             }
             "--timeout-ms" => {
                 self.timeout = Duration::from_millis(value.parse().map_err(|_| "invalid timeout")?)
@@ -665,6 +671,7 @@ struct State {
     total_duration_us: AtomicU64,
     started: Instant,
     history: Mutex<VecDeque<QueryEvent>>,
+    analytics: Mutex<Analytics>,
     refreshing: Mutex<HashSet<Vec<u8>>>,
 }
 
@@ -675,6 +682,43 @@ struct QueryEvent {
     qtype: u16,
     rcode: u8,
     duration_us: u64,
+}
+
+#[derive(Default)]
+struct Analytics {
+    domains: HashMap<String, Estimate>,
+    clients: HashMap<IpAddr, Estimate>,
+}
+
+#[derive(Clone, Copy)]
+struct Estimate {
+    count: u64,
+    error: u64,
+}
+
+fn bump_estimate<K: Eq + std::hash::Hash + Clone>(
+    map: &mut HashMap<K, Estimate>,
+    key: K,
+    capacity: usize,
+) {
+    if let Some(value) = map.get_mut(&key) {
+        value.count = value.count.saturating_add(1);
+    } else if map.len() < capacity {
+        map.insert(key, Estimate { count: 1, error: 0 });
+    } else if let Some((old, minimum)) = map
+        .iter()
+        .min_by_key(|(_, value)| value.count)
+        .map(|(key, value)| (key.clone(), value.count))
+    {
+        map.remove(&old);
+        map.insert(
+            key,
+            Estimate {
+                count: minimum.saturating_add(1),
+                error: minimum,
+            },
+        );
+    }
 }
 
 struct UpstreamHealth {
@@ -710,42 +754,59 @@ impl UpstreamHealth {
     }
 }
 
+fn query_identity(query: &[u8]) -> Option<(String, u16)> {
+    let name = wire::question_name(query)?;
+    let qtype_bytes = query.get(12 + name.len()..14 + name.len())?;
+    let mut domain = String::new();
+    let mut at = 0;
+    while let Some(&size) = name.get(at) {
+        at += 1;
+        if size == 0 {
+            break;
+        }
+        if !domain.is_empty() {
+            domain.push('.');
+        }
+        let label = name.get(at..at + size as usize)?;
+        for &byte in label {
+            if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
+                domain.push((byte as char).to_ascii_lowercase());
+            } else {
+                let _ = write!(domain, "%{byte:02X}");
+            }
+        }
+        at += size as usize;
+    }
+    Some((domain, u16::from_be_bytes([qtype_bytes[0], qtype_bytes[1]])))
+}
+
 impl State {
     fn record_query(&self, query: &[u8], reply: &[u8], client: SocketAddr, started: Instant) {
         let duration_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
         self.completed.fetch_add(1, Ordering::Relaxed);
         self.total_duration_us
             .fetch_add(duration_us, Ordering::Relaxed);
-        if self.config.query_log_entries == 0 {
+        if self.config.query_log_entries == 0 && self.config.analytics_entries == 0 {
             return;
         }
-        let Some(name) = wire::question_name(query) else {
+        let Some((domain, qtype)) = query_identity(query) else {
             return;
         };
-        let Some(qtype_bytes) = query.get(12 + name.len()..14 + name.len()) else {
+        if self.config.analytics_entries > 0 {
+            let mut analytics = self.analytics.lock().unwrap();
+            bump_estimate(
+                &mut analytics.domains,
+                domain.clone(),
+                self.config.analytics_entries,
+            );
+            bump_estimate(
+                &mut analytics.clients,
+                client.ip(),
+                self.config.analytics_entries,
+            );
+        }
+        if self.config.query_log_entries == 0 {
             return;
-        };
-        let mut domain = String::new();
-        let mut at = 0;
-        while let Some(&size) = name.get(at) {
-            at += 1;
-            if size == 0 {
-                break;
-            }
-            if !domain.is_empty() {
-                domain.push('.');
-            }
-            let Some(label) = name.get(at..at + size as usize) else {
-                return;
-            };
-            for &byte in label {
-                if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
-                    domain.push((byte as char).to_ascii_lowercase());
-                } else {
-                    let _ = write!(domain, "%{byte:02X}");
-                }
-            }
-            at += size as usize;
         }
         let event = QueryEvent {
             timestamp: SystemTime::now()
@@ -754,7 +815,7 @@ impl State {
                 .as_secs(),
             client: client.ip(),
             domain,
-            qtype: u16::from_be_bytes([qtype_bytes[0], qtype_bytes[1]]),
+            qtype,
             rcode: reply.get(3).copied().unwrap_or(2) & 15,
             duration_us,
         };
@@ -988,6 +1049,50 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
                 ),
             )
         }
+        b"GET /v1/top/domains HTTP/1.0" | b"GET /v1/top/domains HTTP/1.1" => {
+            let analytics = state.analytics.lock().unwrap();
+            let mut rows = analytics.domains.iter().collect::<Vec<_>>();
+            rows.sort_unstable_by(|a, b| b.1.count.cmp(&a.1.count).then_with(|| a.0.cmp(b.0)));
+            let mut body = format!(
+                "{{\"capacity\":{},\"tracked\":{},\"approximate\":true,\"domains\":[",
+                state.config.analytics_entries,
+                rows.len()
+            );
+            for (index, (domain, estimate)) in rows.into_iter().take(10).enumerate() {
+                if index > 0 {
+                    body.push(',');
+                }
+                let _ = write!(
+                    body,
+                    "{{\"domain\":\"{domain}\",\"queries\":{},\"error\":{}}}",
+                    estimate.count, estimate.error
+                );
+            }
+            body.push_str("]}");
+            ("200 OK", body)
+        }
+        b"GET /v1/top/clients HTTP/1.0" | b"GET /v1/top/clients HTTP/1.1" => {
+            let analytics = state.analytics.lock().unwrap();
+            let mut rows = analytics.clients.iter().collect::<Vec<_>>();
+            rows.sort_unstable_by(|a, b| b.1.count.cmp(&a.1.count).then_with(|| a.0.cmp(b.0)));
+            let mut body = format!(
+                "{{\"capacity\":{},\"tracked\":{},\"approximate\":true,\"clients\":[",
+                state.config.analytics_entries,
+                rows.len()
+            );
+            for (index, (client, estimate)) in rows.into_iter().take(10).enumerate() {
+                if index > 0 {
+                    body.push(',');
+                }
+                let _ = write!(
+                    body,
+                    "{{\"client\":\"{client}\",\"queries\":{},\"error\":{}}}",
+                    estimate.count, estimate.error
+                );
+            }
+            body.push_str("]}");
+            ("200 OK", body)
+        }
         b"GET /v1/status HTTP/1.0" | b"GET /v1/status HTTP/1.1" => {
             let cache_entries = state.cache.lock().unwrap().items.len();
             (
@@ -1153,6 +1258,7 @@ fn main() -> io::Result<()> {
         total_duration_us: AtomicU64::new(0),
         started: Instant::now(),
         history: Mutex::new(VecDeque::new()),
+        analytics: Mutex::new(Analytics::default()),
         refreshing: Mutex::new(HashSet::new()),
     });
     for socket in &udp_sockets {

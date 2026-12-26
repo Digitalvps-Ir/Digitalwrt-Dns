@@ -29,7 +29,8 @@ port 53 service or dashboard API.
 - Bounded per-upstream TLS connection pools with one fresh connection retry
   when a reused connection was closed by its server
 - Optional loopback-only read-only HTTP control endpoint with `/health` and
-  `/stats`, plus `/v1/status`, `/v1/metrics`, `/v1/upstreams` and `/v1/queries`; disabled unless
+  `/stats`, plus `/v1/status`, `/v1/metrics`, `/v1/upstreams`, `/v1/top/domains`,
+  `/v1/top/clients` and `/v1/queries`; disabled unless
   `--control-listen 127.0.0.1:PORT` is supplied
 - Optional in-memory recent-query ring with `--query-log-entries 1..4096`;
   disabled by default, never written to the cache checkpoint
@@ -96,6 +97,10 @@ duration in microseconds without storing domain names. All are loopback-only unt
 authentication and a browser-facing transport are implemented.
 `/v1/queries` returns at most the 100 newest in-memory events. Configure its
 capacity explicitly; the default is zero for privacy and low memory use.
+`analytics-entries` enables bounded approximate heavy-hitter tables for domains
+and client IPs, with a maximum of 256 keys in each table. The default is zero;
+no per-domain/client aggregates are kept unless enabled. Top-list counts include
+an error bound because new frequent names can replace older low-frequency keys.
 `cache-file` paths in a config file are relative to that file. A checkpoint
 stores only unexpired answers; elapsed wall-clock time is deducted on restart.
 Set `cache-checkpoint-seconds` between 1 and 3600 to change the write interval.
@@ -147,7 +152,7 @@ uses the DigitalDNS DoT and DoH endpoints as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc6_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc7_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 After verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start
