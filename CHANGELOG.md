@@ -4,6 +4,11 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 
 ## Unreleased — independent engine work
 
+- Added certificate-verified DoT and DoH upstreams with explicit bootstrap IPs.
+  Local CA, hostname rejection, ARM64/QEMU, and X28 loopback sidecar tests passed.
+  DigitalDNS answered on the X28; Google and Cloudflare were unreachable over
+  both encrypted transports from the tested network path. The production DNS
+  chain remains unchanged.
 - Removed the worker-queue hop from local-rule and cache-hit UDP responses, eliminating a measured latency regression on the X28 local-override fixture.
 - Added basic EDNS positive caching without storing OPT records, fresh OPT responses for local answers with EDNS options, case-insensitive reply question matching, and malformed-packet regression tests.
 - Measured the independent engine and installed resolver as isolated X28 sidecars. The independent engine was faster and used less RSS in the limited local-rule test; feature-parity and production-load comparison remain open. No active DNS service was replaced.

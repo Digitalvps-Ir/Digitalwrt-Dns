@@ -1,5 +1,7 @@
+mod tls;
 mod wire;
 
+use rustls::ClientConfig;
 use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -19,7 +21,7 @@ const MAX_CACHE_FILE: usize = 1_048_576;
 #[derive(Clone)]
 struct Config {
     listen: SocketAddr,
-    upstreams: Vec<SocketAddr>,
+    upstreams: Vec<Upstream>,
     workers: usize,
     cache_entries: usize,
     timeout: Duration,
@@ -30,6 +32,75 @@ struct Config {
     control_listen: Option<SocketAddr>,
     cache_file: Option<PathBuf>,
     cache_checkpoint_seconds: u64,
+    tls_ca_der: Option<PathBuf>,
+}
+
+#[derive(Clone)]
+enum Upstream {
+    Plain(SocketAddr),
+    Dot {
+        address: SocketAddr,
+        host: String,
+    },
+    Doh {
+        address: SocketAddr,
+        host: String,
+        path: String,
+    },
+}
+
+impl Upstream {
+    fn address(&self) -> SocketAddr {
+        match self {
+            Self::Plain(address) | Self::Dot { address, .. } | Self::Doh { address, .. } => {
+                *address
+            }
+        }
+    }
+
+    fn secure(value: &str, doh: bool) -> Result<Self, String> {
+        let (identity, address) = value
+            .split_once('=')
+            .ok_or("secure upstream must be host=IP:port or host/path=IP:port")?;
+        let address: SocketAddr = address
+            .parse()
+            .map_err(|_| "secure upstream requires numeric IP:port")?;
+        let (host, path) = if doh {
+            let (host, path) = identity.split_once('/').ok_or("DoH requires host/path")?;
+            (host, Some(format!("/{path}")))
+        } else {
+            (identity, None)
+        };
+        if host.is_empty()
+            || host.len() > 253
+            || host.split('.').any(|label| {
+                label.is_empty()
+                    || label.len() > 63
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            })
+            || path.as_ref().is_some_and(|path| {
+                path.len() > 512
+                    || path
+                        .bytes()
+                        .any(|byte| byte <= 32 || byte >= 127 || byte == b'#')
+            })
+        {
+            return Err("invalid TLS hostname or DoH path".into());
+        }
+        let host = host.to_ascii_lowercase();
+        Ok(match path {
+            Some(path) => Self::Doh {
+                address,
+                host,
+                path,
+            },
+            None => Self::Dot { address, host },
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -143,6 +214,7 @@ impl Config {
             control_listen: None,
             cache_file: None,
             cache_checkpoint_seconds: 300,
+            tls_ca_der: None,
         };
         let mut args = env::args().skip(1);
         while let Some(flag) = args.next() {
@@ -160,7 +232,10 @@ impl Config {
             || config.cache_entries > 16_384
             || config.timeout.as_millis() < 50
             || config.timeout.as_millis() > 30_000
-            || config.upstreams.contains(&config.listen)
+            || config
+                .upstreams
+                .iter()
+                .any(|upstream| upstream.address() == config.listen)
             || config.ttl_min > 3_600
             || config.stale_seconds > 3_600
             || config
@@ -210,9 +285,12 @@ impl Config {
     fn apply(&mut self, flag: &str, value: &str, base: &Path) -> Result<(), String> {
         match flag {
             "--listen" => self.listen = value.parse().map_err(|_| "invalid listen address")?,
-            "--upstream" => self
-                .upstreams
-                .push(value.parse().map_err(|_| "invalid upstream address")?),
+            "--upstream" => self.upstreams.push(Upstream::Plain(
+                value.parse().map_err(|_| "invalid upstream address")?,
+            )),
+            "--dot" => self.upstreams.push(Upstream::secure(value, false)?),
+            "--doh" => self.upstreams.push(Upstream::secure(value, true)?),
+            "--tls-ca-der" => self.tls_ca_der = Some(base.join(value)),
             "--workers" => self.workers = value.parse().map_err(|_| "invalid worker count")?,
             "--cache-entries" => {
                 self.cache_entries = value.parse().map_err(|_| "invalid cache size")?
@@ -546,6 +624,7 @@ struct State {
     cache: Mutex<Cache>,
     next_upstream: AtomicUsize,
     upstream_health: Vec<Mutex<UpstreamHealth>>,
+    tls_config: Option<Arc<ClientConfig>>,
     queries: AtomicU64,
     hits: AtomicU64,
     failures: AtomicU64,
@@ -625,12 +704,34 @@ impl State {
             candidates.push(earliest);
         }
         for (attempt, &index) in candidates.iter().enumerate() {
-            let upstream = self.config.upstreams[index];
-            let result = if tcp {
-                self.forward_tcp(query, upstream)
-            } else {
-                self.forward_udp(query, upstream)
+            let upstream = &self.config.upstreams[index];
+            let result = match upstream {
+                Upstream::Plain(address) if tcp => self.forward_tcp(query, *address),
+                Upstream::Plain(address) => self.forward_udp(query, *address),
+                Upstream::Dot { address, host } => tls::dot(
+                    query,
+                    *address,
+                    host,
+                    self.config.timeout,
+                    Arc::clone(self.tls_config.as_ref().unwrap()),
+                ),
+                Upstream::Doh {
+                    address,
+                    host,
+                    path,
+                } => tls::doh(
+                    query,
+                    *address,
+                    host,
+                    path,
+                    self.config.timeout,
+                    Arc::clone(self.tls_config.as_ref().unwrap()),
+                ),
             };
+            #[cfg(debug_assertions)]
+            if let Err(error) = &result {
+                eprintln!("upstream error: {error}");
+            }
             if let Ok(reply) = result {
                 if !wire::matching_reply(query, &reply) {
                     self.upstream_health[index].lock().unwrap().failed();
@@ -752,6 +853,15 @@ fn main() -> io::Result<()> {
     let upstream_health = (0..config.upstreams.len())
         .map(|_| Mutex::new(UpstreamHealth::new()))
         .collect();
+    let tls_config = if config
+        .upstreams
+        .iter()
+        .any(|upstream| !matches!(upstream, Upstream::Plain(_)))
+    {
+        Some(tls::config(config.tls_ca_der.as_deref())?)
+    } else {
+        None
+    };
     let mut cache = Cache::new(config.cache_entries, config.ttl_min, config.stale_seconds);
     if let Some(path) = &config.cache_file {
         if let Ok(metadata) = fs::metadata(path) {
@@ -772,6 +882,7 @@ fn main() -> io::Result<()> {
         rules,
         next_upstream: AtomicUsize::new(0),
         upstream_health,
+        tls_config,
         queries: AtomicU64::new(0),
         hits: AtomicU64::new(0),
         failures: AtomicU64::new(0),

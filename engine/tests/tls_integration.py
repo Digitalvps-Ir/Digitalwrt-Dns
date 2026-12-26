@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Local certificate-verified DoT/DoH fixtures for the independent engine."""
+
+import socket
+import ssl
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+
+def query(identity: int) -> bytes:
+    return struct.pack('!HHHHHH', identity, 0x0100, 1, 0, 0, 0) + b'\x07example\x03com\x00\x00\x01\x00\x01'
+
+
+def answer(request: bytes) -> bytes:
+    header = request[:2] + struct.pack('!HHHHH', 0x8180, 1, 1, 0, 0)
+    record = b'\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x1e\x00\x04\xc0\x00\x02\x2a'
+    return header + request[12:] + record
+
+
+def read_exact(connection, length: int) -> bytes:
+    data = bytearray()
+    while len(data) < length:
+        part = connection.recv(length - len(data))
+        if not part:
+            raise ConnectionError('short fixture request')
+        data.extend(part)
+    return bytes(data)
+
+
+def serve(listener: socket.socket, context: ssl.SSLContext, mode: str, stop: threading.Event) -> None:
+    listener.settimeout(0.1)
+    while not stop.is_set():
+        try:
+            raw, _ = listener.accept()
+        except socket.timeout:
+            continue
+        try:
+            raw.settimeout(1)
+            with context.wrap_socket(raw, server_side=True) as connection:
+                if mode == 'dot':
+                    size = struct.unpack('!H', read_exact(connection, 2))[0]
+                    payload = answer(read_exact(connection, size))
+                    connection.sendall(struct.pack('!H', len(payload)) + payload)
+                else:
+                    request = bytearray()
+                    while b'\r\n\r\n' not in request:
+                        request.extend(connection.recv(4096))
+                    header, body = bytes(request).split(b'\r\n\r\n', 1)
+                    length = int(next(line.split(b':', 1)[1].strip() for line in header.split(b'\r\n')
+                                      if line.lower().startswith(b'content-length:')))
+                    if len(body) < length:
+                        body += read_exact(connection, length - len(body))
+                    payload = answer(body[:length])
+                    response = (b'HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\n'
+                                + f'Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n'.encode()
+                                + payload)
+                    connection.sendall(response)
+        except (OSError, ValueError, StopIteration):
+            raw.close()
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def engine_probe(command: list[str], mode: str, tls_port: int, ca: Path | None,
+                 host: str, expect_success: bool) -> None:
+    listen = free_port()
+    upstream = f'{host}=127.0.0.1:{tls_port}' if mode == 'dot' else f'{host}/dns-query=127.0.0.1:{tls_port}'
+    args = command + ['--listen', f'127.0.0.1:{listen}', f'--{mode}', upstream,
+                      '--timeout-ms', '1000', '--cache-entries', '0']
+    if ca:
+        args += ['--tls-ca-der', str(ca)]
+    process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        time.sleep(0.15)
+        assert process.poll() is None, 'engine failed to start'
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(3)
+            client.sendto(query(0xE001), ('127.0.0.1', listen))
+            response = client.recvfrom(4096)[0]
+        assert response[:2] == b'\xe0\x01'
+        if expect_success:
+            if response[3] & 15 != 0 or response[-4:] != b'\xc0\x00\x02\x2a':
+                process.terminate()
+                diagnostic = process.communicate(timeout=2)[1].decode(errors='replace')
+                raise AssertionError(f'{mode} returned rcode={response[3] & 15}, '
+                                     f'answer={response.hex()}, stderr={diagnostic[:400]}')
+        else:
+            assert response[3] & 15 == 2, 'invalid TLS identity unexpectedly accepted'
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=2)
+
+
+def main(command: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix='dwrt-tls-') as folder:
+        root = Path(folder)
+        ca_key, ca_pem, der = root / 'ca.key', root / 'ca.pem', root / 'ca.der'
+        key, request, pem = root / 'key.pem', root / 'server.csr', root / 'cert.pem'
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                        '-keyout', str(ca_key), '-out', str(ca_pem), '-days', '1',
+                        '-subj', '/CN=DigitalWRT Test CA',
+                        '-addext', 'basicConstraints=critical,CA:TRUE',
+                        '-addext', 'keyUsage=critical,keyCertSign,cRLSign'],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(['openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(key),
+                        '-out', str(request), '-subj', '/CN=localhost'],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        extension = root / 'server.ext'
+        extension.write_text('subjectAltName=DNS:localhost\nbasicConstraints=critical,CA:FALSE\n'
+                             'extendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n')
+        subprocess.run(['openssl', 'x509', '-req', '-in', str(request), '-CA', str(ca_pem),
+                        '-CAkey', str(ca_key), '-CAcreateserial', '-out', str(pem),
+                        '-days', '1', '-extfile', str(extension)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(['openssl', 'x509', '-in', str(ca_pem), '-outform', 'DER', '-out', str(der)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(str(pem), str(key))
+        stop = threading.Event()
+        listeners = []
+        threads = []
+        try:
+            for mode in ('dot', 'doh'):
+                listener = socket.socket()
+                listener.bind(('127.0.0.1', 0))
+                listener.listen(8)
+                listeners.append(listener)
+                thread = threading.Thread(target=serve, args=(listener, context, mode, stop), daemon=True)
+                thread.start()
+                threads.append(thread)
+                port = listener.getsockname()[1]
+                engine_probe(command, mode, port, der, 'localhost', True)
+                engine_probe(command, mode, port, der, 'wrong.example', False)
+                engine_probe(command, mode, port, None, 'localhost', False)
+        finally:
+            stop.set()
+            for thread in threads:
+                thread.join(timeout=1)
+            for listener in listeners:
+                listener.close()
+    print('PASS: DoT/DoH wire answers, certificate validation and hostname rejection')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 2:
+        raise SystemExit('usage: tls_integration.py COMMAND [ARGUMENTS...]')
+    main(sys.argv[1:])

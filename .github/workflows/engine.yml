@@ -25,15 +25,16 @@ jobs:
       - uses: actions/checkout@v6
       - name: Unit tests
         working-directory: engine
-        run: cargo test --locked --offline
+        run: cargo test --locked
       - name: Clippy
         working-directory: engine
-        run: cargo clippy --locked --offline --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Release build and protocol fixture
         working-directory: engine
         run: |
-          cargo build --locked --offline --release
+          cargo build --locked --release
           python3 tests/integration.py target/release/digitalwrt-dns-engine
+          python3 tests/tls_integration.py target/release/digitalwrt-dns-engine
       - name: Concurrent local DNS fixture
         run: |
           cc -O2 -Wall -Wextra -Werror -pthread scripts/bench-x28-udp-parallel.c -o /tmp/dwrt-dns-concurrent

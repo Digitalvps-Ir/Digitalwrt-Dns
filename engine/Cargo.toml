@@ -5,6 +5,10 @@ edition = "2021"
 license = "MIT"
 description = "Independent, small DNS forwarding engine for DigitalWRT DNS"
 
+[dependencies]
+rustls = { version = "=0.23.49", default-features = false, features = ["std", "ring", "tls12"] }
+webpki-roots = "=1.0.12"
+
 [profile.release]
 opt-level = "z"
 lto = true

@@ -1,5 +1,24 @@
 # Performance budget
 
+## Encrypted upstream sidecar (2026-12-26)
+
+The independent engine now supports certificate-verified DoT and DoH with
+explicit bootstrap IPs. The native integration fixture passed valid CA,
+hostname mismatch, and untrusted CA cases. Ten Rust unit tests, the plain DNS
+integration fixture, and clippy passed. The cross-built ARM64 ELF SHA-256 was
+`5d104ceea4b3dc72bf5cb46d922b62ecc05c11f8530e5f97a4c6a058bc391845`;
+the copied file matched on the X28. On the isolated X28 loopback port 15353,
+DigitalDNS returned rcode 0 with two answers through both DoT and DoH.
+Google and Cloudflare returned SERVFAIL through both transports on this X28
+network path. Direct workstation probes also timed out or reset for those
+providers while DigitalDNS worked. This cannot establish a provider outage or
+an engine defect. The test did not alter port 53 or the installed resolver.
+
+Each encrypted cache miss currently makes a fresh TLS connection, so the
+sidecar cannot yet be claimed faster or lighter than the installed resolver
+under an equivalent encrypted-upstream workload. Connection reuse, sustained
+load and error-rate testing remain acceptance work.
+
 ## Bounded cache persistence (2026-12-26)
 
 The engine can optionally write a private cache checkpoint, capped at 1 MiB,

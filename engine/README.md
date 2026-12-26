@@ -21,7 +21,9 @@ port 53 service or dashboard API.
 - Indexed exact and suffix local address/block rules; first matching rule wins
 - Basic DNS packet validation, transaction and question matching, and
   UDP-truncation fallback to TCP upstream
-- No third-party Rust dependencies or background query-history database
+- No background query-history database
+- Certificate-verified DNS over TLS and DNS over HTTPS upstreams with
+  explicit numeric bootstrap addresses and hostname verification
 - Optional loopback-only read-only HTTP control endpoint with `/health` and
   `/stats`; disabled unless `--control-listen 127.0.0.1:PORT` is supplied
 - Optional compact cache checkpoints (`--cache-file PATH`), capped at 1 MiB;
@@ -42,6 +44,14 @@ All addresses must be numeric `IP:port`; IPv6 addresses use `[IPv6]:port`.
 `--address` accepts an IPv4 or IPv6 literal. Rules match exactly; a leading dot
 also matches subdomains. The first matching rule wins. The default listen
 address is `127.0.0.1:5353`, so LAN exposure requires an explicit setting.
+Encrypted upstreams use `--dot hostname=IP:853` and
+`--doh hostname/path=IP:443`. The hostname is used for SNI, HTTP Host and
+certificate verification; the IP is only the bootstrap address. For example,
+`--dot dns.digitalvps.ir=185.118.15.14:853` or
+`--doh dns.digitalvps.ir/dns-query=185.118.15.14:443`.
+`--tls-ca-der` adds a DER-encoded CA for controlled test deployments.
+Each encrypted cache miss currently opens a new TLS connection; connection
+pooling and a matched router benchmark remain necessary before replacement.
 The stale fallback is used only after all upstream attempts fail; it is not
 background refresh or a replacement for the installed resolver's full
 `serve-expired` behavior. Answers with an upstream TTL of zero remain uncached.
@@ -81,10 +91,11 @@ sidecar testing. The destination directory must already exist.
 ## Test and cross-build
 
 ```sh
-CARGO_TARGET_DIR=/path/on/spacious/disk cargo test --offline
-CARGO_TARGET_DIR=/path/on/spacious/disk cargo clippy --offline --all-targets -- -D warnings
-CARGO_TARGET_DIR=/path/on/spacious/disk cargo build --release --offline
+CARGO_TARGET_DIR=/path/on/spacious/disk cargo test --locked
+CARGO_TARGET_DIR=/path/on/spacious/disk cargo clippy --locked --all-targets -- -D warnings
+CARGO_TARGET_DIR=/path/on/spacious/disk cargo build --locked --release
 python3 tests/integration.py /path/on/spacious/disk/release/digitalwrt-dns-engine
+python3 tests/tls_integration.py /path/on/spacious/disk/release/digitalwrt-dns-engine
 bash ../scripts/build-independent-engine-x28.sh /absolute/path/to/openwrt-sdk /path/on/spacious/disk/target
 ```
 
@@ -97,8 +108,8 @@ The active X28 uses dnsmasq on port 53 forwarding to the installed resolver
 on port 6053. dnsmasq owns local hosts and DHCP leases. The installed resolver
 also uses configuration includes, a domain set, a TTL floor, stale answers,
 cache persistence, and a dashboard API. This engine currently has no
-equivalent for those features, no DoT/DoH upstream, no
-configuration migration, and no production service package. EDNS queries with
+equivalent for all those features, no full configuration migration, and no
+production service package. EDNS queries with
 options or DNSSEC DO are forwarded without caching; basic EDNS is cached with a
 fresh OPT record per response. The existing
 dashboard still talks to the inherited API. A feature and security acceptance
