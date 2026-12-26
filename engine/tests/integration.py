@@ -7,6 +7,8 @@ import sys
 import tempfile
 import threading
 import time
+import http.client
+import json
 from pathlib import Path
 
 
@@ -259,6 +261,42 @@ def run_config_file(command: list[str]) -> None:
     print('PASS: strict config file, relative block file and local rules')
 
 
+def run_control_api(command: list[str]) -> None:
+    listen = free_port()
+    control = free_port()
+    upstream = free_port()
+    process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
+                                '--control-listen', f'127.0.0.1:{control}',
+                                '--upstream', f'127.0.0.1:{upstream}',
+                                '--address', 'local-control.example=192.0.2.3'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.15)
+        assert process.poll() is None, 'control engine failed to start'
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            client.sendto(query(0x9001, 'local-control.example'), ('127.0.0.1', listen))
+            assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x03'
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/health')
+        health = connection.getresponse()
+        assert health.status == 200 and json.loads(health.read())['status'] == 'ok'
+        connection.close()
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/stats')
+        stats = connection.getresponse()
+        assert stats.status == 200 and json.loads(stats.read())['queries'] >= 1
+        connection.close()
+    finally:
+        process.terminate()
+        process.wait(timeout=2)
+    rejected = subprocess.run(command + ['--upstream', f'127.0.0.1:{upstream}',
+                                      '--control-listen', f'0.0.0.0:{control}'],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+    assert rejected.returncode != 0, 'control API must reject non-loopback bind'
+    print('PASS: loopback-only read-only control API and bind guard')
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         raise SystemExit('usage: integration.py COMMAND [ARGUMENTS...]')
@@ -266,3 +304,4 @@ if __name__ == '__main__':
     run_servfail_retry(sys.argv[1:])
     run_stale_fallback(sys.argv[1:])
     run_config_file(sys.argv[1:])
+    run_control_api(sys.argv[1:])

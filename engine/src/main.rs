@@ -24,6 +24,7 @@ struct Config {
     retry_servfail: bool,
     ttl_min: u32,
     stale_seconds: u32,
+    control_listen: Option<SocketAddr>,
 }
 
 #[derive(Clone)]
@@ -134,6 +135,7 @@ impl Config {
             retry_servfail: false,
             ttl_min: 0,
             stale_seconds: 0,
+            control_listen: None,
         };
         let mut args = env::args().skip(1);
         while let Some(flag) = args.next() {
@@ -154,6 +156,9 @@ impl Config {
             || config.upstreams.contains(&config.listen)
             || config.ttl_min > 3_600
             || config.stale_seconds > 3_600
+            || config
+                .control_listen
+                .is_some_and(|control| !control.ip().is_loopback() || control == config.listen)
         {
             return Err(
                 "specify --upstream IP:port; workers 1..32, cache 0..16384, timeout 50..30000ms"
@@ -245,6 +250,9 @@ impl Config {
             "--ttl-min" => self.ttl_min = value.parse().map_err(|_| "invalid TTL floor")?,
             "--serve-stale-seconds" => {
                 self.stale_seconds = value.parse().map_err(|_| "invalid stale window")?
+            }
+            "--control-listen" => {
+                self.control_listen = Some(value.parse().map_err(|_| "invalid control address")?)
             }
             _ => return Err(format!("unknown option {flag}")),
         }
@@ -508,10 +516,55 @@ impl State {
     }
 }
 
+fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(1)))?;
+    let mut request = [0u8; 2048];
+    let mut used = 0;
+    while used < request.len() {
+        let count = stream.read(&mut request[used..])?;
+        if count == 0 {
+            break;
+        }
+        used += count;
+        if request[..used]
+            .windows(4)
+            .any(|window| window == b"\r\n\r\n")
+        {
+            break;
+        }
+    }
+    let first = request[..used]
+        .split(|byte| *byte == b'\n')
+        .next()
+        .unwrap_or(&[]);
+    let first = first.strip_suffix(b"\r").unwrap_or(first);
+    let (status, body) = match first {
+        b"GET /health HTTP/1.0" | b"GET /health HTTP/1.1" => (
+            "200 OK",
+            String::from("{\"status\":\"ok\",\"product\":\"DigitalWRT DNS\"}"),
+        ),
+        b"GET /stats HTTP/1.0" | b"GET /stats HTTP/1.1" => (
+            "200 OK",
+            format!(
+                "{{\"queries\":{},\"cache_hits\":{},\"failures\":{}}}",
+                state.queries.load(Ordering::Relaxed),
+                state.hits.load(Ordering::Relaxed),
+                state.failures.load(Ordering::Relaxed)
+            ),
+        ),
+        _ => ("404 Not Found", String::from("{\"error\":\"not_found\"}")),
+    };
+    let header = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n", body.len());
+    stream.write_all(header.as_bytes())?;
+    stream.write_all(body.as_bytes())
+}
+
 fn main() -> io::Result<()> {
     let mut config = Config::parse().map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     let udp = UdpSocket::bind(config.listen)?;
     let tcp = TcpListener::bind(config.listen)?;
+    let control = config.control_listen.map(TcpListener::bind).transpose()?;
     let rules = RuleIndex::new(std::mem::take(&mut config.rules));
     let state = Arc::new(State {
         cache: Mutex::new(Cache::new(
@@ -527,6 +580,14 @@ fn main() -> io::Result<()> {
         failures: AtomicU64::new(0),
     });
     eprintln!("DigitalWRT DNS engine listening on {}", udp.local_addr()?);
+    if let Some(listener) = control {
+        let state = Arc::clone(&state);
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let _ = control_response(stream, &state);
+            }
+        });
+    }
     let (sender, receiver) = mpsc::sync_channel::<(Vec<u8>, SocketAddr)>(256);
     let receiver = Arc::new(Mutex::new(receiver));
     for _ in 0..state.config.workers {

@@ -20,6 +20,8 @@ port 53 service or dashboard API.
 - Basic DNS packet validation, transaction and question matching, and
   UDP-truncation fallback to TCP upstream
 - No third-party Rust dependencies or background query-history database
+- Optional loopback-only read-only HTTP control endpoint with `/health` and
+  `/stats`; disabled unless `--control-listen 127.0.0.1:PORT` is supplied
 
 ## Run a sidecar
 
@@ -50,6 +52,7 @@ engine's format; do not pass an existing SmartDNS configuration to it.
 
 ```text
 listen 127.0.0.1:15353
+control-listen 127.0.0.1:16081
 upstream 127.0.0.1:6053
 workers 2
 cache-entries 256
@@ -63,6 +66,8 @@ block-file domain-block.list
 The example is for isolated loopback testing on the X28. The production
 upstream must be configured independently before replacing the installed
 resolver, or DNS would loop back through itself.
+The control endpoint does not accept commands or settings and is not yet a
+replacement for the existing authenticated dashboard API.
 
 ## Test and cross-build
 

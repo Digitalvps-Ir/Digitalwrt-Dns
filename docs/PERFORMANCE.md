@@ -1,5 +1,16 @@
 # Performance budget
 
+## Independent loopback control endpoint (2026-12-26)
+
+The engine now has an optional read-only HTTP endpoint for `/health` and
+`/stats`. It rejects non-loopback binds and has no command or settings route.
+The local and ARM64 QEMU integration fixtures passed the endpoint and bind
+guard. The ARM64 ELF SHA-256 was
+`6824836d096a77b9e82fac310269a9ed1e344bcb66dd8a180d6e6a5604b57aa7`.
+The X28 was unreachable from the workstation's current subnet, so this exact
+build has not been run on the physical modem. The endpoint is not yet a
+replacement for the authenticated dashboard API.
+
 ## Indexed domain rules (2026-12-26)
 
 The engine now indexes exact and suffix rules by DNS wire name instead of
