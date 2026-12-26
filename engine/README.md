@@ -27,7 +27,10 @@ port 53 service or dashboard API.
 - Bounded per-upstream TLS connection pools with one fresh connection retry
   when a reused connection was closed by its server
 - Optional loopback-only read-only HTTP control endpoint with `/health` and
-  `/stats`; disabled unless `--control-listen 127.0.0.1:PORT` is supplied
+  `/stats`, plus `/v1/status`, `/v1/upstreams` and `/v1/queries`; disabled unless
+  `--control-listen 127.0.0.1:PORT` is supplied
+- Optional in-memory recent-query ring with `--query-log-entries 1..4096`;
+  disabled by default, never written to the cache checkpoint
 - Optional compact cache checkpoints (`--cache-file PATH`), capped at 1 MiB;
   a private file is atomically replaced every 300 seconds by default
 
@@ -83,12 +86,37 @@ The example is for isolated loopback testing on the X28. The production
 upstream must be configured independently before replacing the installed
 resolver, or DNS would loop back through itself.
 The control endpoint does not accept commands or settings and is not yet a
-replacement for the existing authenticated dashboard API.
+replacement for the existing authenticated dashboard API. `/v1/status` reports
+uptime, query/cache counters, and configured capacity; `/v1/upstreams` reports
+per-upstream transport and health counters. Both are loopback-only until
+authentication and a browser-facing transport are implemented.
+`/v1/queries` returns at most the 100 newest in-memory events. Configure its
+capacity explicitly; the default is zero for privacy and low memory use.
 `cache-file` paths in a config file are relative to that file. A checkpoint
 stores only unexpired answers; elapsed wall-clock time is deducted on restart.
 Set `cache-checkpoint-seconds` between 1 and 3600 to change the write interval.
 The checkpoint is optional and disabled by default to avoid flash writes during
 sidecar testing. The destination directory must already exist.
+
+For the current X28 profile, `scripts/import-x28-smartdns-sidecar.py` can read
+a tar stream of the live config and known includes, validate all active DNS
+directives, and write a **loopback-only candidate** without retaining API
+credentials. It rejects new or unsupported rules. The draft approximates
+expired-answer handling and cannot be used for production cutover.
+
+```sh
+ssh root@192.168.70.1 tar -cf - \
+  /var/etc/smartdns/smartdns.conf \
+  /etc/smartdns/address.conf /etc/smartdns/blacklist-ip.conf \
+  /etc/smartdns/custom.conf /etc/smartdns/domain-block.list \
+  /tmp/resolv.conf.d/resolv.conf.auto \
+  | python3 ../scripts/import-x28-smartdns-sidecar.py \
+      --output /path/outside/git/x28-sidecar.conf
+```
+
+The tar data passes through memory; do not save or print it because it includes
+the old dashboard configuration. The generated candidate contains only DNS
+settings and must be inspected before any use.
 
 ## Test and cross-build
 
@@ -115,7 +143,7 @@ uses the DigitalDNS DoT and DoH endpoints as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc2_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc3_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 After verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

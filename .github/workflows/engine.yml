@@ -9,6 +9,10 @@ on:
       - 'scripts/package-independent-engine-x28.sh'
       - 'scripts/test-independent-engine-package.sh'
       - 'scripts/probe-x28-installed-engine.sh'
+      - 'scripts/probe-x28-api-v1.sh'
+      - 'scripts/probe-x28-imported-sidecar.sh'
+      - 'scripts/import-x28-smartdns-sidecar.py'
+      - 'scripts/test-import-x28-smartdns-sidecar.py'
       - '.github/workflows/engine.yml'
   pull_request:
     paths:
@@ -18,6 +22,10 @@ on:
       - 'scripts/package-independent-engine-x28.sh'
       - 'scripts/test-independent-engine-package.sh'
       - 'scripts/probe-x28-installed-engine.sh'
+      - 'scripts/probe-x28-api-v1.sh'
+      - 'scripts/probe-x28-imported-sidecar.sh'
+      - 'scripts/import-x28-smartdns-sidecar.py'
+      - 'scripts/test-import-x28-smartdns-sidecar.py'
       - '.github/workflows/engine.yml'
   workflow_dispatch:
 
@@ -36,6 +44,8 @@ jobs:
         run: |
           bash -n scripts/package-independent-engine-x28.sh scripts/test-independent-engine-package.sh
           sh -n engine/openwrt/digitalwrt-dns.init scripts/probe-x28-installed-engine.sh
+          sh -n scripts/probe-x28-api-v1.sh scripts/probe-x28-imported-sidecar.sh
+          python3 scripts/test-import-x28-smartdns-sidecar.py
       - name: Clippy
         working-directory: engine
         run: cargo clippy --locked --all-targets -- -D warnings

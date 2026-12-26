@@ -4,6 +4,7 @@ mod wire;
 use rustls::ClientConfig;
 use std::collections::{HashMap, VecDeque};
 use std::env;
+use std::fmt::Write as FmtWrite;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
@@ -33,6 +34,7 @@ struct Config {
     cache_file: Option<PathBuf>,
     cache_checkpoint_seconds: u64,
     tls_ca_der: Option<PathBuf>,
+    query_log_entries: usize,
 }
 
 #[derive(Clone)]
@@ -215,6 +217,7 @@ impl Config {
             cache_file: None,
             cache_checkpoint_seconds: 300,
             tls_ca_der: None,
+            query_log_entries: 0,
         };
         let mut args = env::args().skip(1);
         while let Some(flag) = args.next() {
@@ -230,6 +233,7 @@ impl Config {
         if config.upstreams.is_empty()
             || !(1..=32).contains(&config.workers)
             || config.cache_entries > 16_384
+            || config.query_log_entries > 4_096
             || config.timeout.as_millis() < 50
             || config.timeout.as_millis() > 30_000
             || config
@@ -294,6 +298,9 @@ impl Config {
             "--workers" => self.workers = value.parse().map_err(|_| "invalid worker count")?,
             "--cache-entries" => {
                 self.cache_entries = value.parse().map_err(|_| "invalid cache size")?
+            }
+            "--query-log-entries" => {
+                self.query_log_entries = value.parse().map_err(|_| "invalid query log size")?
             }
             "--timeout-ms" => {
                 self.timeout = Duration::from_millis(value.parse().map_err(|_| "invalid timeout")?)
@@ -629,11 +636,25 @@ struct State {
     queries: AtomicU64,
     hits: AtomicU64,
     failures: AtomicU64,
+    started: Instant,
+    history: Mutex<VecDeque<QueryEvent>>,
+}
+
+struct QueryEvent {
+    timestamp: u64,
+    client: IpAddr,
+    domain: String,
+    qtype: u16,
+    rcode: u8,
+    duration_us: u64,
 }
 
 struct UpstreamHealth {
     failures: u8,
     retry_after: Instant,
+    attempts: u64,
+    successes: u64,
+    total_failures: u64,
 }
 
 impl UpstreamHealth {
@@ -641,22 +662,77 @@ impl UpstreamHealth {
         Self {
             failures: 0,
             retry_after: Instant::now(),
+            attempts: 0,
+            successes: 0,
+            total_failures: 0,
         }
     }
 
     fn failed(&mut self) {
         self.failures = self.failures.saturating_add(1);
+        self.total_failures = self.total_failures.saturating_add(1);
         let delay = 1u64 << self.failures.saturating_sub(1).min(5);
         self.retry_after = Instant::now() + Duration::from_secs(delay);
     }
 
     fn succeeded(&mut self) {
         self.failures = 0;
+        self.successes = self.successes.saturating_add(1);
         self.retry_after = Instant::now();
     }
 }
 
 impl State {
+    fn record_query(&self, query: &[u8], reply: &[u8], client: SocketAddr, started: Instant) {
+        if self.config.query_log_entries == 0 {
+            return;
+        }
+        let Some(name) = wire::question_name(query) else {
+            return;
+        };
+        let Some(qtype_bytes) = query.get(12 + name.len()..14 + name.len()) else {
+            return;
+        };
+        let mut domain = String::new();
+        let mut at = 0;
+        while let Some(&size) = name.get(at) {
+            at += 1;
+            if size == 0 {
+                break;
+            }
+            if !domain.is_empty() {
+                domain.push('.');
+            }
+            let Some(label) = name.get(at..at + size as usize) else {
+                return;
+            };
+            for &byte in label {
+                if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
+                    domain.push((byte as char).to_ascii_lowercase());
+                } else {
+                    let _ = write!(domain, "%{byte:02X}");
+                }
+            }
+            at += size as usize;
+        }
+        let event = QueryEvent {
+            timestamp: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            client: client.ip(),
+            domain,
+            qtype: u16::from_be_bytes([qtype_bytes[0], qtype_bytes[1]]),
+            rcode: reply.get(3).copied().unwrap_or(2) & 15,
+            duration_us: started.elapsed().as_micros().min(u64::MAX as u128) as u64,
+        };
+        let mut history = self.history.lock().unwrap();
+        if history.len() >= self.config.query_log_entries {
+            history.pop_front();
+        }
+        history.push_back(event);
+    }
+
     fn resolve(&self, query: &[u8], tcp: bool) -> Vec<u8> {
         self.queries.fetch_add(1, Ordering::Relaxed);
         if let Some(reply) = self.resolve_fast(query, tcp) {
@@ -706,6 +782,9 @@ impl State {
         }
         for (attempt, &index) in candidates.iter().enumerate() {
             let upstream = &self.config.upstreams[index];
+            let mut health = self.upstream_health[index].lock().unwrap();
+            health.attempts = health.attempts.saturating_add(1);
+            drop(health);
             let result = match upstream {
                 Upstream::Plain(address) if tcp => self.forward_tcp(query, *address),
                 Upstream::Plain(address) => self.forward_udp(query, *address),
@@ -840,6 +919,73 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
                 state.failures.load(Ordering::Relaxed)
             ),
         ),
+        b"GET /v1/status HTTP/1.0" | b"GET /v1/status HTTP/1.1" => {
+            let cache_entries = state.cache.lock().unwrap().items.len();
+            (
+                "200 OK",
+                format!(
+                    "{{\"product\":\"DigitalWRT DNS\",\"version\":\"{}\",\"uptime_seconds\":{},\"queries\":{},\"cache_hits\":{},\"failures\":{},\"cache_entries\":{},\"cache_capacity\":{},\"upstreams\":{}}}",
+                    env!("CARGO_PKG_VERSION"),
+                    state.started.elapsed().as_secs(),
+                    state.queries.load(Ordering::Relaxed),
+                    state.hits.load(Ordering::Relaxed),
+                    state.failures.load(Ordering::Relaxed),
+                    cache_entries,
+                    state.config.cache_entries,
+                    state.config.upstreams.len()
+                ),
+            )
+        }
+        b"GET /v1/upstreams HTTP/1.0" | b"GET /v1/upstreams HTTP/1.1" => {
+            let mut body = String::from("{\"upstreams\":[");
+            for (index, upstream) in state.config.upstreams.iter().enumerate() {
+                if index > 0 {
+                    body.push(',');
+                }
+                let kind = match upstream {
+                    Upstream::Plain(_) => "plain",
+                    Upstream::Dot { .. } => "dot",
+                    Upstream::Doh { .. } => "doh",
+                };
+                let health = state.upstream_health[index].lock().unwrap();
+                let _ = write!(
+                    body,
+                    "{{\"transport\":\"{}\",\"address\":\"{}\",\"attempts\":{},\"successes\":{},\"failures\":{},\"cooldown_ms\":{}}}",
+                    kind,
+                    upstream.address(),
+                    health.attempts,
+                    health.successes,
+                    health.total_failures,
+                    health.retry_after.saturating_duration_since(Instant::now()).as_millis()
+                );
+            }
+            body.push_str("]}");
+            ("200 OK", body)
+        }
+        b"GET /v1/queries HTTP/1.0" | b"GET /v1/queries HTTP/1.1" => {
+            let history = state.history.lock().unwrap();
+            let mut body = format!(
+                "{{\"capacity\":{},\"queries\":[",
+                state.config.query_log_entries
+            );
+            for (index, event) in history.iter().rev().take(100).enumerate() {
+                if index > 0 {
+                    body.push(',');
+                }
+                let _ = write!(
+                    body,
+                    "{{\"timestamp\":{},\"client\":\"{}\",\"domain\":\"{}\",\"qtype\":{},\"rcode\":{},\"duration_us\":{}}}",
+                    event.timestamp,
+                    event.client,
+                    event.domain,
+                    event.qtype,
+                    event.rcode,
+                    event.duration_us
+                );
+            }
+            body.push_str("]}");
+            ("200 OK", body)
+        }
         _ => ("404 Not Found", String::from("{\"error\":\"not_found\"}")),
     };
     let header = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n", body.len());
@@ -893,6 +1039,8 @@ fn main() -> io::Result<()> {
         queries: AtomicU64::new(0),
         hits: AtomicU64::new(0),
         failures: AtomicU64::new(0),
+        started: Instant::now(),
+        history: Mutex::new(VecDeque::new()),
     });
     eprintln!("DigitalWRT DNS engine listening on {}", udp.local_addr()?);
     if let Some(path) = state.config.cache_file.clone() {
@@ -914,7 +1062,7 @@ fn main() -> io::Result<()> {
             }
         });
     }
-    let (sender, receiver) = mpsc::sync_channel::<(Vec<u8>, SocketAddr)>(256);
+    let (sender, receiver) = mpsc::sync_channel::<(Vec<u8>, SocketAddr, Instant)>(256);
     let receiver = Arc::new(Mutex::new(receiver));
     for _ in 0..state.config.workers {
         let socket = udp.try_clone()?;
@@ -922,8 +1070,11 @@ fn main() -> io::Result<()> {
         let receiver = Arc::clone(&receiver);
         thread::spawn(move || loop {
             let job = receiver.lock().unwrap().recv();
-            let Ok((query, client)) = job else { break };
+            let Ok((query, client, started)) = job else {
+                break;
+            };
             let reply = state.resolve_slow(&query, false);
+            state.record_query(&query, &reply, client, started);
             let _ = socket.send_to(&reply, client);
         });
     }
@@ -937,6 +1088,7 @@ fn main() -> io::Result<()> {
             thread::spawn(move || loop {
                 let socket = receiver.lock().unwrap().recv();
                 let Ok(mut socket) = socket else { break };
+                let client = socket.peer_addr().ok();
                 let _ = socket.set_read_timeout(Some(state.config.timeout));
                 let _ = socket.set_write_timeout(Some(state.config.timeout));
                 loop {
@@ -952,7 +1104,11 @@ fn main() -> io::Result<()> {
                     if socket.read_exact(&mut query).is_err() {
                         break;
                     }
+                    let started = Instant::now();
                     let reply = state.resolve(&query, true);
+                    if let Some(client) = client {
+                        state.record_query(&query, &reply, client, started);
+                    }
                     if socket
                         .write_all(&(reply.len() as u16).to_be_bytes())
                         .is_err()
@@ -970,18 +1126,19 @@ fn main() -> io::Result<()> {
     loop {
         let mut buffer = [0; 4096];
         let (size, client) = udp.recv_from(&mut buffer)?;
+        let started = Instant::now();
         state.queries.fetch_add(1, Ordering::Relaxed);
         if let Some(reply) = state.resolve_fast(&buffer[..size], false) {
+            state.record_query(&buffer[..size], &reply, client, started);
             let _ = udp.send_to(&reply, client);
             continue;
         }
-        if let Err(mpsc::TrySendError::Full((query, client))) =
-            sender.try_send((buffer[..size].to_vec(), client))
+        if let Err(mpsc::TrySendError::Full((query, client, started))) =
+            sender.try_send((buffer[..size].to_vec(), client, started))
         {
-            let _ = udp.send_to(
-                &wire::ensure_opt(&query, wire::error_reply(&query, 2)),
-                client,
-            );
+            let reply = wire::ensure_opt(&query, wire::error_reply(&query, 2));
+            state.record_query(&query, &reply, client, started);
+            let _ = udp.send_to(&reply, client);
         }
     }
 }

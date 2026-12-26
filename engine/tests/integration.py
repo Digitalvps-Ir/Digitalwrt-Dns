@@ -268,6 +268,7 @@ def run_control_api(command: list[str]) -> None:
     process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
                                 '--control-listen', f'127.0.0.1:{control}',
                                 '--upstream', f'127.0.0.1:{upstream}',
+                                '--query-log-entries', '8',
                                 '--address', 'local-control.example=192.0.2.3'],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -286,6 +287,39 @@ def run_control_api(command: list[str]) -> None:
         connection.request('GET', '/stats')
         stats = connection.getresponse()
         assert stats.status == 200 and json.loads(stats.read())['queries'] >= 1
+        connection.close()
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/status')
+        status = connection.getresponse()
+        status_data = json.loads(status.read())
+        assert status.status == 200 and status_data['product'] == 'DigitalWRT DNS'
+        assert status_data['queries'] >= 1 and status_data['upstreams'] == 1
+        connection.close()
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/upstreams')
+        response = connection.getresponse()
+        servers = json.loads(response.read())['upstreams']
+        assert response.status == 200 and len(servers) == 1
+        assert servers[0]['transport'] == 'plain' and servers[0]['attempts'] == 0
+        connection.close()
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/queries')
+        response = connection.getresponse()
+        history = json.loads(response.read())
+        assert response.status == 200 and history['capacity'] == 8
+        assert len(history['queries']) == 1
+        assert history['queries'][0]['domain'] == 'local-control.example'
+        assert history['queries'][0]['qtype'] == 1 and history['queries'][0]['rcode'] == 0
+        connection.close()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            for identity in range(0x9010, 0x901a):
+                client.sendto(query(identity, 'local-control.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x03'
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/queries')
+        response = connection.getresponse()
+        assert len(json.loads(response.read())['queries']) == 8
         connection.close()
     finally:
         process.terminate()

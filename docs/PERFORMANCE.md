@@ -1,5 +1,42 @@
 # Performance budget
 
+## Independent loopback status and bounded query history (2026-12-26)
+
+The engine now reports its own counters and per-upstream health at `/v1/status`
+and `/v1/upstreams`. An optional `/v1/queries` ring holds at most 4,096 RAM
+entries and is disabled by default. Local tests checked the eight-entry cap;
+native and ARM64/QEMU protocol fixtures passed. ARM64 ELF SHA-256 was
+`7e0a85dd00d55e7696eeae3c65be665b40daa96f518e9ab5dce99d6d6a7a222a`.
+On an isolated X28 sidecar, one DigitalDNS DoT query returned rcode 0. The
+status reported one query, one successful upstream attempt and one cache
+entry; the opt-in history returned its client, domain and duration. The binary
+was removed from `/tmp`. The installed `rc2` package stayed disabled. These
+loopback APIs are not a browser-facing authenticated dashboard replacement.
+
+That ARM64 binary was packaged as disabled sidecar IPK `0.1.0-rc3` with
+SHA-256
+`14d67cbc51801a505d8fe0d21544f71a733a25c76da44e716b7ae8048a050aff`.
+It was installed on the X28, probed through `/v1/status`, `/v1/upstreams` and
+`/v1/queries`, actually downgraded to `rc2`, then upgraded again to `rc3`.
+Both package configs matched their pre-upgrade backups; the original DNS chain
+resolved throughout. Final installed `rc3` is disabled and no temporary
+sidecar process remains.
+
+## Active X28 config import sidecar (2026-12-26)
+
+A strict, secret-free importer read the X28's active DNS configuration and
+included files as a streamed tar archive. It did not persist the inherited UI
+password or raw config. The generated candidate had six configured IPv4
+upstreams plus two unique IPv6 resolv-file upstreams, a 600-second TTL floor,
+and an explicitly marked approximation for expired-answer fallback. Candidate
+SHA-256 was
+`5ec44c3dc34ad8dfcacef38a93b670ba704cbec53e24f8f40153fde1233700e1`.
+The installed experimental engine answered eight sequential X28 queries with
+cache disabled, rcode 0, `cache_hits: 0`, and `failures: 0`. The temporary
+candidate and process were removed; the installed package remains disabled.
+This verifies the sidecar draft, not dashboard API migration or production
+behavior parity.
+
 ## Independent-engine sidecar IPK (2026-12-26)
 
 An `aarch64_generic` IPK was built from the TLS-pooling engine at
@@ -249,3 +286,15 @@ The API plugin 1.1.0 was cross-built for the X28, checked in QEMU, and tested as
 The installed UI directory measured **4,764 KiB**, compared with **4,396 KiB** for the immediate previous UI. The command terminal and xterm assets account for a larger UI footprint. A live resolver sample after browser testing was **12,060 KiB RSS**; an earlier sample before this rollout was **10,580 KiB RSS** under a different workload. This does **not** show lower RAM use. Load average was **4.83/4.57/4.55** on the four-core X28 in one later sample, so the high-load issue remains unproven and unresolved.
 
 Thirteen earlier UI backup directories were verified in an 18.4 MiB compressed archive on the workstation. Twelve were then removed from the router, leaving the immediate rollback directory. Overlay usage fell from **67.8 MiB** to **39.3 MiB** and available overlay rose to **243.6 MiB**. This disk cleanup is separate from resolver performance.
+# Limited X28 live sidecar sample (2026-12-26)
+
+`scripts/bench-x28-live-dns.c` and `scripts/bench-x28-live-sidecar.sh` sent 60 warm and 20 unique `example.com` subdomain requests per round to the installed resolver on `127.0.0.1:6053` and the disabled-by-default engine temporarily started at `127.0.0.1:15353`. The sequence was old/new/new/old. No DNS errors occurred. The sidecar was stopped afterward and port 53 stayed with dnsmasq.
+
+| Workload | Installed resolver median/p95 (µs) | New engine median/p95 (µs) |
+| --- | ---: | ---: |
+| Warm, round 1 | 263/316 | 200/216 |
+| Warm, round 2 | 112/318 | 82/207 |
+| Unique names, round 1 | 115167/134168 | 157726/327088 |
+| Unique names, round 2 | 134344/145157 | 153446/174750 |
+
+This is a diagnostic sample, not a matched performance comparison. The production resolver and the sidecar use different upstream sets and cache policies. The new engine was slower for unique names in this sample. CPU/RSS and concurrency were not measured here, so no claim of lower resource use or overall speed is supported. A full matched three-round physical test remains a release gate.

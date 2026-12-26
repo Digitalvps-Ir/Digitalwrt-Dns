@@ -4,6 +4,13 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 
 ## Unreleased — independent engine work
 
+- Added loopback-only independent `/v1/status` and `/v1/upstreams` endpoints;
+  live X28 sidecar verification returned real query and upstream counters.
+- Added an opt-in bounded RAM query history and `/v1/queries`. The default
+  retains no client queries; an eight-entry live X28 sidecar test passed.
+- Added a strict streaming importer for the active X28 DNS directives. It
+  excludes UI credentials, rejects unrecognized rules, and produced a loopback
+  candidate that answered eight uncached router queries.
 - Built and installed a disabled-by-default X28 `0.1.0-rc2` IPK for the independent
   engine. Its loopback service answered a live DNS query, and package removal
   and reinstall preserved the active dnsmasq and resolver configuration.
