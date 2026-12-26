@@ -4,15 +4,18 @@
 
 | فایل | محتوا | دستگاه/کاربرد | وضعیت |
 |---|---|---|---|
-| `digitalwrt-dns-ui-<version>.tar.gz` | رابط ایستا | نصب روی OpenWrt دارای API و وب‌روت سازگار | نسخهٔ 1.0.0 روی X28 DU نصب و بررسی شد |
+| `digitalwrt-dns-ui-<version>.tar.gz` | رابط ایستا | نصب روی OpenWrt دارای API و وب‌روت سازگار | نسخهٔ 1.1.0 روی X28 DU نصب و بررسی شد |
 | `digitalwrt-dns-ui-<version>.zip` | همان رابط ایستا | بازبینی در Windows/Linux و استخراج دستی | ساخته و محلی آزموده شده |
 | `install-ui-openwrt.sh` | نصب/بازگشت رابط | OpenWrt دارای API و وب‌روت سازگار | نصب زنده و بازگشت روی fixture آزموده شد |
 | `digitalwrt-dns-luci.js` | نمای LuCI | جایگزینی پس از پشتیبان‌گیری در مسیر نمای فعلی | روی X28 DU نصب و بررسی شد |
 | `digitalwrt-dns-luci-sso.html` | ورود یکپارچهٔ LuCI | جایگزینی پس از پشتیبان‌گیری در وب‌روت | روی X28 DU نصب و بررسی شد |
 | `digitalwrt-dns-luci-menu.json` | عنوان منوی LuCI | فقط پس از تطبیق مسیرها و ACL با فایل دستگاه | روی X28 DU نصب و بررسی شد |
 | `SHA256SUMS` | digest آرشیوها | تأیید دانلود | ساخته شده |
+| `digitalwrt-dns-x28-api-1.1.0.so` | افزونهٔ API و ترمینال | X28 DU، OpenWrt 23.05.5، `aarch64_generic` | با هستهٔ نصب‌شده روی همان مودم آزموده و نصب شد |
+| `install-x28-terminal-plugin.sh` | نصب/بازگشت افزونه | همان X28 DU | نصب زنده و بررسی DNS/API گذشت؛ فایل‌های بازگشت تطبیق داده شدند، بازگشت واقعی روی سرویس تولید اجرا نشد |
+| `SHA256SUMS-X28` | digest افزونه و نصب‌کننده | تأیید دانلود | ساخته شده |
 | Source archive | منبع همین tag | توسعه‌دهنده | GitHub از tag می‌سازد |
-| `digitalwrt-dns_*.ipk` | هسته و افزونه برای OpenWrt مبتنی بر opkg | X28 با `aarch64_generic` | **هنوز ساخته و تأیید نشده** |
+| `digitalwrt-dns_*.ipk` | موتور DNS کامل و افزونه برای OpenWrt مبتنی بر opkg | X28 با `aarch64_generic` | **هنوز به‌عنوان بستهٔ تولیدی ساخته و تأیید نشده** |
 | `digitalwrt-dns_*.apk` | بستهٔ OpenWrt مبتنی بر apk | هدف‌های سازگار جدید | **هنوز ساخته و تأیید نشده** |
 | Firmware image | سیستم‌عامل کامل | دستگاه مشخص | **در این پروژه موجود نیست** |
 

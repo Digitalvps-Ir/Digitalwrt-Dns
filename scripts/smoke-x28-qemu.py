@@ -94,11 +94,11 @@ def main():
                     urllib.request.urlopen(
                         f"http://127.0.0.1:{api_port}/api/tool/term", timeout=2
                     )
-                    raise RuntimeError("command terminal endpoint remains available")
+                    raise RuntimeError("anonymous command terminal access succeeded")
                 except urllib.error.HTTPError as error:
-                    if error.code != 404:
-                        raise RuntimeError(f"removed terminal returned HTTP {error.code}") from error
-                print("PASS: ARM64 DNS and API; anonymous access rejected; command terminal absent")
+                    if error.code not in (401, 403):
+                        raise RuntimeError(f"terminal auth returned HTTP {error.code}") from error
+                print("PASS: ARM64 DNS and API; anonymous access rejected")
             except Exception:
                 log.flush()
                 log.seek(0)

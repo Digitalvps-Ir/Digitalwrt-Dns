@@ -18,9 +18,9 @@ npm run build
 
 ```sh
 UI_OUT=/absolute/path/to/scratch/ui/out DIST_DIR=/absolute/path/to/dist \
-  VERSION=0.1.0-preview.1 bash scripts/package-ui.sh
+  VERSION=1.1.0 bash scripts/package-ui.sh
 TMPDIR=/absolute/path/to/scratch bash scripts/test-ui-installer.sh \
-  /absolute/path/to/dist/digitalwrt-dns-ui-0.1.0-preview.1.tar.gz
+  /absolute/path/to/dist/digitalwrt-dns-ui-1.1.0.tar.gz
 ```
 
 ## هسته و API
@@ -41,11 +41,11 @@ DWRT_RESUME=1 DWRT_PROFILE=size bash scripts/build-x28-binaries.sh \
   /absolute/path/to/cargo-target
 ```
 
-اسکریپت فقط ELF هسته و افزونه را در فضای آزمایشی می‌سازد و معماری و SHA-256 آن‌ها را چاپ می‌کند. این خروجی هنوز `.ipk`، firmware یا نصب آزموده‌شده روی مودم نیست. پیش از هر نصب باید وابستگی‌های ABI، backup، rollback و رفتار DNS/API روی همان X28 بررسی شوند.
+اسکریپت فقط ELF هسته و افزونه را در فضای آزمایشی می‌سازد و معماری و SHA-256 آن‌ها را چاپ می‌کند. پوشه‌های `target` محلی وارد scratch نمی‌شوند. این خروجی هنوز firmware یا بستهٔ تولیدیِ کامل موتور نیست؛ پیش از نصب باید وابستگی‌های ABI، backup، rollback و رفتار DNS/API روی همان X28 بررسی شوند.
 
 اگر `qemu-user` نصب است، اسکریپت `scripts/smoke-x28-qemu.py` را با مسیر `staging_dir/target-aarch64_generic_musl/root-armsr` در SDK، فایل اجرایی هسته و فایل `.so` افزونه اجرا کنید. این آزمون اتصال هسته و افزونه، پاسخ DNS محلی، پاسخ مسیر عمومی نسخه، و رد درخواست بی‌نشست به API مدیریتی را در پورت‌های تصادفی محلی بررسی می‌کند.
 
-برای آزمون فیزیکی بدون جایگزینی سرویس، `scripts/package-x28-probe.sh` از دو ELF یک بستهٔ `digitalwrt-dns-x28-probe` می‌سازد. این بسته فقط فایل‌ها را زیر `/usr/lib/digitalwrt-dns-x28-probe/` قرار می‌دهد؛ init script، تنظیمات و DNS فعال را تغییر نمی‌دهد. با `scripts/test-x28-probe.sh` خود بسته را باز کنید و همان فایل‌های درون آن را با QEMU بیازمایید. این بسته تا زمان آزمون روی X28 واقعی یک نامزد آزمایشی محلی است و جزو انتشار UI 1.0.0 نیست.
+برای آزمون فیزیکی بدون جایگزینی سرویس، `scripts/package-x28-probe.sh` از دو ELF یک بستهٔ `digitalwrt-dns-x28-probe` می‌سازد. این بسته فقط فایل‌ها را زیر `/usr/lib/digitalwrt-dns-x28-probe/` قرار می‌دهد؛ init script، تنظیمات و DNS فعال را تغییر نمی‌دهد. با `scripts/test-x28-probe.sh` خود بسته را باز کنید و همان فایل‌های درون آن را با QEMU بیازمایید. برای آزمون WebSocket در loopback، تونل SSH فقط به پورت آزمایشی بسازید و `scripts/test-x28-sidecar-ws.py` را اجرا کنید؛ رمز آزمایشی را در prompt وارد کنید و در فایل ننویسید. بستهٔ probe جزو انتشار تولیدی 1.1.0 نیست.
 
 ## قرارداد تغییر
 

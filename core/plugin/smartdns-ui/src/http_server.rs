@@ -73,6 +73,7 @@ pub struct HttpServerConfig {
     pub password: String,
     pub token_expired_time: u32,
     pub enable_cors: bool,
+    pub enable_terminal: bool,
 }
 
 impl HttpServerConfig {
@@ -90,6 +91,7 @@ impl HttpServerConfig {
             password: utils::hash_password(HTTP_SERVER_DEFAULT_PASSWORD, Some(1000)).unwrap(),
             token_expired_time: 600,
             enable_cors: false,
+            enable_terminal: false,
         }
     }
 
@@ -102,6 +104,7 @@ impl HttpServerConfig {
             self.token_expired_time.to_string(),
         );
         map.insert("enable_cors".to_string(), self.enable_cors.to_string());
+        map.insert("enable_terminal".to_string(), self.enable_terminal.to_string());
         map
     }
 
@@ -127,6 +130,11 @@ impl HttpServerConfig {
             } else {
                 self.enable_cors = false;
             }
+        }
+
+        if let Some(value) = data_server.get_server_config("smartdns-ui.enable-terminal") {
+            self.enable_terminal = value.eq_ignore_ascii_case("yes")
+                || value.eq_ignore_ascii_case("true");
         }
 
         Ok(())

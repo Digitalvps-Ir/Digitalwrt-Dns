@@ -231,3 +231,16 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
   .dw-dashboard .MuiCardHeader-root { padding: 14px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .dw-live-badge.is-connected .dw-live-dot { animation: none; } }
+.dw-terminal-page { display: flex; flex-direction: column; min-width: 0; min-height: min(72vh, 760px); overflow: hidden; border: 1px solid #34445a; border-radius: 18px; background: #0d1523; color: #e7eefb; box-shadow: 0 16px 40px rgb(7 13 24 / 14%); }
+.dw-terminal-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 18px 22px; background: #172235; border-bottom: 1px solid #34445a; }
+.dw-terminal-header p { margin: 0 0 4px; color: #f48f72; direction: ltr; font: 700 10px/1.3 Inter, sans-serif; letter-spacing: .14em; }
+.dw-terminal-header h1 { margin: 0 0 3px; color: #f5f7fb; font-size: 19px; line-height: 1.3; }
+.dw-terminal-header span { color: #b7c5d8; font-size: 12px; }
+.dw-terminal-actions { display: flex; align-items: center; gap: 10px; }
+.dw-terminal-actions button { min-height: 38px; padding: 7px 14px; border: 1px solid #f48f72; border-radius: 10px; background: #f48f72; color: #111827; cursor: pointer; font: 700 12px/1.3 Inter, sans-serif; }
+.dw-terminal-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.dw-terminal-state { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 11px; border: 1px solid #526177; border-radius: 100px; white-space: nowrap; }
+.dw-terminal-state-connected { color: #8ce8bd !important; border-color: #326d59; }
+.dw-terminal-screen { flex: 1; min-height: 460px; padding: 14px; overflow: hidden; direction: ltr; }
+.dw-terminal-screen .xterm { height: 100%; }
+@media (max-width: 600px) { .dw-terminal-page { min-height: 68vh; border-radius: 12px; } .dw-terminal-header { padding: 14px; } .dw-terminal-screen { min-height: 380px; padding: 10px; } }

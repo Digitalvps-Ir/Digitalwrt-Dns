@@ -26,6 +26,7 @@ pub mod http_jwt;
 pub mod http_server;
 pub mod http_server_api;
 pub mod http_server_stream;
+pub mod http_server_term;
 pub mod plugin;
 pub mod server_log;
 pub mod smartdns;

@@ -1,8 +1,17 @@
 # Changelog
 
-All notable DigitalWRT DNS changes are recorded here. UI releases are separate from resolver releases.
+All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
-## Unreleased — X28 engine candidate
+## 1.1.0 — 2026-12-26
+
+- Added an opt-in command terminal with two authentication layers: the dashboard session and the X28 system login. The API checks WebSocket Origin, limits one session, bounds message sizes, and closes idle sessions.
+- Restored `/dashboard/term` as a command terminal while `/dashboard/log` continues to show live logs.
+- Cross-built the X28 ARM64 API plugin and tested it with both the experimental resolver and the installed X28 resolver on isolated loopback ports. Authenticated terminal upgrade and PTY output passed; a foreign Origin was rejected.
+- Installed the API plugin and UI 1.1.0 on the X28 DU with checksums and backups. Live browser login, the system login prompt, and `id -un` returning `root` passed. DNS and HTTPS API remained healthy after restart.
+- Kept the installed resolver. The experimental resolver has no proven RAM or DNS latency improvement and is not part of this release.
+- Archived 13 prior UI backups on the workstation and retained one immediate rollback directory on the X28, freeing router overlay space.
+
+## Historical candidate — X28 engine rc2
 
 - Built a separate ARM64 resolver/API probe package and checked it on the X28 without replacing the active DNS service.
 - Removed the API command-shell route and its PTY implementation. The UI compatibility path continues to show logs only.

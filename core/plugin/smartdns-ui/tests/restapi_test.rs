@@ -22,13 +22,16 @@ use common::TestDnsRequest;
 use libc::c_char;
 
 #[test]
-fn test_command_terminal_route_absent() {
+fn test_command_terminal_requires_auth_and_opt_in() {
     let mut server = common::TestServer::new();
     assert!(server.start().is_ok());
 
-    let client = common::TestClient::new(&server.get_host());
+    let mut client = common::TestClient::new(&server.get_host());
     let (code, _) = client.get("/api/tool/term").unwrap();
-    assert_eq!(code, 404);
+    assert_eq!(code, 401);
+    assert!(client.login("admin", "password").is_ok());
+    let (code, _) = client.get("/api/tool/term").unwrap();
+    assert_eq!(code, 403);
 }
 use smartdns_ui::{http_api_msg, http_jwt::JwtClaims, smartdns::LogLevel};
 use std::ffi::CString;
@@ -487,8 +490,8 @@ fn test_rest_api_settings() {
     let settings = http_api_msg::api_msg_parse_key_value(&body);
     assert!(settings.is_ok());
     let settings = settings.unwrap();
-    assert_eq!(settings.len(), 6);
-    assert!(!settings.contains_key("enable_terminal"));
+    assert_eq!(settings.len(), 7);
+    assert_eq!(settings["enable_terminal"], "false");
     assert_eq!(settings["key1"], "value1");
 }
 

@@ -22,8 +22,9 @@ if [[ ${DWRT_RESUME:-0} == 1 ]]; then
   test -d "$work_dir/src" && test -d "$work_dir/plugin/smartdns-ui"
 else
   test ! -e "$work_dir/src" || { echo "Work directory already contains src; choose another work directory" >&2; exit 1; }
-  cp -a "$repo_dir/core/src" "$work_dir/src"
-  cp -a "$repo_dir/core/plugin" "$work_dir/plugin"
+  # Copy source only. A local Cargo target/ can be hundreds of megabytes and
+  # must not enter the target build tree or exhaust the WSL root filesystem.
+  tar -C "$repo_dir/core" --exclude=target --exclude=.git -cf - src plugin | tar -C "$work_dir" -xf -
 fi
 
 export STAGING_DIR="$sdk_dir/staging_dir"

@@ -1,0 +1,32 @@
+name: DigitalWRT DNS backend
+
+on:
+  push:
+    paths:
+      - 'core/**'
+      - 'scripts/**'
+      - '.github/workflows/backend.yml'
+  pull_request:
+    paths:
+      - 'core/**'
+      - 'scripts/**'
+      - '.github/workflows/backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang libclang-dev libssl-dev pkg-config
+      - name: Prepare SmartDNS test library
+        run: make -C core/src WITH_ZLIB=0 EXTRA_CFLAGS=-fPIC -B libsmartdns-test.a
+      - name: Test Rust API plugin
+        working-directory: core/plugin/smartdns-ui
+        run: WITH_ZLIB=0 cargo test --locked

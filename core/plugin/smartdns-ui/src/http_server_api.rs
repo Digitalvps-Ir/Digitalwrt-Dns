@@ -23,6 +23,7 @@ use crate::http_error::*;
 use crate::http_jwt::*;
 use crate::http_server::*;
 use crate::http_server_stream;
+use crate::http_server_term;
 use crate::smartdns;
 use crate::smartdns::*;
 use crate::utils;
@@ -107,6 +108,7 @@ impl API {
         api.register(Method::GET, "/api/stats/daily-query-count", true, APIRoute!(API::api_stats_get_daily_query_count));
         api.register(Method::PUT, "/api/stats/refresh", true, APIRoute!(API::api_stats_refresh));
         api.register(Method::GET, "/api/whois", true, APIRoute!(API::api_whois));
+        api.register(Method::GET, "/api/tool/term", true, APIRoute!(API::api_tool_term));
         api
     }
 
@@ -1227,6 +1229,40 @@ impl API {
 
         let body = api_msg_gen_whois_info(&ret.unwrap());
         API::response_build(StatusCode::OK, body)
+    }
+
+    async fn api_tool_term(
+        this: Arc<HttpServer>,
+        _param: APIRouteParam,
+        mut req: Request<body::Incoming>,
+    ) -> Result<Response<Full<Bytes>>, HttpError> {
+        if !this.get_conf().enable_terminal {
+            return API::response_error(StatusCode::FORBIDDEN, "Terminal is disabled.");
+        }
+
+        // Browsers include cookies in WebSocket handshakes. Reject a foreign
+        // Origin even when the session cookie is otherwise valid.
+        let host = req.headers().get(hyper::header::HOST).and_then(|v| v.to_str().ok());
+        let origin = req.headers().get(hyper::header::ORIGIN).and_then(|v| v.to_str().ok());
+        let scheme = if this.is_https_server() { "https" } else { "http" };
+        if !matches!((host, origin), (Some(host), Some(origin)) if origin == format!("{scheme}://{host}")) {
+            return API::response_error(StatusCode::FORBIDDEN, "Invalid terminal origin.");
+        }
+
+        if !hyper_tungstenite::is_upgrade_request(&req) {
+            return API::response_error(StatusCode::BAD_REQUEST, "Need websocket upgrade.");
+        }
+        let websocket_config = hyper_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+            .max_message_size(Some(16 * 1024))
+            .max_frame_size(Some(16 * 1024));
+        let (response, websocket) = hyper_tungstenite::upgrade(&mut req, Some(websocket_config))
+            .map_err(|e| HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        tokio::spawn(async move {
+            if let Err(e) = http_server_term::serve_term(websocket).await {
+                dns_log!(LogLevel::WARN, "Terminal session ended: {e}");
+            }
+        });
+        Ok(response)
     }
 
     async fn call_blocking<F, R>(
