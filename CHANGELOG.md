@@ -7,6 +7,7 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 - Removed the worker-queue hop from local-rule and cache-hit UDP responses, eliminating a measured latency regression on the X28 local-override fixture.
 - Added basic EDNS positive caching without storing OPT records, fresh OPT responses for local answers with EDNS options, case-insensitive reply question matching, and malformed-packet regression tests.
 - Measured the independent engine and installed resolver as isolated X28 sidecars. The independent engine was faster and used less RSS in the limited local-rule test; feature-parity and production-load comparison remain open. No active DNS service was replaced.
+- Added a four-client native ARM64 UDP load fixture; the independent engine sustained about 35,000 local-rule QPS with zero errors versus about 18,000–21,000 for the installed SmartDNS sidecar in that fixture.
 
 ## 1.1.0 — 2026-12-26
 

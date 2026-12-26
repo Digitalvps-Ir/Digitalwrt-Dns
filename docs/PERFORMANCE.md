@@ -18,6 +18,22 @@ The installed SmartDNS binary and the independent engine were run sequentially a
 
 These are local-rule measurements, not public upstream, EDNS, high-concurrency or feature-parity benchmarks. The runs were sequential and show warmup drift; more interleaved runs and production-like workloads are required before claiming generally lower latency or RAM at equal capability. The local-rule improvement is real within this fixture; the active port 53 resolver was not changed. Basic EDNS caching and DNSSEC bypass passed local and ARM64/QEMU fixture tests; on the physical X28, TCP `dig` confirmed an OPT record for both a local answer and a forwarded answer. The current unit suite has eight tests. EDNS under router load still needs measurement.
 
+## Four-client local-rule load (2026-12-26)
+
+`scripts/bench-x28-udp-parallel.c` ran four concurrent native ARM64 UDP clients against sidecars bound only to `127.0.0.1:15353`. Each client sent 100 warmup and 1,000 measured queries for the same `smoke.invalid` override. Every reply had the expected transaction ID and address; each run completed with zero errors. The installed SmartDNS sidecar and independent engine used six threads each. SmartDNS was measured, then the independent engine, then SmartDNS once more to check run-order drift.
+
+| Sidecar | Median latency (µs) | p95 (µs) | Total QPS | Errors |
+|---|---:|---:|---:|---:|
+| Installed SmartDNS, run 1 | 186.7 | 288.3 | 18,720 | 0 |
+| Installed SmartDNS, run 2 | 185.5 | 217.5 | 20,729 | 0 |
+| Installed SmartDNS, run 3 | 184.6 | 221.5 | 20,854 | 0 |
+| Independent engine, run 1 | 108.1 | 133.5 | 35,229 | 0 |
+| Independent engine, run 2 | 108.3 | 122.1 | 35,966 | 0 |
+| Independent engine, run 3 | 108.1 | 123.8 | 35,829 | 0 |
+| Installed SmartDNS, repeated | 186.2 | 331.4 | 17,475 | 0 |
+
+After the warm concurrent workload, one RSS sample was **956 KiB** for the independent engine and **5,128 KiB** for the installed SmartDNS sidecar. These sidecars had only a local address rule and did not run the dashboard API, domain sets, encrypted upstreams, leases, or a production configuration. The lower latency, higher throughput and smaller RSS are demonstrated for **this local-rule workload**, not for the intended full resolver. The probes and benchmark binary were removed from the router; the original port 53 service still resolved normally.
+
 DigitalWRT DNS must be measured against the installed SmartDNS package on the same X28 before replacement. A smaller source tree is not evidence of lower router resource use.
 
 ## Installed X28 baseline (2026-12-16)

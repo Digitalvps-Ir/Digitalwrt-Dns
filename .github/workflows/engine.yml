@@ -5,11 +5,13 @@ on:
     paths:
       - 'engine/**'
       - 'scripts/build-independent-engine-x28.sh'
+      - 'scripts/bench-x28-udp-parallel.c'
       - '.github/workflows/engine.yml'
   pull_request:
     paths:
       - 'engine/**'
       - 'scripts/build-independent-engine-x28.sh'
+      - 'scripts/bench-x28-udp-parallel.c'
       - '.github/workflows/engine.yml'
   workflow_dispatch:
 
@@ -32,3 +34,11 @@ jobs:
         run: |
           cargo build --locked --offline --release
           python3 tests/integration.py target/release/digitalwrt-dns-engine
+      - name: Concurrent local DNS fixture
+        run: |
+          cc -O2 -Wall -Wextra -Werror -pthread scripts/bench-x28-udp-parallel.c -o /tmp/dwrt-dns-concurrent
+          engine/target/release/digitalwrt-dns-engine --listen 127.0.0.1:15353 --upstream 127.0.0.1:53 --address smoke.invalid=192.0.2.1 &
+          engine_pid=$!
+          trap 'kill "$engine_pid" 2>/dev/null || true' EXIT
+          sleep 0.2
+          /tmp/dwrt-dns-concurrent
