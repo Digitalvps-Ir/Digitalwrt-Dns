@@ -1,5 +1,11 @@
 # Performance budget
 
+## Fixed-memory time buckets and rc8 on X28 (2026-12-26)
+
+Optional `time-buckets yes` maintains 24 hourly and 31 daily counts in fixed arrays, with no names or client IPs. Native and ARM64/QEMU fixtures verified a current-hour/day query. The ARM64 X28 sidecar ELF SHA-256 was `0770b5220cbe4a0e9941c87655d003491331652adac144ef86efc810a742b858`; one DigitalDNS DoT query populated both endpoints. No sustained load or rollover test was run on X28.
+
+The disabled `0.1.0-rc8` IPK SHA-256 was `8c652a263c0a75286253742d27fa54b75a9660928981660c6d07a38c29e75dab`. It was installed, downgraded to `rc7` with byte-for-byte binary verification, and reinstalled. Final package version is `rc8`, UCI enabled `0`, no engine process. Package configs matched backups; temporary copies were removed. The installed resolver and dnsmasq remained running and port 53 resolved after re-upgrade.
+
 ## Bounded approximate top lists and rc7 on X28 (2026-12-26)
 
 Opt-in `analytics-entries` (0 by default, maximum 256) stores bounded heavy-hitter estimates for domain and client IP. The `/v1/top/domains` and `/v1/top/clients` responses explicitly mark counts approximate and include per-key error bounds. Native and ARM64/QEMU fixtures tested capacity and a late frequent domain entering the top list. The ARM64 X28 sidecar ELF SHA-256 was `8591c148014781359b204d28de9b55232efc325844bf57ae11ce156f11efa2d7`; one DigitalDNS DoT query populated both lists with `example.com` and `127.0.0.1`. This is a functional smoke test, not a resource or accuracy comparison under load.

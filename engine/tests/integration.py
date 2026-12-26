@@ -363,6 +363,7 @@ def run_control_api(command: list[str]) -> None:
                                 '--upstream', f'127.0.0.1:{upstream}',
                                 '--query-log-entries', '8',
                                 '--analytics-entries', '8',
+                                '--time-buckets', 'yes',
                                 '--address', 'local-control.example=192.0.2.3',
                                 '--address', '.analytics.example=192.0.2.4',
                                 '--block', 'blocked-control.example'],
@@ -420,6 +421,15 @@ def run_control_api(command: list[str]) -> None:
         assert metrics['average_duration_us'] >= 0
         assert metrics['cache_hit_rate_basis_points'] == 0
         connection.close()
+        for path, key, length in (('/v1/stats/hourly', 'hourly', 24),
+                                  ('/v1/stats/daily', 'daily', 31)):
+            connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+            connection.request('GET', path)
+            response = connection.getresponse()
+            counts = json.loads(response.read())
+            assert response.status == 200 and counts['enabled']
+            assert len(counts[key]) == length and counts[key][-1]['queries'] == 2
+            connection.close()
         connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
         connection.request('GET', '/v1/top/domains')
         response = connection.getresponse()

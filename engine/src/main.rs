@@ -38,6 +38,7 @@ struct Config {
     tls_ca_der: Option<PathBuf>,
     query_log_entries: usize,
     analytics_entries: usize,
+    time_buckets: bool,
 }
 
 #[derive(Clone)]
@@ -224,6 +225,7 @@ impl Config {
             tls_ca_der: None,
             query_log_entries: 0,
             analytics_entries: 0,
+            time_buckets: false,
         };
         let mut args = env::args().skip(1);
         while let Some(flag) = args.next() {
@@ -324,6 +326,13 @@ impl Config {
             }
             "--analytics-entries" => {
                 self.analytics_entries = value.parse().map_err(|_| "invalid analytics size")?
+            }
+            "--time-buckets" => {
+                self.time_buckets = match value {
+                    "yes" => true,
+                    "no" => false,
+                    _ => return Err("time-buckets must be yes or no".into()),
+                }
             }
             "--timeout-ms" => {
                 self.timeout = Duration::from_millis(value.parse().map_err(|_| "invalid timeout")?)
@@ -672,6 +681,7 @@ struct State {
     started: Instant,
     history: Mutex<VecDeque<QueryEvent>>,
     analytics: Mutex<Analytics>,
+    buckets: Mutex<TimeBuckets>,
     refreshing: Mutex<HashSet<Vec<u8>>>,
 }
 
@@ -694,6 +704,18 @@ struct Analytics {
 struct Estimate {
     count: u64,
     error: u64,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Bucket {
+    period: u64,
+    count: u64,
+}
+
+#[derive(Default)]
+struct TimeBuckets {
+    hours: [Bucket; 24],
+    days: [Bucket; 31],
 }
 
 fn bump_estimate<K: Eq + std::hash::Hash + Clone>(
@@ -786,6 +808,35 @@ impl State {
         self.completed.fetch_add(1, Ordering::Relaxed);
         self.total_duration_us
             .fetch_add(duration_us, Ordering::Relaxed);
+        let timestamp = if self.config.time_buckets || self.config.query_log_entries > 0 {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+        } else {
+            0
+        };
+        if self.config.time_buckets {
+            let mut buckets = self.buckets.lock().unwrap();
+            let hour = timestamp / 3_600;
+            let day = timestamp / 86_400;
+            let hour_slot = &mut buckets.hours[hour as usize % 24];
+            if hour_slot.period != hour {
+                *hour_slot = Bucket {
+                    period: hour,
+                    count: 0,
+                };
+            }
+            hour_slot.count = hour_slot.count.saturating_add(1);
+            let day_slot = &mut buckets.days[day as usize % 31];
+            if day_slot.period != day {
+                *day_slot = Bucket {
+                    period: day,
+                    count: 0,
+                };
+            }
+            day_slot.count = day_slot.count.saturating_add(1);
+        }
         if self.config.query_log_entries == 0 && self.config.analytics_entries == 0 {
             return;
         }
@@ -809,10 +860,7 @@ impl State {
             return;
         }
         let event = QueryEvent {
-            timestamp: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs(),
+            timestamp,
             client: client.ip(),
             domain,
             qtype,
@@ -997,6 +1045,23 @@ impl State {
     }
 }
 
+fn bucket_json(buckets: &[Bucket], current: u64, label: &str, enabled: bool) -> String {
+    let mut body = format!("{{\"enabled\":{enabled},\"{label}\":[");
+    if enabled {
+        for offset in (0..buckets.len()).rev() {
+            let period = current.saturating_sub(offset as u64);
+            let slot = buckets[period as usize % buckets.len()];
+            let count = if slot.period == period { slot.count } else { 0 };
+            if offset != buckets.len() - 1 {
+                body.push(',');
+            }
+            let _ = write!(body, "{{\"period\":{period},\"queries\":{count}}}");
+        }
+    }
+    body.push_str("]}");
+    body
+}
+
 fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
     stream.set_write_timeout(Some(Duration::from_secs(1)))?;
@@ -1092,6 +1157,30 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
             }
             body.push_str("]}");
             ("200 OK", body)
+        }
+        b"GET /v1/stats/hourly HTTP/1.0" | b"GET /v1/stats/hourly HTTP/1.1" => {
+            let current = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+                / 3_600;
+            let buckets = state.buckets.lock().unwrap();
+            (
+                "200 OK",
+                bucket_json(&buckets.hours, current, "hourly", state.config.time_buckets),
+            )
+        }
+        b"GET /v1/stats/daily HTTP/1.0" | b"GET /v1/stats/daily HTTP/1.1" => {
+            let current = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+                / 86_400;
+            let buckets = state.buckets.lock().unwrap();
+            (
+                "200 OK",
+                bucket_json(&buckets.days, current, "daily", state.config.time_buckets),
+            )
         }
         b"GET /v1/status HTTP/1.0" | b"GET /v1/status HTTP/1.1" => {
             let cache_entries = state.cache.lock().unwrap().items.len();
@@ -1259,6 +1348,7 @@ fn main() -> io::Result<()> {
         started: Instant::now(),
         history: Mutex::new(VecDeque::new()),
         analytics: Mutex::new(Analytics::default()),
+        buckets: Mutex::new(TimeBuckets::default()),
         refreshing: Mutex::new(HashSet::new()),
     });
     for socket in &udp_sockets {
@@ -1366,8 +1456,25 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{wire, Cache, Rule, RuleAction, RuleIndex};
+    use super::{bucket_json, wire, Bucket, Cache, Rule, RuleAction, RuleIndex};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn time_bucket_rollover_does_not_reuse_old_count() {
+        let mut buckets = [Bucket::default(); 24];
+        buckets[100 % 24] = Bucket {
+            period: 100,
+            count: 7,
+        };
+        let stale = bucket_json(&buckets, 124, "hourly", true);
+        assert!(stale.ends_with("{\"period\":124,\"queries\":0}]}"));
+        buckets[124 % 24] = Bucket {
+            period: 124,
+            count: 3,
+        };
+        let current = bucket_json(&buckets, 124, "hourly", true);
+        assert!(current.ends_with("{\"period\":124,\"queries\":3}]}"));
+    }
 
     #[test]
     fn domain_rules_match_exact_and_suffix_only() {

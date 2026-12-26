@@ -4,6 +4,9 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 
 ## Unreleased — independent engine work
 
+- Added optional fixed-memory 24-hour/31-day query counters, independent of
+  per-key history. Native, ARM64/QEMU and X28 loopback sidecar checks passed.
+  The disabled `rc8` package was downgraded to `rc7` and reinstalled.
 - Added optional bounded approximate top domain/client tables. The API
   reports capacity and error bounds; the default retains no per-key analytics.
   Native, ARM64/QEMU and X28 loopback sidecar checks passed. The disabled
