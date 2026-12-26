@@ -104,6 +104,28 @@ bash ../scripts/build-independent-engine-x28.sh /absolute/path/to/openwrt-sdk /p
 The cross-build script only produces an ELF binary. Test it as a loopback
 sidecar and compare active DNS before making any port 53 change.
 
+## X28 sidecar package
+
+`scripts/package-independent-engine-x28.sh` builds an experimental
+`aarch64_generic` IPK from the cross-built ELF. Its init service is disabled
+by default and its bundled config listens only on `127.0.0.1:15353` with a
+loopback health endpoint at `127.0.0.1:16081`. Installation does not change
+dnsmasq, the installed resolver, port 53, or the dashboard API. The package
+uses the DigitalDNS DoT and DoH endpoints as test upstreams.
+
+```sh
+bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc2_aarch64_generic.ipk /absolute/path/to/engine
+```
+
+After verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start
+the isolated service only for a test with `uci set digitalwrt-dns.main.enabled=1`,
+`uci commit digitalwrt-dns`, and `/etc/init.d/digitalwrt-dns start`. Stop it
+with `/etc/init.d/digitalwrt-dns stop` and set `enabled=0` again. `opkg remove
+digitalwrt-dns-engine` removes the binary and init service; a modified UCI
+conffile may remain for operator review. Do not direct clients or dnsmasq to
+this sidecar until the acceptance gates below pass.
+
 ## Remaining before replacement
 
 The active X28 uses dnsmasq on port 53 forwarding to the installed resolver

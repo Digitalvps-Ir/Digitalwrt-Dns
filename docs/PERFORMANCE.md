@@ -1,5 +1,24 @@
 # Performance budget
 
+## Independent-engine sidecar IPK (2026-12-26)
+
+An `aarch64_generic` IPK was built from the TLS-pooling engine at
+`fababd9bdf22783b8ffc0540169e196ca8186dc4e2a098c101c069651c8c8382`.
+The final tested `0.1.0-rc2` IPK SHA-256 was
+`b47c9b8588416a7b45da1b70e2eb331c80b7a8f8b064d8c2d8bc978984e0fb50`.
+Its control metadata, payload bytes, file modes, disabled UCI flag and
+loopback bind were checked before transfer. `opkg --noaction install` and
+actual installation succeeded on the X28. When manually enabled, the procd
+service answered `example.com` with rcode 0 and `/stats` showed one query and
+zero failures. The service was stopped, package removal was checked, and it
+was reinstalled disabled, then upgraded to `rc2` and probed again. The final
+installed package is `rc2`, disabled with no boot symlink. The original
+resolver and dnsmasq remained active;
+their configuration files matched temporary pre-install backups byte-for-byte.
+The temporary backups, transfer file and opkg's extra conffile copy were
+removed. This validates package
+mechanics and sidecar rollback, not production port 53 replacement.
+
 ## Encrypted upstream sidecar (2026-12-26)
 
 The independent engine now supports certificate-verified DoT and DoH with

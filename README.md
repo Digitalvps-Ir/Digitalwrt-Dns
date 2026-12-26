@@ -22,6 +22,7 @@ existing resolver on port 53.
 | [توسعه](docs/DEVELOPMENT.fa.md) | Reproducible WSL build and local checks |
 | [کارایی](docs/PERFORMANCE.md) | Measured size and remaining RAM, CPU, and DNS benchmarks |
 | [معیار پذیرش هسته](docs/ENGINE-ACCEPTANCE.fa.md) | Functional parity, performance, reliability and safe replacement gates |
+| [سازگاری تنظیمات X28](docs/X28-CONFIG-COMPAT.fa.md) | Active directive inventory and remaining migration work |
 | [نقشهٔ راه](docs/ROADMAP.fa.md) | Milestones and acceptance criteria |
 
 ## Downloads
@@ -35,7 +36,7 @@ The release provides two **UI-only** archives with identical web assets:
 - `digitalwrt-dns-x28-api-1.1.0.so` and `install-x28-terminal-plugin.sh` for the tested X28 DU only
 - `SHA256SUMS-X28` for the X28 plugin and installer
 
-The [UI installer](scripts/install-ui-openwrt.sh) backs up the current UI, preserves the X28 LuCI SSO helper if present, and switches the webroot without restarting DNS. The [X28 plugin installer](scripts/install-x28-terminal-plugin.sh) backs up the API plugin and config, restarts SmartDNS, checks DNS and HTTPS, and rolls back on failure. See the [installation guide](docs/INSTALL.fa.md). A complete resolver `.ipk`/`.apk` is **not available yet**; the isolated sidecar probe is not a production resolver release.
+The [UI installer](scripts/install-ui-openwrt.sh) backs up the current UI, preserves the X28 LuCI SSO helper if present, and switches the webroot without restarting DNS. The [X28 plugin installer](scripts/install-x28-terminal-plugin.sh) backs up the API plugin and config, restarts SmartDNS, checks DNS and HTTPS, and rolls back on failure. See the [installation guide](docs/INSTALL.fa.md). An experimental independent-engine IPK has been built and installed on the X28 as a **disabled loopback sidecar**; it is not part of the 1.1.0 release and is not a production resolver replacement.
 
 ## Source layout
 

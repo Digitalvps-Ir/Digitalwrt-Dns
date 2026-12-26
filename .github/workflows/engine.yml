@@ -6,12 +6,18 @@ on:
       - 'engine/**'
       - 'scripts/build-independent-engine-x28.sh'
       - 'scripts/bench-x28-udp-parallel.c'
+      - 'scripts/package-independent-engine-x28.sh'
+      - 'scripts/test-independent-engine-package.sh'
+      - 'scripts/probe-x28-installed-engine.sh'
       - '.github/workflows/engine.yml'
   pull_request:
     paths:
       - 'engine/**'
       - 'scripts/build-independent-engine-x28.sh'
       - 'scripts/bench-x28-udp-parallel.c'
+      - 'scripts/package-independent-engine-x28.sh'
+      - 'scripts/test-independent-engine-package.sh'
+      - 'scripts/probe-x28-installed-engine.sh'
       - '.github/workflows/engine.yml'
   workflow_dispatch:
 
@@ -26,6 +32,10 @@ jobs:
       - name: Unit tests
         working-directory: engine
         run: cargo test --locked
+      - name: OpenWrt sidecar source checks
+        run: |
+          bash -n scripts/package-independent-engine-x28.sh scripts/test-independent-engine-package.sh
+          sh -n engine/openwrt/digitalwrt-dns.init scripts/probe-x28-installed-engine.sh
       - name: Clippy
         working-directory: engine
         run: cargo clippy --locked --all-targets -- -D warnings

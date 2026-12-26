@@ -4,6 +4,9 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 
 ## Unreleased — independent engine work
 
+- Built and installed a disabled-by-default X28 `0.1.0-rc2` IPK for the independent
+  engine. Its loopback service answered a live DNS query, and package removal
+  and reinstall preserved the active dnsmasq and resolver configuration.
 - Added certificate-verified DoT and DoH upstreams with explicit bootstrap IPs.
   Local CA, hostname rejection, ARM64/QEMU, and X28 loopback sidecar tests passed.
   DigitalDNS answered on the X28; Google and Cloudflare were unreachable over
