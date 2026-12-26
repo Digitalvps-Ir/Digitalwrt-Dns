@@ -658,8 +658,11 @@ struct State {
     tls_config: Option<Arc<ClientConfig>>,
     tls_pools: Vec<tls::Pool>,
     queries: AtomicU64,
+    completed: AtomicU64,
     hits: AtomicU64,
+    blocked: AtomicU64,
     failures: AtomicU64,
+    total_duration_us: AtomicU64,
     started: Instant,
     history: Mutex<VecDeque<QueryEvent>>,
     refreshing: Mutex<HashSet<Vec<u8>>>,
@@ -709,6 +712,10 @@ impl UpstreamHealth {
 
 impl State {
     fn record_query(&self, query: &[u8], reply: &[u8], client: SocketAddr, started: Instant) {
+        let duration_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+        self.completed.fetch_add(1, Ordering::Relaxed);
+        self.total_duration_us
+            .fetch_add(duration_us, Ordering::Relaxed);
         if self.config.query_log_entries == 0 {
             return;
         }
@@ -749,7 +756,7 @@ impl State {
             domain,
             qtype: u16::from_be_bytes([qtype_bytes[0], qtype_bytes[1]]),
             rcode: reply.get(3).copied().unwrap_or(2) & 15,
-            duration_us: started.elapsed().as_micros().min(u64::MAX as u128) as u64,
+            duration_us,
         };
         let mut history = self.history.lock().unwrap();
         if history.len() >= self.config.query_log_entries {
@@ -774,7 +781,10 @@ impl State {
             if let Some(name) = wire::question_name(query) {
                 if let Some(rule) = self.rules.find(name) {
                     return Some(match rule {
-                        RuleAction::Block => wire::ensure_opt(query, wire::error_reply(query, 3)),
+                        RuleAction::Block => {
+                            self.blocked.fetch_add(1, Ordering::Relaxed);
+                            wire::ensure_opt(query, wire::error_reply(query, 3))
+                        }
                         RuleAction::Address(address) => {
                             wire::ensure_opt(query, wire::address_reply(query, *address))
                         }
@@ -963,6 +973,21 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
                 state.failures.load(Ordering::Relaxed)
             ),
         ),
+        b"GET /v1/metrics HTTP/1.0" | b"GET /v1/metrics HTTP/1.1" => {
+            let completed = state.completed.load(Ordering::Relaxed);
+            let cache_hits = state.hits.load(Ordering::Relaxed);
+            let queries = state.queries.load(Ordering::Relaxed);
+            (
+                "200 OK",
+                format!(
+                    "{{\"queries\":{queries},\"completed\":{completed},\"cache_hits\":{cache_hits},\"blocked\":{},\"failures\":{},\"average_duration_us\":{},\"cache_hit_rate_basis_points\":{}}}",
+                    state.blocked.load(Ordering::Relaxed),
+                    state.failures.load(Ordering::Relaxed),
+                    state.total_duration_us.load(Ordering::Relaxed) / completed.max(1),
+                    cache_hits.saturating_mul(10_000) / completed.max(1)
+                ),
+            )
+        }
         b"GET /v1/status HTTP/1.0" | b"GET /v1/status HTTP/1.1" => {
             let cache_entries = state.cache.lock().unwrap().items.len();
             (
@@ -1121,8 +1146,11 @@ fn main() -> io::Result<()> {
         tls_config,
         tls_pools,
         queries: AtomicU64::new(0),
+        completed: AtomicU64::new(0),
         hits: AtomicU64::new(0),
+        blocked: AtomicU64::new(0),
         failures: AtomicU64::new(0),
+        total_duration_us: AtomicU64::new(0),
         started: Instant::now(),
         history: Mutex::new(VecDeque::new()),
         refreshing: Mutex::new(HashSet::new()),

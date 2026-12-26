@@ -1,5 +1,11 @@
 # Performance budget
 
+## Independent metrics and rc6 on X28 (2026-12-26)
+
+The loopback-only `/v1/metrics` endpoint now reports completed queries, local blocks, cache-hit rate in basis points and average response duration in microseconds. These are aggregate atomics and require no query-history allocation. Native and ARM64/QEMU integration fixtures passed. An ARM64 sidecar ELF (SHA-256 `39c79d33c4c9b2dd0babb3c4a2f412d0d4b53a3b240d425849b115b87d8c6dc7`) answered one DigitalDNS DoT query on X28 and reported `queries=1`, `completed=1`, `blocked=0`, `failures=0` and `average_duration_us=277839`. That single timing is a smoke result, not a performance comparison.
+
+The disabled `0.1.0-rc6` IPK (SHA-256 `1daae7b720d5f18f34d2d5630f996942c3331e99d17f72cdb9e253c457e60d85`) was installed, downgraded to `rc5` with byte-for-byte binary verification, and reinstalled. Final package version is `rc6`, UCI enabled `0`, no engine process. Package configs matched backups; temporary copies were removed. The installed resolver and dnsmasq remained running and port 53 resolved after re-upgrade.
+
 ## Multiple sidecar listeners and rc5 on X28 (2026-12-26)
 
 The engine now accepts up to seven `listen-extra` addresses in addition to the primary UDP/TCP address. Native and ARM64/QEMU fixtures checked both protocols and rejection of duplicate addresses. On the X28, the cross-built ELF (SHA-256 `5f419ca1491b4969fd7850e9a34c286c9ce3fdc17219a2766c322f0f657d3801`) answered 20 warm UDP requests and one TCP query on each of `127.0.0.1:15353` and `127.0.0.1:15354`, with no benchmark errors. This only tests two loopback sidecar ports, not production interface bind parity.

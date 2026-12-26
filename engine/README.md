@@ -29,7 +29,7 @@ port 53 service or dashboard API.
 - Bounded per-upstream TLS connection pools with one fresh connection retry
   when a reused connection was closed by its server
 - Optional loopback-only read-only HTTP control endpoint with `/health` and
-  `/stats`, plus `/v1/status`, `/v1/upstreams` and `/v1/queries`; disabled unless
+  `/stats`, plus `/v1/status`, `/v1/metrics`, `/v1/upstreams` and `/v1/queries`; disabled unless
   `--control-listen 127.0.0.1:PORT` is supplied
 - Optional in-memory recent-query ring with `--query-log-entries 1..4096`;
   disabled by default, never written to the cache checkpoint
@@ -90,7 +90,9 @@ resolver, or DNS would loop back through itself.
 The control endpoint does not accept commands or settings and is not yet a
 replacement for the existing authenticated dashboard API. `/v1/status` reports
 uptime, query/cache counters, and configured capacity; `/v1/upstreams` reports
-per-upstream transport and health counters. Both are loopback-only until
+per-upstream transport and health counters. `/v1/metrics` reports completed
+requests, local blocks, cache hit rate in basis points and average response
+duration in microseconds without storing domain names. All are loopback-only until
 authentication and a browser-facing transport are implemented.
 `/v1/queries` returns at most the 100 newest in-memory events. Configure its
 capacity explicitly; the default is zero for privacy and low memory use.
@@ -145,7 +147,7 @@ uses the DigitalDNS DoT and DoH endpoints as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc5_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc6_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 After verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

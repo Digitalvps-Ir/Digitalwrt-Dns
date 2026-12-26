@@ -4,6 +4,10 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 
 ## Unreleased — independent engine work
 
+- Added aggregate `/v1/metrics` counters without storing client/domain history;
+  version reporting now matches the experimental `rc6` package. Native,
+  ARM64/QEMU and X28 loopback sidecar checks passed. The disabled package was
+  downgraded to `rc5` and reinstalled with the old DNS chain intact.
 - Added up to eight UDP/TCP listen addresses with source-correct replies.
   Native, ARM64/QEMU and two-port X28 sidecar tests passed; the main DNS
   listener and dnsmasq routing were not changed.

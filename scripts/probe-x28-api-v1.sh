@@ -12,9 +12,11 @@ reply=$(printf '\000\035\320\027\001\000\000\001\000\000\000\000\000\000\007exam
     timeout 7 nc 127.0.0.1 15353 | hexdump -C -n 16)
 printf '%s\n' "$reply" | grep -q 'd0 17 81 80'
 status=$(wget -qO- http://127.0.0.1:16081/v1/status)
+metrics=$(wget -qO- http://127.0.0.1:16081/v1/metrics)
 upstreams=$(wget -qO- http://127.0.0.1:16081/v1/upstreams)
 queries=$(wget -qO- http://127.0.0.1:16081/v1/queries)
-printf '%s\n%s\n%s\n' "$status" "$upstreams" "$queries"
+printf '%s\n%s\n%s\n%s\n' "$status" "$metrics" "$upstreams" "$queries"
 printf '%s\n' "$status" | grep -q '"queries":1'
+printf '%s\n' "$metrics" | grep -q '"completed":1'
 printf '%s\n' "$upstreams" | grep -q '"attempts":1'
 printf '%s\n' "$queries" | grep -q '"domain":"example.com"'

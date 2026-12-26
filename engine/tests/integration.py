@@ -362,7 +362,8 @@ def run_control_api(command: list[str]) -> None:
                                 '--control-listen', f'127.0.0.1:{control}',
                                 '--upstream', f'127.0.0.1:{upstream}',
                                 '--query-log-entries', '8',
-                                '--address', 'local-control.example=192.0.2.3'],
+                                '--address', 'local-control.example=192.0.2.3',
+                                '--block', 'blocked-control.example'],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(0.15)
@@ -403,6 +404,19 @@ def run_control_api(command: list[str]) -> None:
         assert len(history['queries']) == 1
         assert history['queries'][0]['domain'] == 'local-control.example'
         assert history['queries'][0]['qtype'] == 1 and history['queries'][0]['rcode'] == 0
+        connection.close()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            client.sendto(query(0x9002, 'blocked-control.example'), ('127.0.0.1', listen))
+            assert client.recvfrom(4096)[0][3] & 15 == 3
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/metrics')
+        response = connection.getresponse()
+        metrics = json.loads(response.read())
+        assert response.status == 200 and metrics['queries'] == 2
+        assert metrics['completed'] == 2 and metrics['blocked'] == 1
+        assert metrics['average_duration_us'] >= 0
+        assert metrics['cache_hit_rate_basis_points'] == 0
         connection.close()
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
             client.settimeout(1)
