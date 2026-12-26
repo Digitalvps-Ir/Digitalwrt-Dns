@@ -6,6 +6,9 @@ on:
       - 'engine/**'
       - 'scripts/build-independent-engine-x28.sh'
       - 'scripts/bench-x28-udp-parallel.c'
+      - 'scripts/bench-x28-live-dns.c'
+      - 'scripts/bench-x28-live-sidecar.sh'
+      - 'scripts/probe-x28-engine-memory.sh'
       - 'scripts/package-independent-engine-x28.sh'
       - 'scripts/test-independent-engine-package.sh'
       - 'scripts/probe-x28-installed-engine.sh'
@@ -19,6 +22,9 @@ on:
       - 'engine/**'
       - 'scripts/build-independent-engine-x28.sh'
       - 'scripts/bench-x28-udp-parallel.c'
+      - 'scripts/bench-x28-live-dns.c'
+      - 'scripts/bench-x28-live-sidecar.sh'
+      - 'scripts/probe-x28-engine-memory.sh'
       - 'scripts/package-independent-engine-x28.sh'
       - 'scripts/test-independent-engine-package.sh'
       - 'scripts/probe-x28-installed-engine.sh'
@@ -45,6 +51,8 @@ jobs:
           bash -n scripts/package-independent-engine-x28.sh scripts/test-independent-engine-package.sh
           sh -n engine/openwrt/digitalwrt-dns.init scripts/probe-x28-installed-engine.sh
           sh -n scripts/probe-x28-api-v1.sh scripts/probe-x28-imported-sidecar.sh
+          sh -n scripts/bench-x28-live-sidecar.sh scripts/probe-x28-engine-memory.sh
+          cc -O2 -Wall -Wextra -Werror scripts/bench-x28-live-dns.c -o /tmp/dwrt-live-bench
           python3 scripts/test-import-x28-smartdns-sidecar.py
       - name: Clippy
         working-directory: engine

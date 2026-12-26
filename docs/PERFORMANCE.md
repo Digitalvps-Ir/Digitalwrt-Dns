@@ -298,3 +298,5 @@ Thirteen earlier UI backup directories were verified in an 18.4 MiB compressed a
 | Unique names, round 2 | 134344/145157 | 153446/174750 |
 
 This is a diagnostic sample, not a matched performance comparison. The production resolver and the sidecar use different upstream sets and cache policies. The new engine was slower for unique names in this sample. CPU/RSS and concurrency were not measured here, so no claim of lower resource use or overall speed is supported. A full matched three-round physical test remains a release gate.
+
+A separate `/proc/PID/status` snapshot on the same X28 reported 648 kB VmRSS for the sidecar before and after 80 warm requests, versus 12,372 kB for the running installed service. These are process snapshots under different workloads and feature sets, not peak memory or equivalent-load measurements. The new engine's lower disk/RAM target remains unproven for a production replacement.
