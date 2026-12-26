@@ -16,14 +16,24 @@ def query(identity: int, name: str = 'example.com', edns: bool = False, dnssec: 
 
 def response(request: bytes) -> bytes:
     at = 12
+    labels = []
     while request[at]:
+        labels.append(request[at + 1:at + 1 + request[at]].decode('ascii'))
         at += request[at] + 1
     at += 5
+    name = '.'.join(labels)
     has_edns = struct.unpack_from('!H', request, 10)[0] == 1
-    header = request[:2] + struct.pack('!HHHHH', 0x8180, 1, 1, 0, int(has_edns))
-    answer = b'\xc0\x0c\x00\x01\x00\x01' + struct.pack('!I', 20) + b'\x00\x04\xc0\x00\x02\x01'
+    negative = name in ('missing.example', 'empty.example', 'no-soa.example')
+    nxdomain = name != 'empty.example'
+    header = request[:2] + struct.pack('!HHHHH', 0x8183 if negative and nxdomain else 0x8180,
+                                       1, 0 if negative else 1,
+                                       1 if negative and name != 'no-soa.example' else 0,
+                                       int(has_edns))
+    answer = b'' if negative else (b'\xc0\x0c\x00\x01\x00\x01' + struct.pack('!I', 20) + b'\x00\x04\xc0\x00\x02\x01')
+    soa_data = b'\x02ns\xc0\x0c\x05admin\xc0\x0c' + b''.join(struct.pack('!I', n) for n in (1, 2, 3, 4, 60))
+    soa = b'\xc0\x0c\x00\x06\x00\x01' + struct.pack('!IH', 300, len(soa_data)) + soa_data
     opt = b'\x00\x00\x29\x10\x00\x00\x00\x00\x00\x00\x00' if has_edns else b''
-    return header + request[12:at] + answer + opt
+    return header + request[12:at] + answer + (soa if negative and name != 'no-soa.example' else b'') + opt
 
 
 def free_port() -> int:
@@ -42,7 +52,27 @@ def serve_upstream(port: int, stop: threading.Event, counts: dict) -> None:
             except socket.timeout:
                 continue
             counts['udp'] += 1
+            if b'\x07missing' in data:
+                counts['missing'] = counts.get('missing', 0) + 1
+            if b'\x05empty' in data:
+                counts['empty'] = counts.get('empty', 0) + 1
+            if b'\x06no-soa' in data:
+                counts['no-soa'] = counts.get('no-soa', 0) + 1
             sock.sendto(response(data), peer)
+
+
+def serve_failure(port: int, stop: threading.Event, counts: dict) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(('127.0.0.1', port))
+        sock.settimeout(0.1)
+        while not stop.is_set():
+            try:
+                data, peer = sock.recvfrom(4096)
+            except socket.timeout:
+                continue
+            counts['servfail'] += 1
+            question = data[12:]
+            sock.sendto(data[:2] + struct.pack('!HHHHH', 0x8182, 1, 0, 0, 0) + question, peer)
 
 
 def run(command: list[str]) -> None:
@@ -81,6 +111,28 @@ def run(command: list[str]) -> None:
                 client.sendto(query(identity, edns=True, dnssec=True), ('127.0.0.1', listen))
                 client.recvfrom(4096)
             assert counts['udp'] == 4, 'DNSSEC query must bypass basic cache'
+            client.sendto(query(0x4101, 'missing.example'), ('127.0.0.1', listen))
+            assert client.recvfrom(4096)[0][3] & 15 == 3
+            other_type = bytearray(query(0x4102, 'missing.example'))
+            other_type[-3] = 28
+            client.sendto(other_type, ('127.0.0.1', listen))
+            negative_reply = client.recvfrom(4096)[0]
+            assert negative_reply[3] & 15 == 3 and negative_reply[len(other_type)-3] == 28
+            assert counts['missing'] == 1, 'NXDOMAIN must cache across question types'
+            time.sleep(1.1)
+            client.sendto(query(0x4103, 'missing.example'), ('127.0.0.1', listen))
+            negative_reply = client.recvfrom(4096)[0]
+            soa_ttl = struct.unpack_from('!I', negative_reply, len(query(0, 'missing.example')) + 6)[0]
+            assert 0 < soa_ttl < 60 and counts['missing'] == 1, 'negative cache TTL did not count down'
+            for identity in (0x4201, 0x4202):
+                client.sendto(query(identity, 'empty.example'), ('127.0.0.1', listen))
+                empty_reply = client.recvfrom(4096)[0]
+                assert empty_reply[3] & 15 == 0 and empty_reply[7] == 0
+            assert counts['empty'] == 1, 'NODATA should cache by question type'
+            for identity in (0x4301, 0x4302):
+                client.sendto(query(identity, 'no-soa.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][3] & 15 == 3
+            assert counts['no-soa'] == 2, 'negative response without SOA must bypass cache'
             client.sendto(b'bad', ('127.0.0.1', listen))
             assert client.recvfrom(4096)[0][3] & 15 == 1, 'malformed query not rejected'
             client.sendto(query(0x4444, 'local.digitalwrt'), ('127.0.0.1', listen))
@@ -94,7 +146,7 @@ def run(command: list[str]) -> None:
             size = struct.unpack('!H', client.recv(2))[0]
             answer = client.recv(size)
             assert answer[:2] == b'\x9a\xbc' and answer[-4:] == b'\xc0\x00\x02\x01'
-        print('PASS: UDP failover, IDs, plain/EDNS cache, DNSSEC bypass, FORMERR, local rules, TCP client')
+        print('PASS: UDP failover, IDs, positive/negative cache, EDNS, DNSSEC bypass, FORMERR, local rules, TCP')
     finally:
         process.terminate()
         process.wait(timeout=2)
@@ -102,7 +154,42 @@ def run(command: list[str]) -> None:
         thread.join(timeout=1)
 
 
+def run_servfail_retry(command: list[str]) -> None:
+    failing = free_port()
+    healthy = free_port()
+    listen = free_port()
+    stop = threading.Event()
+    failures = {'servfail': 0}
+    successes = {'udp': 0}
+    threads = [threading.Thread(target=serve_failure, args=(failing, stop, failures), daemon=True),
+               threading.Thread(target=serve_upstream, args=(healthy, stop, successes), daemon=True)]
+    for thread in threads:
+        thread.start()
+    process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
+                                '--upstream', f'127.0.0.1:{failing}',
+                                '--upstream', f'127.0.0.1:{healthy}',
+                                '--retry-servfail', 'yes', '--timeout-ms', '200'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.15)
+        assert process.poll() is None, 'retry engine failed to start'
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            client.sendto(query(0x6001, 'retry.example'), ('127.0.0.1', listen))
+            answer = client.recvfrom(4096)[0]
+            assert answer[3] & 15 == 0 and answer[-4:] == b'\xc0\x00\x02\x01'
+            assert failures['servfail'] == 1 and successes['udp'] == 1
+        print('PASS: SERVFAIL retry reaches healthy upstream')
+    finally:
+        process.terminate()
+        process.wait(timeout=2)
+        stop.set()
+        for thread in threads:
+            thread.join(timeout=1)
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         raise SystemExit('usage: integration.py COMMAND [ARGUMENTS...]')
     run(sys.argv[1:])
+    run_servfail_retry(sys.argv[1:])

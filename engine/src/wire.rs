@@ -204,6 +204,26 @@ pub fn cache_key(query: &[u8]) -> Option<Vec<u8>> {
     Some(query[2..].to_vec())
 }
 
+pub fn negative_name_key(query: &[u8]) -> Option<Vec<u8>> {
+    let mut key = Vec::with_capacity(query.len().saturating_sub(1));
+    key.push(0xff);
+    key.extend_from_slice(&cache_key(query)?);
+    let end = question_end(query)?;
+    key.get_mut(end - 5..end - 3)?.copy_from_slice(&[0, 0]);
+    Some(key)
+}
+
+pub fn replace_question_type(reply: &mut [u8], query: &[u8]) {
+    if let (Some(reply_end), Some(query_end)) = (question_end(reply), question_end(query)) {
+        if let (Some(to), Some(from)) = (
+            reply.get_mut(reply_end - 4..reply_end - 2),
+            query.get(query_end - 4..query_end - 2),
+        ) {
+            to.copy_from_slice(from);
+        }
+    }
+}
+
 fn edns_meta(query: &[u8]) -> Option<(u16, bool)> {
     if !valid_query(query) || number(query, 10) != Some(1) {
         return None;
@@ -246,22 +266,34 @@ pub fn ensure_opt(query: &[u8], mut reply: Vec<u8>) -> Vec<u8> {
     reply
 }
 
-pub fn cacheable_reply(query: &[u8], reply: &[u8]) -> Option<(u32, Vec<usize>, usize)> {
+pub struct CachePlan {
+    pub ttl: u32,
+    pub ttl_offsets: Vec<usize>,
+    pub end: usize,
+    pub negative: bool,
+    pub name_error: bool,
+}
+
+pub fn cacheable_reply(query: &[u8], reply: &[u8]) -> Option<CachePlan> {
+    let answer_count = number(reply, 6)? as usize;
+    let authority_count = number(reply, 8)? as usize;
+    let rcode = reply.get(3)? & 0x0f;
     if !matching_reply(query, reply)
         || reply[2] & 0x02 != 0
-        || reply[3] & 0x0f != 0
-        || number(reply, 6)? == 0
+        || (rcode != 0 && rcode != 3)
+        || (rcode == 3 && answer_count != 0)
     {
         return None;
     }
     let mut at = question_end(reply)?;
     let mut ttl = u32::MAX;
+    let mut soa_ttl = None;
     let mut offsets = Vec::new();
-    let records = number(reply, 6)? as usize + number(reply, 8)? as usize;
+    let records = answer_count + authority_count;
     if records > 128 {
         return None;
     }
-    for _ in 0..records {
+    for index in 0..records {
         at = skip_name(reply, at)?;
         let kind = number(reply, at)?;
         if kind == 41 {
@@ -270,10 +302,20 @@ pub fn cacheable_reply(query: &[u8], reply: &[u8]) -> Option<(u32, Vec<usize>, u
         let offset = at + 4;
         let value = u32::from_be_bytes(reply.get(offset..offset + 4)?.try_into().ok()?);
         let data_len = number(reply, at + 8)? as usize;
+        let data_start = at + 10;
         at = at.checked_add(10 + data_len)?;
         reply.get(..at)?;
         ttl = ttl.min(value);
         offsets.push(offset);
+        if index >= answer_count && kind == 6 {
+            let mname_end = skip_name(reply, data_start)?;
+            let rname_end = skip_name(reply, mname_end)?;
+            if rname_end.checked_add(20)? != at {
+                return None;
+            }
+            let minimum = u32::from_be_bytes(reply.get(at - 4..at)?.try_into().ok()?);
+            soa_ttl = Some(value.min(minimum));
+        }
     }
     let end = match number(reply, 10)? {
         0 if at == reply.len() => at,
@@ -288,11 +330,22 @@ pub fn cacheable_reply(query: &[u8], reply: &[u8]) -> Option<(u32, Vec<usize>, u
         }
         _ => return None,
     };
-    if ttl == 0 || ttl == u32::MAX {
-        None
+    let negative = rcode == 3 || answer_count == 0;
+    let lifetime = if negative {
+        ttl.min(soa_ttl?).min(3_600)
     } else {
-        Some((ttl.min(86_400), offsets, end))
+        ttl.min(86_400)
+    };
+    if lifetime == 0 || lifetime == u32::MAX {
+        return None;
     }
+    Some(CachePlan {
+        ttl: lifetime,
+        ttl_offsets: offsets,
+        end,
+        negative,
+        name_error: rcode == 3,
+    })
 }
 
 #[cfg(test)]
@@ -320,13 +373,29 @@ mod tests {
         r
     }
 
+    fn negative_answer(rcode: u8, minimum: u32) -> Vec<u8> {
+        let mut r = query();
+        r[2] = 0x81;
+        r[3] = 0x80 | rcode;
+        r[9] = 1;
+        r.extend_from_slice(&[0xc0, 0x0c, 0, 6, 0, 1]);
+        r.extend_from_slice(&300u32.to_be_bytes());
+        r.extend_from_slice(&33u16.to_be_bytes());
+        r.extend_from_slice(&[2, b'n', b's', 0xc0, 0x0c]);
+        r.extend_from_slice(&[5, b'a', b'd', b'm', b'i', b'n', 0xc0, 0x0c]);
+        for value in [1u32, 2, 3, 4, minimum] {
+            r.extend_from_slice(&value.to_be_bytes());
+        }
+        r
+    }
+
     #[test]
     fn query_and_reply_validate() {
         let q = query();
         let r = answer(60);
         assert!(valid_query(&q));
         assert!(matching_reply(&q, &r));
-        assert_eq!(cacheable_reply(&q, &r).unwrap().0, 60);
+        assert_eq!(cacheable_reply(&q, &r).unwrap().ttl, 60);
         let mut forged = r.clone();
         forged[13] = b'X';
         assert!(!matching_reply(&q, &forged));
@@ -350,6 +419,27 @@ mod tests {
     }
 
     #[test]
+    fn soa_bounded_negative_cache() {
+        let q = query();
+        let nxdomain = negative_answer(3, 60);
+        let plan = cacheable_reply(&q, &nxdomain).unwrap();
+        assert!(plan.negative && plan.name_error);
+        assert_eq!(plan.ttl, 60);
+        let nodata = negative_answer(0, 45);
+        let plan = cacheable_reply(&q, &nodata).unwrap();
+        assert!(plan.negative && !plan.name_error);
+        assert_eq!(plan.ttl, 45);
+        let mut no_soa = nxdomain.clone();
+        no_soa[9] = 0;
+        no_soa.truncate(q.len());
+        assert!(cacheable_reply(&q, &no_soa).is_none());
+        let mut other_type = q.clone();
+        let index = other_type.len() - 3;
+        other_type[index] = 28;
+        assert_eq!(negative_name_key(&q), negative_name_key(&other_type));
+    }
+
+    #[test]
     fn basic_edns_can_cache_dnssec_bypasses() {
         let mut q = query();
         q[11] = 1;
@@ -361,7 +451,7 @@ mod tests {
         reply[..2].copy_from_slice(&q[..2]);
         reply = ensure_opt(&q, reply);
         assert_eq!(number(&reply, 10), Some(1));
-        assert_eq!(cacheable_reply(&q, &reply).unwrap().2, reply.len() - 11);
+        assert_eq!(cacheable_reply(&q, &reply).unwrap().end, reply.len() - 11);
         let do_offset = q.len() - 4;
         q[do_offset] = 0x80; // DNSSEC DO: forward, never cache.
         assert!(cache_key(&q).is_none());

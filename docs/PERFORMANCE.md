@@ -1,8 +1,25 @@
 # Performance budget
 
+## Independent engine: negative cache and SERVFAIL retry (2026-12-26)
+
+The current independent engine has an SOA-bounded negative cache for NXDOMAIN
+and NODATA. NXDOMAIN entries are reused across question types; NODATA remains
+specific to the question type. Negative responses without SOA are not cached.
+SERVFAIL can optionally trigger another configured upstream with
+`--retry-servfail yes`; the default remains `no`.
+
+Nine Rust unit tests, local integration tests, and the same integration tests
+under ARM64 QEMU passed. The ARM64 ELF SHA-256 was
+`64e2442a4bb5857e49b41ce1f442437b95c3946516160855e6e8c4718ba3ee74`.
+The same hash was verified on the X28. On isolated `127.0.0.1:15353`, the
+sidecar resolved a positive answer and returned NXDOMAIN for a missing name.
+The test sidecar and its temporary files were removed. The installed resolver
+continued serving port 53. These checks do not establish feature parity or a
+performance gain for a matched production DNS workload.
+
 ## Independent engine prototype (2026-12-26)
 
-The new dependency-free Rust engine built to an approximately **390 KiB** stripped ARM64 ELF. It passed six unit tests, a local UDP/TCP/failover/cache/rules integration test, the same test under ARM64 QEMU, and isolated X28 loopback DNS checks. The binary hash matched after transfer. At one light sidecar sample with two UDP and two TCP workers, it used **652 KiB RSS**; the concurrently active legacy resolver used **12,260 KiB RSS**. The sidecar used simple rules and forwarded to the active resolver, so this is **not** a matched workload or feature-parity comparison. The new engine has no dashboard API, encrypted upstream support, persistent cache, lease integration, or advanced rules yet. It remains off port 53.
+The new dependency-free Rust engine built to an approximately **390 KiB** stripped ARM64 ELF. Its initial build passed six unit tests, a local UDP/TCP/failover/cache/rules integration test, the same test under ARM64 QEMU, and isolated X28 loopback DNS checks. The binary hash matched after transfer. At one light sidecar sample with two UDP and two TCP workers, it used **652 KiB RSS**; the concurrently active legacy resolver used **12,260 KiB RSS**. The sidecar used simple rules and forwarded to the active resolver, so this is **not** a matched workload or feature-parity comparison. The new engine has no dashboard API, encrypted upstream support, persistent cache, lease integration, or advanced rules yet. It remains off port 53.
 
 ## Independent engine local-override comparison (2026-12-26)
 

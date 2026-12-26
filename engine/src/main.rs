@@ -19,6 +19,7 @@ struct Config {
     cache_entries: usize,
     timeout: Duration,
     rules: Vec<Rule>,
+    retry_servfail: bool,
 }
 
 #[derive(Clone)]
@@ -99,6 +100,7 @@ impl Config {
             cache_entries: 512,
             timeout: Duration::from_millis(1500),
             rules: Vec::new(),
+            retry_servfail: false,
         };
         let mut args = env::args().skip(1);
         while let Some(flag) = args.next() {
@@ -132,6 +134,13 @@ impl Config {
                         .push(Rule::new(domain, RuleAction::Address(address))?);
                 }
                 "--block" => config.rules.push(Rule::new(&value, RuleAction::Block)?),
+                "--retry-servfail" => {
+                    config.retry_servfail = match value.as_str() {
+                        "yes" => true,
+                        "no" => false,
+                        _ => return Err("retry-servfail must be yes or no".into()),
+                    }
+                }
                 _ => return Err(format!("unknown option {flag}")),
             }
         }
@@ -156,6 +165,7 @@ struct Entry {
     ttl_offsets: Vec<usize>,
     inserted: Instant,
     expires: Instant,
+    name_error: bool,
 }
 
 struct Cache {
@@ -174,15 +184,25 @@ impl Cache {
     }
 
     fn get(&mut self, query: &[u8]) -> Option<Vec<u8>> {
-        let key = wire::cache_key(query)?;
-        let entry = self.items.get(&key)?;
+        let positive_key = wire::cache_key(query)?;
+        if let Some(reply) = self.lookup_key(&positive_key, query) {
+            return Some(reply);
+        }
+        self.lookup_key(&wire::negative_name_key(query)?, query)
+    }
+
+    fn lookup_key(&mut self, key: &[u8], query: &[u8]) -> Option<Vec<u8>> {
+        let entry = self.items.get(key)?;
         if Instant::now() >= entry.expires {
-            self.items.remove(&key);
-            self.order.retain(|entry_key| entry_key != &key);
+            self.items.remove(key);
+            self.order.retain(|entry_key| entry_key != key);
             return None;
         }
         let mut reply = entry.response.clone();
         reply[..2].copy_from_slice(&query[..2]);
+        if entry.name_error {
+            wire::replace_question_type(&mut reply, query);
+        }
         let elapsed = entry.inserted.elapsed().as_secs().min(u32::MAX as u64) as u32;
         for &offset in &entry.ttl_offsets {
             let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
@@ -196,10 +216,14 @@ impl Cache {
         if self.capacity == 0 || reply.len() > 4096 {
             return;
         }
-        let Some(key) = wire::cache_key(query) else {
+        let Some(plan) = wire::cacheable_reply(query, reply) else {
             return;
         };
-        let Some((ttl, offsets, end)) = wire::cacheable_reply(query, reply) else {
+        let Some(key) = (if plan.name_error {
+            wire::negative_name_key(query)
+        } else {
+            wire::cache_key(query)
+        }) else {
             return;
         };
         if !self.items.contains_key(&key) {
@@ -212,15 +236,22 @@ impl Cache {
             }
             self.order.push_back(key.clone());
         }
-        let mut stored = reply[..end].to_vec();
+        let mut stored = reply[..plan.end].to_vec();
         stored[10..12].copy_from_slice(&0u16.to_be_bytes());
+        if plan.negative {
+            for &offset in &plan.ttl_offsets {
+                let initial = u32::from_be_bytes(stored[offset..offset + 4].try_into().unwrap());
+                stored[offset..offset + 4].copy_from_slice(&initial.min(plan.ttl).to_be_bytes());
+            }
+        }
         self.items.insert(
             key,
             Entry {
                 response: stored,
-                ttl_offsets: offsets,
+                ttl_offsets: plan.ttl_offsets,
                 inserted: Instant::now(),
-                expires: Instant::now() + Duration::from_secs(ttl as u64),
+                expires: Instant::now() + Duration::from_secs(plan.ttl as u64),
+                name_error: plan.name_error,
             },
         );
     }
@@ -280,6 +311,12 @@ impl State {
             };
             if let Ok(reply) = result {
                 if !wire::matching_reply(query, &reply) {
+                    continue;
+                }
+                if self.config.retry_servfail
+                    && reply[3] & 0x0f == 2
+                    && index + 1 < self.config.upstreams.len()
+                {
                     continue;
                 }
                 if !tcp && reply.len() > wire::udp_limit(query) {
