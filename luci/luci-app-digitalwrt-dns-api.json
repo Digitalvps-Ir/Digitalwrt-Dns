@@ -1,0 +1,12 @@
+{
+  "admin/services/digitalwrt-dns-api/*": {
+    "action": {
+      "type": "call",
+      "module": "luci.controller.digitalwrt_dns_api",
+      "function": "read"
+    },
+    "depends": {
+      "acl": ["luci-app-smartdns"]
+    }
+  }
+}

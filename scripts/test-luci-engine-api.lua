@@ -1,0 +1,73 @@
+-- SPDX-License-Identifier: MIT
+-- Run with Lua 5.1, including on the X28: lua test-luci-engine-api.lua [controller]
+local source = arg[1] or "luci/digitalwrt_dns_api.lua"
+local response = {}
+local method = "GET"
+local command
+local upstream_body = '{"ok":true}'
+
+package.preload["luci.http"] = function()
+    return {
+        getenv = function(name)
+            assert(name == "REQUEST_METHOD")
+            return method
+        end,
+        status = function(code, reason)
+            response.code, response.reason = code, reason
+        end,
+        header = function(name, value)
+            response[name] = value
+        end,
+        prepare_content = function(value)
+            response.content_type = value
+        end,
+        write = function(value)
+            response.body = value
+        end,
+    }
+end
+package.preload["luci.util"] = function()
+    return {
+        exec = function(value)
+            command = value
+            return upstream_body
+        end,
+    }
+end
+
+assert(loadfile(source))()
+local controller = assert(package.loaded["luci.controller.digitalwrt_dns_api"])
+
+local paths = {
+    status = "/v1/status",
+    metrics = "/v1/metrics",
+    upstreams = "/v1/upstreams",
+    queries = "/v1/queries",
+    domains = "/v1/top/domains",
+    clients = "/v1/top/clients",
+    hourly = "/v1/stats/hourly",
+    daily = "/v1/stats/daily",
+}
+for kind, path in pairs(paths) do
+    response, command = {}, nil
+    controller.read(kind)
+    assert(response.code == 200 and response.body == upstream_body)
+    assert(response.content_type == "application/json")
+    assert(response["Cache-Control"] == "no-store")
+    assert(response["X-Content-Type-Options"] == "nosniff")
+    assert(command == "/usr/bin/timeout 2 /usr/sbin/wget -qO- -T 1 http://127.0.0.1:16081" .. path .. " 2>/dev/null")
+end
+
+response, command = {}, nil
+controller.read("../../etc/passwd")
+assert(response.code == 404 and command == nil)
+method, response, command = "POST", {}, nil
+controller.read("status")
+assert(response.code == 405 and command == nil)
+method, response, upstream_body = "GET", {}, ""
+controller.read("status")
+assert(response.code == 503 and response.body == '{"error":"engine_offline"}')
+response, upstream_body = {}, string.rep("x", 65537)
+controller.read("status")
+assert(response.code == 503)
+print("luci-engine-api: 8 routes, method, allowlist, offline and size checks passed")

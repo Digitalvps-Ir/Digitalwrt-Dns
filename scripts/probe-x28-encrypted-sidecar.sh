@@ -42,6 +42,7 @@ for provider in google cloudflare digitaldns; do
             netstat -ant 2>/dev/null | grep '185.118.15.14' || true
         fi
         grep '^VmRSS:' "/proc/$pid/status" || true
+        grep 'upstream error:' /tmp/dwrt-dns-tls-sidecar.log | head -2 || true
         cleanup
         pid=
     done

@@ -89,7 +89,10 @@ The example is for isolated loopback testing on the X28. The production
 upstream must be configured independently before replacing the installed
 resolver, or DNS would loop back through itself.
 The control endpoint does not accept commands or settings and is not yet a
-replacement for the existing authenticated dashboard API. `/v1/status` reports
+replacement for the existing authenticated dashboard API. An experimental
+LuCI-authenticated, read-only bridge in `luci/` maps eight fixed routes to the
+loopback endpoint; the current dashboard still uses the inherited API.
+`/v1/status` reports
 uptime, query/cache counters, and configured capacity; `/v1/upstreams` reports
 per-upstream transport and health counters. `/v1/metrics` reports completed
 requests, local blocks, cache hit rate in basis points and average response

@@ -330,3 +330,22 @@ Thirteen earlier UI backup directories were verified in an 18.4 MiB compressed a
 This is a diagnostic sample, not a matched performance comparison. The production resolver and the sidecar use different upstream sets and cache policies. The new engine was slower for unique names in this sample. CPU/RSS and concurrency were not measured here, so no claim of lower resource use or overall speed is supported. A full matched three-round physical test remains a release gate.
 
 A separate `/proc/PID/status` snapshot on the same X28 reported 648 kB VmRSS for the sidecar before and after 80 warm requests, versus 12,372 kB for the running installed service. These are process snapshots under different workloads and feature sets, not peak memory or equivalent-load measurements. The new engine's lower disk/RAM target remains unproven for a production replacement.
+## X28 rc8 encrypted-upstream and LuCI transport probe, 2026-12-26
+
+The installed but disabled `0.1.0-rc8` ARM64 engine was started only as a
+loopback sidecar for each provider/transport pair. A TCP DNS query for
+`example.com A` returned NOERROR with two answers through DigitalDNS DoT and
+DoH. Google and Cloudflare returned SERVFAIL in all four cases. Separate
+`curl --resolve` checks on the router showed the Google and Cloudflare HTTPS
+connections reset by the network path, while DigitalDNS returned HTTP 400 to
+an intentionally empty request. These are route-specific observations, not a
+general judgement of the providers or an engine parity result. The endpoint
+hostnames and paths match the providers' published documentation.
+
+The new LuCI bridge was tested with a Lua 5.1 controller fixture on the X28:
+eight fixed routes, GET-only behavior, an unknown-route rejection, offline
+response and 64 KiB output bound passed. A short-lived sidecar then returned
+JSON through the exact loopback `wget` command for all eight paths, and an
+unauthenticated HTTPS request to the LuCI route returned 403. The browser
+session was on the LuCI login page, so an authenticated HTTP request remains
+untested. No port 53, dnsmasq, resolver, or UCI setting was changed.
