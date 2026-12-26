@@ -162,6 +162,7 @@ def run_servfail_retry(command: list[str]) -> None:
     failing = free_port()
     healthy = free_port()
     listen = free_port()
+    control = free_port()
     stop = threading.Event()
     failures = {'servfail': 0}
     successes = {'udp': 0}
@@ -170,6 +171,7 @@ def run_servfail_retry(command: list[str]) -> None:
     for thread in threads:
         thread.start()
     process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
+                                '--control-listen', f'127.0.0.1:{control}',
                                 '--upstream', f'127.0.0.1:{failing}',
                                 '--upstream', f'127.0.0.1:{healthy}',
                                 '--retry-servfail', 'yes', '--timeout-ms', '200'],
@@ -183,6 +185,13 @@ def run_servfail_retry(command: list[str]) -> None:
             answer = client.recvfrom(4096)[0]
             assert answer[3] & 15 == 0 and answer[-4:] == b'\xc0\x00\x02\x01'
             assert failures['servfail'] == 1 and successes['udp'] == 1
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/upstreams')
+        status = connection.getresponse()
+        servers = json.loads(status.read())['upstreams']
+        connection.close()
+        assert status.status == 200 and servers[0]['last_error'] == 'servfail'
+        assert servers[1]['last_error'] == 'none'
         print('PASS: SERVFAIL retry reaches healthy upstream')
     finally:
         process.terminate()
@@ -398,6 +407,7 @@ def run_control_api(command: list[str]) -> None:
         servers = json.loads(response.read())['upstreams']
         assert response.status == 200 and len(servers) == 1
         assert servers[0]['transport'] == 'plain' and servers[0]['attempts'] == 0
+        assert servers[0]['last_error'] == 'none'
         connection.close()
         connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
         connection.request('GET', '/v1/queries')

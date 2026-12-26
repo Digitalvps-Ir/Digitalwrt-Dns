@@ -13,6 +13,9 @@ port 53 service or dashboard API.
 - Bounded worker queues, configurable upstream failover and timeouts
 - Failed upstreams enter a short exponential cooldown (one to 32 seconds);
   a probe is still attempted when all upstreams are cooling down
+- `/v1/upstreams` exposes a bounded, non-sensitive `last_error` category
+  (`none`, `timeout`, `connection_closed`, `refused`, `protocol`, `permission`,
+  `mismatch`, `servfail`, or `io`) even in release builds
 - Positive and SOA-bounded negative cache with TTL countdown and a fixed entry cap; basic EDNS
   responses are cached without persisting the transaction-specific OPT record
 - Optional SERVFAIL retry across configured upstreams (`--retry-servfail yes`);
@@ -157,7 +160,7 @@ uses the DigitalDNS DoT and DoH endpoints as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc8_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc9_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 After verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

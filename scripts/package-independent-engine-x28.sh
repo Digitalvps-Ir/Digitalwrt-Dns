@@ -6,7 +6,7 @@ binary=$(realpath "${1:?ARM64 engine binary required}")
 out_dir=$(realpath -m "${2:?output directory required}")
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 name=digitalwrt-dns-engine
-version=0.1.0-rc8
+version=0.1.0-rc9
 ipk="$out_dir/${name}_${version}_aarch64_generic.ipk"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

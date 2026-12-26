@@ -749,6 +749,7 @@ struct UpstreamHealth {
     attempts: u64,
     successes: u64,
     total_failures: u64,
+    last_error: &'static str,
 }
 
 impl UpstreamHealth {
@@ -759,12 +760,14 @@ impl UpstreamHealth {
             attempts: 0,
             successes: 0,
             total_failures: 0,
+            last_error: "none",
         }
     }
 
-    fn failed(&mut self) {
+    fn failed(&mut self, reason: &'static str) {
         self.failures = self.failures.saturating_add(1);
         self.total_failures = self.total_failures.saturating_add(1);
+        self.last_error = reason;
         let delay = 1u64 << self.failures.saturating_sub(1).min(5);
         self.retry_after = Instant::now() + Duration::from_secs(delay);
     }
@@ -773,6 +776,21 @@ impl UpstreamHealth {
         self.failures = 0;
         self.successes = self.successes.saturating_add(1);
         self.retry_after = Instant::now();
+        self.last_error = "none";
+    }
+}
+
+fn upstream_error_kind(error: &io::Error) -> &'static str {
+    match error.kind() {
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => "timeout",
+        io::ErrorKind::ConnectionReset
+        | io::ErrorKind::ConnectionAborted
+        | io::ErrorKind::BrokenPipe
+        | io::ErrorKind::UnexpectedEof => "connection_closed",
+        io::ErrorKind::ConnectionRefused => "refused",
+        io::ErrorKind::InvalidData => "protocol",
+        io::ErrorKind::PermissionDenied => "permission",
+        _ => "io",
     }
 }
 
@@ -977,13 +995,14 @@ impl State {
             if let Err(error) = &result {
                 eprintln!("upstream error: {error}");
             }
+            let error_reason = result.as_ref().err().map(upstream_error_kind);
             if let Ok(reply) = result {
                 if !wire::matching_reply(query, &reply) {
-                    self.upstream_health[index].lock().unwrap().failed();
+                    self.upstream_health[index].lock().unwrap().failed("mismatch");
                     continue;
                 }
                 if reply[3] & 0x0f == 2 {
-                    self.upstream_health[index].lock().unwrap().failed();
+                    self.upstream_health[index].lock().unwrap().failed("servfail");
                     if self.config.retry_servfail && attempt + 1 < candidates.len() {
                         continue;
                     }
@@ -1000,7 +1019,10 @@ impl State {
                 }
                 return reply;
             }
-            self.upstream_health[index].lock().unwrap().failed();
+            self.upstream_health[index]
+                .lock()
+                .unwrap()
+                .failed(error_reason.unwrap_or("io"));
         }
         self.failures.fetch_add(1, Ordering::Relaxed);
         if self.config.stale_seconds > 0 {
@@ -1213,12 +1235,13 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
                 let health = state.upstream_health[index].lock().unwrap();
                 let _ = write!(
                     body,
-                    "{{\"transport\":\"{}\",\"address\":\"{}\",\"attempts\":{},\"successes\":{},\"failures\":{},\"cooldown_ms\":{}}}",
+                    "{{\"transport\":\"{}\",\"address\":\"{}\",\"attempts\":{},\"successes\":{},\"failures\":{},\"last_error\":\"{}\",\"cooldown_ms\":{}}}",
                     kind,
                     upstream.address(),
                     health.attempts,
                     health.successes,
                     health.total_failures,
+                    health.last_error,
                     health.retry_after.saturating_duration_since(Instant::now()).as_millis()
                 );
             }
@@ -1456,8 +1479,22 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bucket_json, wire, Bucket, Cache, Rule, RuleAction, RuleIndex};
+    use super::{bucket_json, upstream_error_kind, wire, Bucket, Cache, Rule, RuleAction, RuleIndex};
+    use std::io;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn upstream_errors_have_fixed_non_sensitive_categories() {
+        for (kind, expected) in [
+            (io::ErrorKind::TimedOut, "timeout"),
+            (io::ErrorKind::ConnectionReset, "connection_closed"),
+            (io::ErrorKind::UnexpectedEof, "connection_closed"),
+            (io::ErrorKind::ConnectionRefused, "refused"),
+            (io::ErrorKind::InvalidData, "protocol"),
+        ] {
+            assert_eq!(upstream_error_kind(&io::Error::from(kind)), expected);
+        }
+    }
 
     #[test]
     fn time_bucket_rollover_does_not_reuse_old_count() {

@@ -1,5 +1,26 @@
 # Performance budget
 
+## Upstream error categories and rc9 on X28 (2026-12-26)
+
+The release build now exposes a fixed `last_error` code in `/v1/upstreams`
+without retaining error strings or query names. Native and ARM64/QEMU unit,
+DNS integration and DoT/DoH fixture suites passed. The cross-built ARM64 ELF
+SHA-256 was `42e041589e6fc4d73dd37e6d674de56694bcb720720a285af7607ec374086bc4`.
+On the physical X28 sidecar, Google and Cloudflare DoT reported `timeout`,
+their DoH endpoints reported `connection_closed`, and DigitalDNS DoT/DoH
+reported success with `last_error=none`. This confirms the failures are
+observable in the release build and is consistent with the separate HTTPS
+connection resets; it does not prove the entire network path or every cause.
+
+The disabled `0.1.0-rc9` IPK SHA-256 was
+`2fac3490c4c7867bfea6bdde7f85c233ad27eb6f126db307def66e81ec3cb899`.
+A backup of the rc8 binary and configs was saved on D:, then rc9 was installed,
+downgraded to rc8 with a byte-for-byte binary hash check, and reinstalled.
+The preserved config hashes matched before and after each transition. The
+final UCI enabled flag is `0`, no independent-engine process is running, and
+the existing port 53 resolver answered after the final upgrade. Temporary
+IPKs and the generated opkg config copy were removed from the router.
+
 ## Fixed-memory time buckets and rc8 on X28 (2026-12-26)
 
 Optional `time-buckets yes` maintains 24 hourly and 31 daily counts in fixed arrays, with no names or client IPs. Native and ARM64/QEMU fixtures verified a current-hour/day query. The ARM64 X28 sidecar ELF SHA-256 was `0770b5220cbe4a0e9941c87655d003491331652adac144ef86efc810a742b858`; one DigitalDNS DoT query populated both endpoints. No sustained load or rollover test was run on X28.
