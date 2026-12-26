@@ -2,16 +2,19 @@ mod wire;
 
 use std::collections::{HashMap, VecDeque};
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
-use std::path::Path;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::process;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_PACKET: usize = 65_535;
+const MAX_CACHE_FILE: usize = 1_048_576;
 
 #[derive(Clone)]
 struct Config {
@@ -25,6 +28,8 @@ struct Config {
     ttl_min: u32,
     stale_seconds: u32,
     control_listen: Option<SocketAddr>,
+    cache_file: Option<PathBuf>,
+    cache_checkpoint_seconds: u64,
 }
 
 #[derive(Clone)]
@@ -136,6 +141,8 @@ impl Config {
             ttl_min: 0,
             stale_seconds: 0,
             control_listen: None,
+            cache_file: None,
+            cache_checkpoint_seconds: 300,
         };
         let mut args = env::args().skip(1);
         while let Some(flag) = args.next() {
@@ -159,6 +166,7 @@ impl Config {
             || config
                 .control_listen
                 .is_some_and(|control| !control.ip().is_loopback() || control == config.listen)
+            || !(1..=3_600).contains(&config.cache_checkpoint_seconds)
         {
             return Err(
                 "specify --upstream IP:port; workers 1..32, cache 0..16384, timeout 50..30000ms"
@@ -254,6 +262,11 @@ impl Config {
             "--control-listen" => {
                 self.control_listen = Some(value.parse().map_err(|_| "invalid control address")?)
             }
+            "--cache-file" => self.cache_file = Some(base.join(value)),
+            "--cache-checkpoint-seconds" => {
+                self.cache_checkpoint_seconds =
+                    value.parse().map_err(|_| "invalid checkpoint interval")?
+            }
             _ => return Err(format!("unknown option {flag}")),
         }
         Ok(())
@@ -332,6 +345,10 @@ impl Cache {
     }
 
     fn put(&mut self, query: &[u8], reply: &[u8]) {
+        self.put_with_floor(query, reply, self.ttl_min);
+    }
+
+    fn put_with_floor(&mut self, query: &[u8], reply: &[u8], floor: u32) {
         if self.capacity == 0 || reply.len() > 4096 {
             return;
         }
@@ -366,7 +383,7 @@ impl Cache {
         let lifetime = if plan.negative {
             plan.ttl
         } else {
-            plan.ttl.max(self.ttl_min)
+            plan.ttl.max(floor)
         };
         if lifetime == 0 {
             return;
@@ -374,8 +391,7 @@ impl Cache {
         if !plan.negative {
             for &offset in &plan.ttl_offsets {
                 let initial = u32::from_be_bytes(stored[offset..offset + 4].try_into().unwrap());
-                stored[offset..offset + 4]
-                    .copy_from_slice(&initial.max(self.ttl_min).to_be_bytes());
+                stored[offset..offset + 4].copy_from_slice(&initial.max(floor).to_be_bytes());
             }
         }
         let now = Instant::now();
@@ -397,6 +413,131 @@ impl Cache {
             },
         );
     }
+
+    fn snapshot(&self) -> Vec<u8> {
+        let mut data = b"DWRTDNS1".to_vec();
+        let saved_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        data.extend_from_slice(&saved_at.to_be_bytes());
+        data.extend_from_slice(&0u16.to_be_bytes());
+        let mut count = 0u16;
+        for key in self.order.iter().rev() {
+            let Some(entry) = self.items.get(key) else {
+                continue;
+            };
+            if Instant::now() >= entry.expires || key.len() > 4096 || entry.response.len() > 4096 {
+                continue;
+            }
+            if data.len() + 4 + key.len() + entry.response.len() > MAX_CACHE_FILE {
+                continue;
+            }
+            let mut reply = entry.response.clone();
+            let elapsed = entry.inserted.elapsed().as_secs().min(u32::MAX as u64) as u32;
+            for &offset in &entry.ttl_offsets {
+                let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
+                reply[offset..offset + 4]
+                    .copy_from_slice(&initial.saturating_sub(elapsed).to_be_bytes());
+            }
+            data.extend_from_slice(&(key.len() as u16).to_be_bytes());
+            data.extend_from_slice(&(reply.len() as u16).to_be_bytes());
+            data.extend_from_slice(key);
+            data.extend_from_slice(&reply);
+            count += 1;
+        }
+        data[16..18].copy_from_slice(&count.to_be_bytes());
+        data
+    }
+
+    fn restore(&mut self, data: &[u8]) -> Result<usize, &'static str> {
+        if data.len() < 18 || data.len() > MAX_CACHE_FILE || &data[..8] != b"DWRTDNS1" {
+            return Err("invalid cache header");
+        }
+        let saved_at = u64::from_be_bytes(data[8..16].try_into().unwrap());
+        let current_time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        if saved_at > current_time.saturating_add(60) {
+            return Err("cache checkpoint has a future timestamp");
+        }
+        let offline = current_time.saturating_sub(saved_at).min(u32::MAX as u64) as u32;
+        let count = u16::from_be_bytes(data[16..18].try_into().unwrap()) as usize;
+        let mut at = 18;
+        let mut loaded = 0;
+        for _ in 0..count {
+            let lengths = data.get(at..at + 4).ok_or("truncated cache lengths")?;
+            let key_len = u16::from_be_bytes(lengths[..2].try_into().unwrap()) as usize;
+            let reply_len = u16::from_be_bytes(lengths[2..].try_into().unwrap()) as usize;
+            at += 4;
+            if key_len > 4096 || reply_len > 4096 {
+                return Err("oversized cache entry");
+            }
+            let key = data.get(at..at + key_len).ok_or("truncated cache key")?;
+            at += key_len;
+            let mut reply = data
+                .get(at..at + reply_len)
+                .ok_or("truncated cache response")?
+                .to_vec();
+            at += reply_len;
+            let (negative_name, query_key) = if key.first() == Some(&0xff) {
+                (true, &key[1..])
+            } else {
+                (false, key)
+            };
+            if reply.len() < 12 {
+                continue;
+            }
+            let mut query = Vec::with_capacity(query_key.len() + 2);
+            query.extend_from_slice(&reply[..2]);
+            query.extend_from_slice(query_key);
+            if negative_name {
+                wire::replace_question_type(&mut query, &reply);
+            }
+            let expected = if negative_name {
+                wire::negative_name_key(&query)
+            } else {
+                wire::cache_key(&query)
+            };
+            if expected.as_deref() != Some(key) {
+                continue;
+            }
+            let Some(plan) = wire::cacheable_reply(&query, &reply) else {
+                continue;
+            };
+            for offset in plan.ttl_offsets {
+                let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
+                reply[offset..offset + 4]
+                    .copy_from_slice(&initial.saturating_sub(offline).to_be_bytes());
+            }
+            let before = self.items.len();
+            self.put_with_floor(&query, &reply, 0);
+            if self.items.len() > before {
+                loaded += 1;
+            }
+        }
+        if at != data.len() {
+            return Err("trailing cache data");
+        }
+        Ok(loaded)
+    }
+}
+
+fn write_cache_snapshot(path: &Path, data: &[u8]) -> io::Result<()> {
+    let temp = path.with_extension(format!("tmp-{}", process::id()));
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let result = file.write_all(data).and_then(|_| file.sync_data());
+    drop(file);
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+        return result;
+    }
+    fs::rename(temp, path)
 }
 
 struct State {
@@ -611,12 +752,22 @@ fn main() -> io::Result<()> {
     let upstream_health = (0..config.upstreams.len())
         .map(|_| Mutex::new(UpstreamHealth::new()))
         .collect();
+    let mut cache = Cache::new(config.cache_entries, config.ttl_min, config.stale_seconds);
+    if let Some(path) = &config.cache_file {
+        if let Ok(metadata) = fs::metadata(path) {
+            if metadata.len() <= MAX_CACHE_FILE as u64 {
+                if let Ok(data) = fs::read(path) {
+                    if let Err(error) = cache.restore(&data) {
+                        eprintln!("cache checkpoint ignored: {error}");
+                        cache =
+                            Cache::new(config.cache_entries, config.ttl_min, config.stale_seconds);
+                    }
+                }
+            }
+        }
+    }
     let state = Arc::new(State {
-        cache: Mutex::new(Cache::new(
-            config.cache_entries,
-            config.ttl_min,
-            config.stale_seconds,
-        )),
+        cache: Mutex::new(cache),
         config,
         rules,
         next_upstream: AtomicUsize::new(0),
@@ -626,6 +777,17 @@ fn main() -> io::Result<()> {
         failures: AtomicU64::new(0),
     });
     eprintln!("DigitalWRT DNS engine listening on {}", udp.local_addr()?);
+    if let Some(path) = state.config.cache_file.clone() {
+        let state = Arc::clone(&state);
+        let interval = Duration::from_secs(state.config.cache_checkpoint_seconds);
+        thread::spawn(move || loop {
+            thread::sleep(interval);
+            let snapshot = state.cache.lock().unwrap().snapshot();
+            if let Err(error) = write_cache_snapshot(&path, &snapshot) {
+                eprintln!("cache checkpoint failed: {error}");
+            }
+        });
+    }
     if let Some(listener) = control {
         let state = Arc::clone(&state);
         thread::spawn(move || {

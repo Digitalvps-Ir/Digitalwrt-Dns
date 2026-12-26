@@ -332,6 +332,71 @@ def run_upstream_cooldown(command: list[str]) -> None:
             thread.join(timeout=1)
 
 
+def run_cache_persistence(command: list[str]) -> None:
+    upstream = free_port()
+    listen = free_port()
+    stop = threading.Event()
+    counts = {'udp': 0}
+    thread = threading.Thread(target=serve_upstream, args=(upstream, stop, counts), daemon=True)
+    thread.start()
+    with tempfile.TemporaryDirectory(prefix='dwrt-cache-') as folder:
+        cache = Path(folder) / 'cache.bin'
+        args = command + ['--listen', f'127.0.0.1:{listen}',
+                          '--upstream', f'127.0.0.1:{upstream}',
+                          '--cache-file', str(cache), '--cache-checkpoint-seconds', '1',
+                          '--timeout-ms', '200']
+        first = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.15)
+            assert first.poll() is None
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(1)
+                client.sendto(query(0xb001), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+                client.sendto(query(0xb003, 'missing.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][3] & 15 == 3
+            time.sleep(1.1)
+            assert cache.is_file() and cache.stat().st_size <= 1_048_576
+            assert cache.stat().st_mode & 0o777 == 0o600, 'checkpoint must be private'
+        finally:
+            first.terminate()
+            first.wait(timeout=2)
+            stop.set()
+            thread.join(timeout=1)
+        second = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.15)
+            assert second.poll() is None
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(1)
+                client.sendto(query(0xb002), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+                different_type = bytearray(query(0xb004, 'missing.example'))
+                different_type[-3] = 28
+                client.sendto(different_type, ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][3] & 15 == 3
+            assert counts['udp'] == 2, 'warm cache was not restored after restart'
+            assert counts['missing'] == 1, 'negative cache was not restored across question types'
+        finally:
+            second.terminate()
+            second.wait(timeout=2)
+        expired = bytearray(cache.read_bytes())
+        expired[8:16] = (0).to_bytes(8, 'big')
+        cache.write_bytes(expired)
+        third = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.15)
+            assert third.poll() is None
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(1)
+                client.sendto(query(0xb005), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][3] & 15 == 2, 'expired checkpoint was restored'
+        finally:
+            third.terminate()
+            third.wait(timeout=2)
+    print('PASS: bounded private cache checkpoint restores warm answer after restart')
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         raise SystemExit('usage: integration.py COMMAND [ARGUMENTS...]')
@@ -341,3 +406,4 @@ if __name__ == '__main__':
     run_config_file(sys.argv[1:])
     run_control_api(sys.argv[1:])
     run_upstream_cooldown(sys.argv[1:])
+    run_cache_persistence(sys.argv[1:])

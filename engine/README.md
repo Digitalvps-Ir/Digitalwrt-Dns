@@ -24,6 +24,8 @@ port 53 service or dashboard API.
 - No third-party Rust dependencies or background query-history database
 - Optional loopback-only read-only HTTP control endpoint with `/health` and
   `/stats`; disabled unless `--control-listen 127.0.0.1:PORT` is supplied
+- Optional compact cache checkpoints (`--cache-file PATH`), capped at 1 MiB;
+  a private file is atomically replaced every 300 seconds by default
 
 ## Run a sidecar
 
@@ -70,6 +72,11 @@ upstream must be configured independently before replacing the installed
 resolver, or DNS would loop back through itself.
 The control endpoint does not accept commands or settings and is not yet a
 replacement for the existing authenticated dashboard API.
+`cache-file` paths in a config file are relative to that file. A checkpoint
+stores only unexpired answers; elapsed wall-clock time is deducted on restart.
+Set `cache-checkpoint-seconds` between 1 and 3600 to change the write interval.
+The checkpoint is optional and disabled by default to avoid flash writes during
+sidecar testing. The destination directory must already exist.
 
 ## Test and cross-build
 

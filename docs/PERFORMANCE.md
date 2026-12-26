@@ -1,5 +1,20 @@
 # Performance budget
 
+## Bounded cache persistence (2026-12-26)
+
+The engine can optionally write a private cache checkpoint, capped at 1 MiB,
+and atomically replace it at a configurable interval (300 seconds by default).
+On restart it deducts elapsed wall-clock time and rejects expired entries.
+The local and ARM64 QEMU fixtures passed positive and NXDOMAIN restoration,
+cross-question-type negative reuse, file permission, and expiry tests. The
+ARM64 ELF SHA-256 was
+`60f2e747555ea9245cfc89a652532b41179e30aa836444839d632b70534122d7`.
+The hash matched on the X28. Its isolated sidecar wrote a 198-byte mode-0600
+checkpoint, then after a restart answered two `example.com` queries with
+`cache_hits: 2` and no failures. The sidecar and temporary checkpoint were
+removed. This validates cache restoration on the device; it is not a matched
+production performance comparison.
+
 ## Upstream failure cooldown (2026-12-26)
 
 After a timeout, invalid reply or SERVFAIL, an upstream now enters a bounded
