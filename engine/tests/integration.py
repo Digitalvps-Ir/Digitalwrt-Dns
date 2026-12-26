@@ -285,6 +285,38 @@ def run_stale_refresh(command: list[str]) -> None:
         thread.join(timeout=1)
 
 
+def run_multiple_listeners(command: list[str]) -> None:
+    primary = free_port()
+    extra = free_port()
+    upstream = free_port()
+    args = command + ['--listen', f'127.0.0.1:{primary}',
+                      '--listen-extra', f'127.0.0.1:{extra}',
+                      '--upstream', f'127.0.0.1:{upstream}',
+                      '--address', 'local.multi=192.0.2.19']
+    process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.3)
+        assert process.poll() is None, 'multi-listen engine failed to start'
+        for port in (primary, extra):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(1)
+                client.sendto(query(0x7201, 'local.multi'), ('127.0.0.1', port))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x13'
+            with socket.create_connection(('127.0.0.1', port), timeout=1) as client:
+                client.settimeout(1)
+                data = query(0x7202, 'local.multi')
+                client.sendall(struct.pack('!H', len(data)) + data)
+                size = struct.unpack('!H', client.recv(2))[0]
+                assert client.recv(size)[-4:] == b'\xc0\x00\x02\x13'
+    finally:
+        process.terminate()
+        process.wait(timeout=2)
+    duplicate = subprocess.run(args + ['--listen-extra', f'127.0.0.1:{extra}'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+    assert duplicate.returncode != 0, 'duplicate listener was accepted'
+    print('PASS: independent UDP/TCP answers on primary and extra listeners')
+
+
 def run_config_file(command: list[str]) -> None:
     listen = free_port()
     upstream = free_port()
@@ -499,6 +531,7 @@ if __name__ == '__main__':
     run_servfail_retry(sys.argv[1:])
     run_stale_fallback(sys.argv[1:])
     run_stale_refresh(sys.argv[1:])
+    run_multiple_listeners(sys.argv[1:])
     run_config_file(sys.argv[1:])
     run_control_api(sys.argv[1:])
     run_upstream_cooldown(sys.argv[1:])

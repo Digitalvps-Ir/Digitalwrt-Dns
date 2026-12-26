@@ -7,7 +7,9 @@ port 53 service or dashboard API.
 
 ## Implemented
 
-- DNS over UDP and TCP on one listen address
+- DNS over UDP and TCP on a primary listen address
+- Optional additional UDP/TCP listen addresses (`--listen-extra`), up to eight
+  total, with responses sent from the socket that received each query
 - Bounded worker queues, configurable upstream failover and timeouts
 - Failed upstreams enter a short exponential cooldown (one to 32 seconds);
   a probe is still attempted when all upstreams are cooling down
@@ -143,7 +145,7 @@ uses the DigitalDNS DoT and DoH endpoints as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc4_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc5_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 After verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

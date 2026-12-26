@@ -22,6 +22,7 @@ const MAX_CACHE_FILE: usize = 1_048_576;
 #[derive(Clone)]
 struct Config {
     listen: SocketAddr,
+    extra_listens: Vec<SocketAddr>,
     upstreams: Vec<Upstream>,
     workers: usize,
     cache_entries: usize,
@@ -206,6 +207,7 @@ impl Config {
     fn parse() -> Result<Self, String> {
         let mut config = Self {
             listen: "127.0.0.1:5353".parse().unwrap(),
+            extra_listens: Vec::new(),
             upstreams: Vec::new(),
             workers: 4,
             cache_entries: 512,
@@ -233,21 +235,30 @@ impl Config {
             }
         }
         if config.upstreams.is_empty()
+            || config.extra_listens.len() > 7
+            || config.extra_listens.contains(&config.listen)
+            || config
+                .extra_listens
+                .iter()
+                .enumerate()
+                .any(|(index, address)| config.extra_listens[..index].contains(address))
             || !(1..=32).contains(&config.workers)
             || config.cache_entries > 16_384
             || config.query_log_entries > 4_096
             || config.timeout.as_millis() < 50
             || config.timeout.as_millis() > 30_000
-            || config
-                .upstreams
-                .iter()
-                .any(|upstream| upstream.address() == config.listen)
+            || config.upstreams.iter().any(|upstream| {
+                upstream.address() == config.listen
+                    || config.extra_listens.contains(&upstream.address())
+            })
             || config.ttl_min > 3_600
             || config.stale_seconds > 3_600
             || (config.stale_refresh && config.stale_seconds == 0)
-            || config
-                .control_listen
-                .is_some_and(|control| !control.ip().is_loopback() || control == config.listen)
+            || config.control_listen.is_some_and(|control| {
+                !control.ip().is_loopback()
+                    || control == config.listen
+                    || config.extra_listens.contains(&control)
+            })
             || !(1..=3_600).contains(&config.cache_checkpoint_seconds)
         {
             return Err(
@@ -292,6 +303,9 @@ impl Config {
     fn apply(&mut self, flag: &str, value: &str, base: &Path) -> Result<(), String> {
         match flag {
             "--listen" => self.listen = value.parse().map_err(|_| "invalid listen address")?,
+            "--listen-extra" => self
+                .extra_listens
+                .push(value.parse().map_err(|_| "invalid extra listen address")?),
             "--upstream" => self.upstreams.push(Upstream::Plain(
                 value.parse().map_err(|_| "invalid upstream address")?,
             )),
@@ -1023,10 +1037,50 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
     stream.write_all(body.as_bytes())
 }
 
+type UdpJob = (Vec<u8>, SocketAddr, Instant, Arc<UdpSocket>);
+
+fn serve_udp(
+    socket: Arc<UdpSocket>,
+    state: Arc<State>,
+    sender: mpsc::SyncSender<UdpJob>,
+) -> io::Result<()> {
+    loop {
+        let mut buffer = [0; 4096];
+        let (size, client) = socket.recv_from(&mut buffer)?;
+        let started = Instant::now();
+        state.queries.fetch_add(1, Ordering::Relaxed);
+        if let Some(reply) = state.resolve_fast(&buffer[..size], false) {
+            state.record_query(&buffer[..size], &reply, client, started);
+            let _ = socket.send_to(&reply, client);
+            continue;
+        }
+        let job = (
+            buffer[..size].to_vec(),
+            client,
+            started,
+            Arc::clone(&socket),
+        );
+        if let Err(mpsc::TrySendError::Full((query, client, started, socket))) =
+            sender.try_send(job)
+        {
+            let reply = wire::ensure_opt(&query, wire::error_reply(&query, 2));
+            state.record_query(&query, &reply, client, started);
+            let _ = socket.send_to(&reply, client);
+        }
+    }
+}
+
 fn main() -> io::Result<()> {
     let mut config = Config::parse().map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-    let udp = UdpSocket::bind(config.listen)?;
-    let tcp = TcpListener::bind(config.listen)?;
+    let listen_addresses = std::iter::once(config.listen)
+        .chain(config.extra_listens.iter().copied())
+        .collect::<Vec<_>>();
+    let mut udp_sockets = Vec::new();
+    let mut tcp_listeners = Vec::new();
+    for address in listen_addresses {
+        udp_sockets.push(Arc::new(UdpSocket::bind(address)?));
+        tcp_listeners.push(TcpListener::bind(address)?);
+    }
     let control = config.control_listen.map(TcpListener::bind).transpose()?;
     let rules = RuleIndex::new(std::mem::take(&mut config.rules));
     let upstream_health = (0..config.upstreams.len())
@@ -1073,7 +1127,12 @@ fn main() -> io::Result<()> {
         history: Mutex::new(VecDeque::new()),
         refreshing: Mutex::new(HashSet::new()),
     });
-    eprintln!("DigitalWRT DNS engine listening on {}", udp.local_addr()?);
+    for socket in &udp_sockets {
+        eprintln!(
+            "DigitalWRT DNS engine listening on {}",
+            socket.local_addr()?
+        );
+    }
     if let Some(path) = state.config.cache_file.clone() {
         let state = Arc::clone(&state);
         let interval = Duration::from_secs(state.config.cache_checkpoint_seconds);
@@ -1093,15 +1152,14 @@ fn main() -> io::Result<()> {
             }
         });
     }
-    let (sender, receiver) = mpsc::sync_channel::<(Vec<u8>, SocketAddr, Instant)>(256);
+    let (sender, receiver) = mpsc::sync_channel::<UdpJob>(256);
     let receiver = Arc::new(Mutex::new(receiver));
     for _ in 0..state.config.workers {
-        let socket = udp.try_clone()?;
         let state = Arc::clone(&state);
         let receiver = Arc::clone(&receiver);
         thread::spawn(move || loop {
             let job = receiver.lock().unwrap().recv();
-            let Ok((query, client, started)) = job else {
+            let Ok((query, client, started, socket)) = job else {
                 break;
             };
             let reply = state.resolve_slow(&query, false);
@@ -1150,28 +1208,26 @@ fn main() -> io::Result<()> {
                 }
             });
         }
-        for socket in tcp.incoming().flatten() {
-            let _ = sender.try_send(socket);
+        for listener in tcp_listeners {
+            let sender = sender.clone();
+            thread::spawn(move || {
+                for socket in listener.incoming().flatten() {
+                    let _ = sender.try_send(socket);
+                }
+            });
         }
     });
-    loop {
-        let mut buffer = [0; 4096];
-        let (size, client) = udp.recv_from(&mut buffer)?;
-        let started = Instant::now();
-        state.queries.fetch_add(1, Ordering::Relaxed);
-        if let Some(reply) = state.resolve_fast(&buffer[..size], false) {
-            state.record_query(&buffer[..size], &reply, client, started);
-            let _ = udp.send_to(&reply, client);
-            continue;
-        }
-        if let Err(mpsc::TrySendError::Full((query, client, started))) =
-            sender.try_send((buffer[..size].to_vec(), client, started))
-        {
-            let reply = wire::ensure_opt(&query, wire::error_reply(&query, 2));
-            state.record_query(&query, &reply, client, started);
-            let _ = udp.send_to(&reply, client);
-        }
+    let primary = udp_sockets.remove(0);
+    for socket in udp_sockets {
+        let state = Arc::clone(&state);
+        let sender = sender.clone();
+        thread::spawn(move || {
+            if let Err(error) = serve_udp(socket, state, sender) {
+                eprintln!("extra UDP listener stopped: {error}");
+            }
+        });
     }
+    serve_udp(primary, state, sender)
 }
 
 #[cfg(test)]

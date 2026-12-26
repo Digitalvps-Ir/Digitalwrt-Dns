@@ -4,6 +4,9 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 
 ## Unreleased — independent engine work
 
+- Added up to eight UDP/TCP listen addresses with source-correct replies.
+  Native, ARM64/QEMU and two-port X28 sidecar tests passed; the main DNS
+  listener and dnsmasq routing were not changed.
 - Added opt-in single-flight stale refresh with a 32-job cap. Native and
   ARM64/QEMU fixtures passed; the X28 loopback smoke test confirmed the new
   binary starts and answers with the option enabled. The installed `rc4` IPK

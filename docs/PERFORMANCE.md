@@ -1,5 +1,11 @@
 # Performance budget
 
+## Multiple sidecar listeners and rc5 on X28 (2026-12-26)
+
+The engine now accepts up to seven `listen-extra` addresses in addition to the primary UDP/TCP address. Native and ARM64/QEMU fixtures checked both protocols and rejection of duplicate addresses. On the X28, the cross-built ELF (SHA-256 `5f419ca1491b4969fd7850e9a34c286c9ce3fdc17219a2766c322f0f657d3801`) answered 20 warm UDP requests and one TCP query on each of `127.0.0.1:15353` and `127.0.0.1:15354`, with no benchmark errors. This only tests two loopback sidecar ports, not production interface bind parity.
+
+The disabled `0.1.0-rc5` IPK (SHA-256 `c61c8e698e4aa9081ce13a7ce2ab2d0a3bef33af4b21c59b066dc154f16f3665`) was installed, downgraded to `rc4` with a byte-for-byte binary comparison, and reinstalled. Final package version is `rc5`, UCI enabled `0`, with no engine process. Package configs matched pre-upgrade backups; temporary copies were removed. The installed resolver and dnsmasq were running after downgrade and re-upgrade, and port 53 resolved after re-upgrade. No production DNS routing changed.
+
 ## Optional stale refresh and rc4 on X28 (2026-12-26)
 
 The engine now has opt-in `stale-refresh yes` when `serve-stale-seconds` is positive. Native and ARM64/QEMU fixtures verified immediate stale replies, one refresh for simultaneous requests to the same name, and replacement with the refreshed answer. An ARM64 binary (SHA-256 `0d04075cc5aca5fc728f09dca79ea16b3b3a8630c50e86f8f2f3ad29b0c7bf09`) ran with this option on a loopback X28 sidecar and answered one DigitalDNS DoT query with no error. That physical smoke test did not wait for expiry, so it does not prove physical refresh behavior.
