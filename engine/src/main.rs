@@ -404,9 +404,35 @@ struct State {
     rules: RuleIndex,
     cache: Mutex<Cache>,
     next_upstream: AtomicUsize,
+    upstream_health: Vec<Mutex<UpstreamHealth>>,
     queries: AtomicU64,
     hits: AtomicU64,
     failures: AtomicU64,
+}
+
+struct UpstreamHealth {
+    failures: u8,
+    retry_after: Instant,
+}
+
+impl UpstreamHealth {
+    fn new() -> Self {
+        Self {
+            failures: 0,
+            retry_after: Instant::now(),
+        }
+    }
+
+    fn failed(&mut self) {
+        self.failures = self.failures.saturating_add(1);
+        let delay = 1u64 << self.failures.saturating_sub(1).min(5);
+        self.retry_after = Instant::now() + Duration::from_secs(delay);
+    }
+
+    fn succeeded(&mut self) {
+        self.failures = 0;
+        self.retry_after = Instant::now();
+    }
 }
 
 impl State {
@@ -445,8 +471,20 @@ impl State {
 
     fn resolve_slow(&self, query: &[u8], tcp: bool) -> Vec<u8> {
         let offset = self.next_upstream.fetch_add(1, Ordering::Relaxed);
-        for index in 0..self.config.upstreams.len() {
-            let upstream = self.config.upstreams[(offset + index) % self.config.upstreams.len()];
+        let count = self.config.upstreams.len();
+        let now = Instant::now();
+        let mut candidates: Vec<usize> = (0..count)
+            .map(|index| (offset + index) % count)
+            .filter(|&index| self.upstream_health[index].lock().unwrap().retry_after <= now)
+            .collect();
+        if candidates.is_empty() {
+            let earliest = (0..count)
+                .min_by_key(|&index| self.upstream_health[index].lock().unwrap().retry_after)
+                .unwrap();
+            candidates.push(earliest);
+        }
+        for (attempt, &index) in candidates.iter().enumerate() {
+            let upstream = self.config.upstreams[index];
             let result = if tcp {
                 self.forward_tcp(query, upstream)
             } else {
@@ -454,13 +492,16 @@ impl State {
             };
             if let Ok(reply) = result {
                 if !wire::matching_reply(query, &reply) {
+                    self.upstream_health[index].lock().unwrap().failed();
                     continue;
                 }
-                if self.config.retry_servfail
-                    && reply[3] & 0x0f == 2
-                    && index + 1 < self.config.upstreams.len()
-                {
-                    continue;
+                if reply[3] & 0x0f == 2 {
+                    self.upstream_health[index].lock().unwrap().failed();
+                    if self.config.retry_servfail && attempt + 1 < candidates.len() {
+                        continue;
+                    }
+                } else {
+                    self.upstream_health[index].lock().unwrap().succeeded();
                 }
                 if !tcp && reply.len() > wire::udp_limit(query) {
                     return wire::truncated_reply(query);
@@ -472,6 +513,7 @@ impl State {
                 }
                 return reply;
             }
+            self.upstream_health[index].lock().unwrap().failed();
         }
         self.failures.fetch_add(1, Ordering::Relaxed);
         if self.config.stale_seconds > 0 {
@@ -566,6 +608,9 @@ fn main() -> io::Result<()> {
     let tcp = TcpListener::bind(config.listen)?;
     let control = config.control_listen.map(TcpListener::bind).transpose()?;
     let rules = RuleIndex::new(std::mem::take(&mut config.rules));
+    let upstream_health = (0..config.upstreams.len())
+        .map(|_| Mutex::new(UpstreamHealth::new()))
+        .collect();
     let state = Arc::new(State {
         cache: Mutex::new(Cache::new(
             config.cache_entries,
@@ -575,6 +620,7 @@ fn main() -> io::Result<()> {
         config,
         rules,
         next_upstream: AtomicUsize::new(0),
+        upstream_health,
         queries: AtomicU64::new(0),
         hits: AtomicU64::new(0),
         failures: AtomicU64::new(0),

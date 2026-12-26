@@ -1,5 +1,22 @@
 # Performance budget
 
+## Upstream failure cooldown (2026-12-26)
+
+After a timeout, invalid reply or SERVFAIL, an upstream now enters a bounded
+exponential cooldown of one to 32 seconds. If all upstreams are cooling down,
+the engine probes the one whose retry time is earliest. A local fixture sent
+three uncached queries and confirmed that the failing server received only the
+first request while the healthy server answered all three. This removes
+repeated timeout exposure in that fixture; physical-router latency under the
+six configured upstreams has not yet been measured for this change.
+
+The combined ARM64 build with cooldown and loopback control had SHA-256
+`19302418744473467035a9c380f43bc93c25dd9984693f097a7f540d8fcafcf9`.
+That hash matched after transfer to X28. Its isolated sidecar answered
+`example.com`, `/health` returned `ok`, and `/stats` returned live counters.
+The previous and current temporary sidecars were stopped and their files
+removed. dnsmasq still owned port 53 and the installed resolver port 6053.
+
 ## Independent loopback control endpoint (2026-12-26)
 
 The engine now has an optional read-only HTTP endpoint for `/health` and

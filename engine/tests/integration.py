@@ -297,6 +297,41 @@ def run_control_api(command: list[str]) -> None:
     print('PASS: loopback-only read-only control API and bind guard')
 
 
+def run_upstream_cooldown(command: list[str]) -> None:
+    failing = free_port()
+    healthy = free_port()
+    listen = free_port()
+    stop = threading.Event()
+    failures = {'servfail': 0}
+    successes = {'udp': 0}
+    threads = [threading.Thread(target=serve_failure, args=(failing, stop, failures), daemon=True),
+               threading.Thread(target=serve_upstream, args=(healthy, stop, successes), daemon=True)]
+    for thread in threads:
+        thread.start()
+    process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
+                                '--upstream', f'127.0.0.1:{failing}',
+                                '--upstream', f'127.0.0.1:{healthy}',
+                                '--retry-servfail', 'yes', '--cache-entries', '0'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.15)
+        assert process.poll() is None, 'cooldown engine failed to start'
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            for index in range(3):
+                client.sendto(query(0xa001 + index, f'cooldown{index}.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+            assert failures['servfail'] == 1, 'failed upstream was queried again during cooldown'
+            assert successes['udp'] == 3
+        print('PASS: failed upstream enters cooldown while healthy server continues')
+    finally:
+        process.terminate()
+        process.wait(timeout=2)
+        stop.set()
+        for thread in threads:
+            thread.join(timeout=1)
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         raise SystemExit('usage: integration.py COMMAND [ARGUMENTS...]')
@@ -305,3 +340,4 @@ if __name__ == '__main__':
     run_stale_fallback(sys.argv[1:])
     run_config_file(sys.argv[1:])
     run_control_api(sys.argv[1:])
+    run_upstream_cooldown(sys.argv[1:])

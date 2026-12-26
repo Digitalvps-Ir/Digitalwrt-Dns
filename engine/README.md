@@ -9,6 +9,8 @@ port 53 service or dashboard API.
 
 - DNS over UDP and TCP on one listen address
 - Bounded worker queues, configurable upstream failover and timeouts
+- Failed upstreams enter a short exponential cooldown (one to 32 seconds);
+  a probe is still attempted when all upstreams are cooling down
 - Positive and SOA-bounded negative cache with TTL countdown and a fixed entry cap; basic EDNS
   responses are cached without persisting the transaction-specific OPT record
 - Optional SERVFAIL retry across configured upstreams (`--retry-servfail yes`);
