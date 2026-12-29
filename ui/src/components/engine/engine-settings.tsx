@@ -1,0 +1,125 @@
+'use client';
+
+import * as React from 'react';
+
+type Field = {
+  key: string;
+  label: string;
+  hint: string;
+  kind?: 'boolean' | 'number' | 'repeat';
+  min?: number;
+  max?: number;
+  placeholder?: string;
+};
+
+const groups: { title: string; description: string; fields: Field[] }[] = [
+  { title: 'عمومی و شنود', description: 'نشانی‌های شنود و ظرفیت پردازش هسته', fields: [
+    { key: 'listen', label: 'نشانی اصلی DNS', hint: 'فرمت IP:port؛ روی X28 مسیر فعلی dnsmasq به این پورت وابسته است', placeholder: '127.0.0.1:6053' },
+    { key: 'listen-extra', label: 'نشانی‌های اضافی', hint: 'هر نشانی در یک خط؛ حداکثر 7 نشانی', kind: 'repeat', placeholder: '127.0.0.1:5353' },
+    { key: 'workers', label: 'کارگرها', hint: 'بازه 1 تا 32', kind: 'number', min: 1, max: 32 },
+    { key: 'timeout-ms', label: 'مهلت پاسخ (ms)', hint: 'بازه 50 تا 30000', kind: 'number', min: 50, max: 30000 },
+    { key: 'control-listen', label: 'رابط کنترل', hint: 'فقط نشانی loopback؛ تغییر پورت، اتصال پنل LuCI را هم نیازمند اصلاح می‌کند', placeholder: '127.0.0.1:16081' },
+  ] },
+  { title: 'سرورهای بالادستی و پروکسی', description: 'هر سرور در یک خط ثبت می‌شود؛ ترتیب سطرها در فایل حفظ می‌شود', fields: [
+    { key: 'upstream', label: 'UDP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
+    { key: 'tcp-upstream', label: 'TCP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
+    { key: 'dot', label: 'DoT', hint: 'host=IP:port', kind: 'repeat', placeholder: 'dns.example.com=1.1.1.1:853' },
+    { key: 'doh', label: 'DoH', hint: 'host/path=IP:port', kind: 'repeat', placeholder: 'dns.example.com/dns-query=1.1.1.1:443' },
+    { key: 'proxy-socks5', label: 'SOCKS5', hint: 'فقط TCP، DoT و DoH؛ با بالادستی UDP قابل ترکیب نیست', placeholder: '127.0.0.1:1080' },
+    { key: 'proxy-http', label: 'HTTP proxy', hint: 'فقط یکی از دو نوع پروکسی مجاز است', placeholder: '127.0.0.1:8080' },
+    { key: 'tls-ca-der', label: 'گواهی CA', hint: 'مسیر فایل DER روی خود مودم', placeholder: '/etc/digitalwrt-dns/ca.der' },
+    { key: 'retry-servfail', label: 'تلاش دوباره هنگام SERVFAIL', hint: 'روی سرور بالادستی بعدی تلاش می‌کند', kind: 'boolean' },
+  ] },
+  { title: 'کش و TTL', description: 'محدودیت حافظه و ماندگاری پاسخ‌ها', fields: [
+    { key: 'cache-entries', label: 'ظرفیت کش', hint: 'بازه 0 تا 16384', kind: 'number', min: 0, max: 16384 },
+    { key: 'ttl-min', label: 'حداقل TTL (s)', hint: 'بازه 0 تا 3600', kind: 'number', min: 0, max: 3600 },
+    { key: 'serve-stale-seconds', label: 'مدت پاسخ منقضی (s)', hint: 'بازه 0 تا 3600', kind: 'number', min: 0, max: 3600 },
+    { key: 'stale-refresh', label: 'تازه‌سازی پاسخ منقضی', hint: 'تنها وقتی مدت پاسخ منقضی بیش از 0 باشد', kind: 'boolean' },
+    { key: 'cache-file', label: 'فایل کش', hint: 'مسیر روی مودم؛ نوشتن دوره‌ای روی فلش را فعال می‌کند', placeholder: '/etc/digitalwrt-dns/cache.bin' },
+    { key: 'cache-checkpoint-seconds', label: 'فاصله ذخیره کش (s)', hint: 'بازه 1 تا 3600', kind: 'number', min: 1, max: 3600 },
+  ] },
+  { title: 'قوانین دامنه', description: 'قوانین سادهٔ exact و suffix؛ نقطه در ابتدای دامنه یعنی زیر دامنه‌ها', fields: [
+    { key: 'address', label: 'پاسخ ثابت', hint: 'domain=IP؛ هر قانون در یک خط', kind: 'repeat', placeholder: 'host.example=192.0.2.1' },
+    { key: 'block', label: 'دامنه‌های مسدود', hint: 'هر دامنه در یک خط', kind: 'repeat', placeholder: '.ads.example' },
+    { key: 'block-file', label: 'فایل‌های مسدودسازی', hint: 'هر مسیر روی مودم در یک خط', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/block.txt' },
+  ] },
+  { title: 'گزارش و آمار', description: 'سقف‌های حافظهٔ تاریخچه و داده‌های داشبورد', fields: [
+    { key: 'query-log-entries', label: 'تاریخچه درخواست', hint: 'بازه 0 تا 4096؛ مقدار 0 تاریخچه را خاموش می‌کند', kind: 'number', min: 0, max: 4096 },
+    { key: 'analytics-entries', label: 'دامنه‌ها و کلاینت‌ها', hint: 'بازه 0 تا 256', kind: 'number', min: 0, max: 256 },
+    { key: 'event-log-entries', label: 'رویدادهای هسته', hint: 'بازه 0 تا 512', kind: 'number', min: 0, max: 512 },
+    { key: 'time-buckets', label: 'نمودارهای زمانی', hint: 'شمارش ساعتی و روزانه در حافظه', kind: 'boolean' },
+  ] },
+];
+
+const knownKeys = new Set(groups.flatMap(group => group.fields.map(field => field.key)));
+
+function readValues(config: string, key: string): string[] {
+  return config.split(/\r?\n/).flatMap(line => {
+    const match = line.trim().match(/^([^#\s]+)\s+(\S.*)$/);
+    return match?.[1] === key ? [match[2].trim()] : [];
+  });
+}
+
+function writeValues(config: string, key: string, values: string[]): string {
+  const lines = config.split(/\r?\n/);
+  const matcher = new RegExp(`^\\s*${key}\\s+`);
+  const first = lines.findIndex(line => matcher.test(line));
+  const kept = lines.filter(line => !matcher.test(line));
+  const insertAt = first === -1 ? Math.max(0, kept.length - (kept.at(-1) === '' ? 1 : 0)) : first;
+  kept.splice(insertAt, 0, ...values.map(value => `${key} ${value}`));
+  return kept.join('\n').replace(/\n*$/, '\n');
+}
+
+export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSave }: {
+  config: string;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onFlush: () => void;
+  busy: boolean;
+  canSave: boolean;
+}): React.JSX.Element {
+  const [mode, setMode] = React.useState<'form' | 'raw'>('form');
+  const [selected, setSelected] = React.useState(0);
+  const [drafts, setDrafts] = React.useState<Record<string, string>>({});
+  const unknown = config.split(/\r?\n/).flatMap(line => {
+    const match = line.trim().match(/^([^#\s]+)\s+/);
+    return match && !knownKeys.has(match[1]) ? [match[1]] : [];
+  });
+  const invalid = groups.some(group => group.fields.some(field => readValues(config, field.key).some(value => {
+    if (value.includes('\n') || /\s/.test(value)) return true;
+    if (field.kind !== 'number') return false;
+    const parsed = Number(value);
+    return !Number.isInteger(parsed) || parsed < (field.min ?? 0) || parsed > (field.max ?? Number.MAX_SAFE_INTEGER);
+  })));
+  const update = (field: Field, value: string): void => {
+    const values = field.kind === 'repeat' ? value.split(/\r?\n/).map(item => item.trim()).filter(Boolean) : value ? [value.trim()] : [];
+    onChange(writeValues(config, field.key, values));
+  };
+
+  return <section className="dw-engine-panel dw-settings-panel">
+    <div className="dw-engine-panel-head"><h1>تنظیمات هسته</h1><span>فایل فعال هسته · ذخیره با آزمون و بازگشت</span></div>
+    <p>این فرم فقط دستورهایی را نشان می‌دهد که هستهٔ اختصاصی اجرا می‌کند. مقدار هر گزینه از فایل فعال خوانده می‌شود و هر تغییر در همان فایل ثبت خواهد شد.</p>
+    <div className="dw-settings-mode" role="group" aria-label="نمای تنظیمات">
+      <button type="button" className={mode === 'form' ? 'active' : ''} onClick={() => setMode('form')}>فرم</button>
+      <button type="button" className={mode === 'raw' ? 'active' : ''} onClick={() => setMode('raw')}>فایل کامل</button>
+    </div>
+    {mode === 'form' ? <>
+      <nav className="dw-settings-tabs" aria-label="بخش‌های تنظیمات">{groups.map((group, index) => <button key={group.title} type="button" className={selected === index ? 'active' : ''} onClick={() => setSelected(index)}>{group.title}</button>)}</nav>
+      <div className="dw-settings-section"><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p>
+        <div className="dw-settings-grid">{groups[selected].fields.map(field => {
+          const values = readValues(config, field.key);
+          const value = field.kind === 'repeat' ? drafts[field.key] ?? values.join('\n') : values.at(-1) || '';
+          return <label className="dw-settings-field" key={field.key}><span>{field.label}</span>
+            {field.kind === 'boolean' ? <select dir="ltr" value={value} onChange={event => update(field, event.target.value)}><option value="">پیش‌فرض هسته</option><option value="yes">فعال</option><option value="no">غیرفعال</option></select>
+              : field.kind === 'repeat' ? <textarea dir="ltr" rows={Math.max(3, Math.min(7, values.length + 1))} value={value} placeholder={field.placeholder} onChange={event => { setDrafts(previous => ({ ...previous, [field.key]: event.target.value })); update(field, event.target.value); }} onBlur={() => setDrafts(previous => { const next = { ...previous }; delete next[field.key]; return next; })} />
+                : <input dir="ltr" type={field.kind === 'number' ? 'number' : 'text'} min={field.min} max={field.max} value={value} placeholder={field.placeholder} onChange={event => update(field, event.target.value)} />}
+            <small>{field.hint}</small></label>;
+        })}</div>
+      </div>
+    </> : <textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => onChange(event.target.value)} />}
+    {unknown.length > 0 ? <p className="dw-settings-warning" role="alert">دستورهای ناشناخته در فایل: {[...new Set(unknown)].join(', ')}. ذخیره فقط پس از اعتبارسنجی هسته انجام می‌شود.</p> : null}
+    {invalid ? <p className="dw-settings-warning" role="alert">یک یا چند مقدار خارج از بازه یا دارای فاصلهٔ نامعتبر است.</p> : null}
+    <div className="dw-engine-toolbar"><button type="button" disabled={busy || !canSave || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy} onClick={onFlush}>پاک‌سازی کش</button></div>
+    <p className="dw-settings-boundary">قابلیت‌های فرم قدیمی مانند قوانین کلاینت و گروه‌ها، DNS64، ipset/nftset، DoQ و سرور ورودی DoT/DoH هنوز در این هسته پیاده نشده‌اند؛ فرم آنها عمداً ذخیرهٔ نمایشی ندارد.</p>
+  </section>;
+}

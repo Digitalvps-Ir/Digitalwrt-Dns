@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { latinDigitLocale } from '@/lib/latin-digit-locale';
 import { EngineLog } from './engine-log';
+import { EngineSettings } from './engine-settings';
 import { WebTerminal } from '@/components/dashboard/term/terminal';
 
 const apiBase = '/cgi-bin/luci/admin/services/digitalwrt-dns-api/';
@@ -182,7 +183,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
     {tab === 'clients' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>کلاینت‌ها</h1><span>شمار تقریبی درخواست‌ها</span></div><div className="dw-engine-table-scroll"><table><thead><tr><th>کلاینت</th><th>درخواست‌ها</th><th>خطای برآورد</th></tr></thead><tbody>{(snapshot.clients || []).map(item => <tr key={item.client}><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="درخواست‌ها">{number.format(item.queries)}</td><td data-label="خطای برآورد">{number.format(item.error)}</td></tr>)}</tbody></table></div></section> : null}
     {tab === 'log' ? <EngineLog events={snapshot.events || []} paused={paused} busy={busy || !token} onPause={() => setPaused(!paused)} onRefresh={() => void refresh()} onClear={() => void operate('log-clear')} /> : null}
     {tab === 'term' ? <WebTerminal execute={execute} /> : null}
-    {tab === 'settings' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>تنظیمات هسته</h1><span>اعتبارسنجی و بازگشت خودکار</span></div><p>پیکربندی فعال هستهٔ مستقل را ویرایش کنید. هنگام ذخیره، اعتبارسنجی و آزمون راه‌اندازی انجام می‌شود.</p><textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => { setConfig(event.target.value); setConfigDirty(true); }} /><div className="dw-engine-toolbar"><button type="button" disabled={busy || !token || !configDirty} onClick={() => void operate('config-save', { config })}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy || !token} onClick={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }}>پاک‌سازی کش</button></div></section> : null}
+    {tab === 'settings' ? <EngineSettings config={config} onChange={value => { setConfig(value); setConfigDirty(true); }} onSave={() => void operate('config-save', { config })} onFlush={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }} busy={busy} canSave={!!token && configDirty} /> : null}
     {message ? <p className="dw-engine-notice" role="status">{message}</p> : null}
   </div>;
 }

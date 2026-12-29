@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-rc12 structured engine settings — 2026-12-29
+
+- Added grouped RTL controls for all 26 config directives supported by the independent engine while retaining the complete raw editor.
+- Connected both views to the active X28 config through the LuCI session, preserving the existing validation and rollback path.
+- Checked an unsaved form edit against the raw file, mobile and desktop layout, active engine validation and live DNS. Legacy settings without engine behavior remain explicitly unsupported.
+
 ## 1.2.0-rc11 terminal height and historical component — 2026-12-29
 
 - Identified the exact pre-cutover UI: static dashboard 1.1.3 plus LuCI integration 1.1.4. The independent engine cannot serve the old 6080 API without an adapter.
