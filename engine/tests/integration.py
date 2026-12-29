@@ -497,7 +497,56 @@ def run_control_api(command: list[str]) -> None:
                                       '--control-listen', f'0.0.0.0:{control}'],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
     assert rejected.returncode != 0, 'control API must reject non-loopback bind'
-    print('PASS: loopback-only read-only control API and bind guard')
+    print('PASS: loopback-only control API data routes and bind guard')
+
+
+def run_cache_flush(command: list[str]) -> None:
+    upstream = free_port()
+    listen = free_port()
+    control = free_port()
+    stop = threading.Event()
+    counts = {'udp': 0}
+    thread = threading.Thread(target=serve_upstream, args=(upstream, stop, counts), daemon=True)
+    thread.start()
+    process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
+                                '--control-listen', f'127.0.0.1:{control}',
+                                '--upstream', f'127.0.0.1:{upstream}',
+                                '--cache-entries', '8'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.15)
+        assert process.poll() is None, 'cache flush engine failed to start'
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(1)
+            for identity in (0x9101, 0x9102):
+                client.sendto(query(identity, 'flush.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+            assert counts['udp'] == 1, 'warm answer must come from cache'
+            connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+            connection.request('GET', '/v1/cache/flush')
+            response = connection.getresponse()
+            assert response.status == 404
+            response.read()
+            connection.close()
+            connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+            connection.request('POST', '/v1/cache/flush', body=b'')
+            response = connection.getresponse()
+            assert response.status == 200 and json.loads(response.read())['cleared'] == 1
+            connection.close()
+            connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+            connection.request('GET', '/v1/status')
+            response = connection.getresponse()
+            assert json.loads(response.read())['cache_entries'] == 0
+            connection.close()
+            client.sendto(query(0x9103, 'flush.example'), ('127.0.0.1', listen))
+            assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+            assert counts['udp'] == 2, 'next answer must refresh from upstream'
+    finally:
+        process.terminate()
+        process.wait(timeout=2)
+        stop.set()
+        thread.join(timeout=1)
+    print('PASS: POST cache flush invalidates cache without changing DNS service')
 
 
 def run_upstream_cooldown(command: list[str]) -> None:
@@ -538,6 +587,7 @@ def run_upstream_cooldown(command: list[str]) -> None:
 def run_cache_persistence(command: list[str]) -> None:
     upstream = free_port()
     listen = free_port()
+    control = free_port()
     stop = threading.Event()
     counts = {'udp': 0}
     thread = threading.Thread(target=serve_upstream, args=(upstream, stop, counts), daemon=True)
@@ -545,6 +595,7 @@ def run_cache_persistence(command: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix='dwrt-cache-') as folder:
         cache = Path(folder) / 'cache.bin'
         args = command + ['--listen', f'127.0.0.1:{listen}',
+                          '--control-listen', f'127.0.0.1:{control}',
                           '--upstream', f'127.0.0.1:{upstream}',
                           '--cache-file', str(cache), '--cache-checkpoint-seconds', '1',
                           '--timeout-ms', '200']
@@ -561,6 +612,19 @@ def run_cache_persistence(command: list[str]) -> None:
             time.sleep(1.1)
             assert cache.is_file() and cache.stat().st_size <= 1_048_576
             assert cache.stat().st_mode & 0o777 == 0o600, 'checkpoint must be private'
+            connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+            connection.request('POST', '/v1/cache/flush', body=b'')
+            response = connection.getresponse()
+            assert response.status == 200 and json.loads(response.read())['cleared'] >= 2
+            connection.close()
+            assert int.from_bytes(cache.read_bytes()[16:18], 'big') == 0, 'flush must clear checkpoint'
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(1)
+                client.sendto(query(0xb006), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
+                client.sendto(query(0xb007, 'missing.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][3] & 15 == 3
+            time.sleep(1.1)
         finally:
             first.terminate()
             first.wait(timeout=2)
@@ -578,8 +642,8 @@ def run_cache_persistence(command: list[str]) -> None:
                 different_type[-3] = 28
                 client.sendto(different_type, ('127.0.0.1', listen))
                 assert client.recvfrom(4096)[0][3] & 15 == 3
-            assert counts['udp'] == 2, 'warm cache was not restored after restart'
-            assert counts['missing'] == 1, 'negative cache was not restored across question types'
+            assert counts['udp'] == 4, f'warm cache was not restored after restart: {counts}'
+            assert counts['missing'] == 2, f'negative cache was not restored across question types: {counts}'
         finally:
             second.terminate()
             second.wait(timeout=2)
@@ -597,7 +661,7 @@ def run_cache_persistence(command: list[str]) -> None:
         finally:
             third.terminate()
             third.wait(timeout=2)
-    print('PASS: bounded private cache checkpoint restores warm answer after restart')
+    print('PASS: bounded checkpoint flushes atomically and restores warm answer after restart')
 
 
 if __name__ == '__main__':
@@ -610,5 +674,6 @@ if __name__ == '__main__':
     run_multiple_listeners(sys.argv[1:])
     run_config_file(sys.argv[1:])
     run_control_api(sys.argv[1:])
+    run_cache_flush(sys.argv[1:])
     run_upstream_cooldown(sys.argv[1:])
     run_cache_persistence(sys.argv[1:])

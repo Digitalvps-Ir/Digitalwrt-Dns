@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The X28 DU now uses i
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> **Current release scope:** `v1.2.0-rc3` covers the tested X28 DU resolver cutover, dashboard and a guarded configuration editor. The command terminal, full legacy API parity, long-running load test, and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
+> **Current release scope:** `v1.2.0-rc4` covers the tested X28 DU resolver cutover, dashboard, guarded configuration editor and cache flush. The command terminal, full legacy API parity, long-running load test, and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
 
 ## Start here
 
@@ -32,7 +32,7 @@ The earlier UI release provided two archives with identical web assets:
 - `digitalwrt-dns-x28-api-1.1.0.so` and `install-x28-terminal-plugin.sh` for the tested X28 DU only
 - `SHA256SUMS-X28` for the X28 plugin and installer
 
-The older UI and plugin archives above are historical releases. The current X28 package and independent LuCI view are described in [v1.2.0-rc3 release notes](docs/releases/v1.2.0-rc3.md). Do not use the exact-device cutover script on a different router without adapting and testing its network and rollback paths.
+The older UI and plugin archives above are historical releases. The current X28 package and independent LuCI view are described in [v1.2.0-rc4 release notes](docs/releases/v1.2.0-rc4.md). Do not use the exact-device cutover script on a different router without adapting and testing its network and rollback paths.
 
 ## Source layout
 
@@ -48,11 +48,11 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
-The working X28 at `192.168.70.1` runs the independent `0.1.0-rc11` resolver and LuCI view. The previous browser terminal is unavailable while its legacy process is stopped; SSH remains the management path. No router credentials belong in this repository.
+The working X28 at `192.168.70.1` runs the independent `0.1.0-rc12` resolver and LuCI view. The previous browser terminal is unavailable while its legacy process is stopped; SSH remains the management path. No router credentials belong in this repository.
 
 ## Release status
 
-The current LuCI view shows real status, upstreams, searchable bounded query history, top domains/clients, hourly/daily counts, metrics and a guarded configuration editor. The old feature-rich static dashboard and terminal belong to the historical 1.1.x release and are not active. The live engine measured 624 KiB RSS in one earlier short sample; full workload performance and feature parity are still unproven. See [PERFORMANCE.md](docs/PERFORMANCE.md) and [release notes](docs/releases/v1.2.0-rc3.md).
+The current LuCI view shows real status, upstreams, searchable bounded query history, top domains/clients, hourly/daily counts, metrics, a guarded configuration editor and a CSRF-checked cache flush. The old feature-rich static dashboard and terminal belong to the historical 1.1.x release and are not active. The live engine measured 624 KiB RSS in one earlier short sample; full workload performance and feature parity are still unproven. See the [complete SmartDNS inventory and parity matrix](docs/SMARTDNS-PARITY.fa.md), [PERFORMANCE.md](docs/PERFORMANCE.md) and [release notes](docs/releases/v1.2.0-rc4.md).
 
 ## Contributing and support
 

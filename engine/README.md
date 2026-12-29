@@ -31,9 +31,10 @@ but it is not a full replacement for the former dashboard API.
   explicit numeric bootstrap addresses and hostname verification
 - Bounded per-upstream TLS connection pools with one fresh connection retry
   when a reused connection was closed by its server
-- Optional loopback-only read-only HTTP control endpoint with `/health` and
+- Optional loopback-only HTTP control endpoint with read-only `/health` and
   `/stats`, plus `/v1/status`, `/v1/metrics`, `/v1/upstreams`, `/v1/top/domains`,
-  `/v1/top/clients`, `/v1/stats/hourly`, `/v1/stats/daily` and `/v1/queries`; disabled unless
+  `/v1/top/clients`, `/v1/stats/hourly`, `/v1/stats/daily` and `/v1/queries`, plus
+  `POST /v1/cache/flush`; disabled unless
   `--control-listen 127.0.0.1:PORT` is supplied
 - Optional in-memory recent-query ring with `--query-log-entries 1..4096`;
   disabled by default, never written to the cache checkpoint
@@ -91,16 +92,17 @@ block-file domain-block.list
 The example is for isolated loopback testing on the X28. The production
 upstream must be configured independently before replacing the installed
 resolver, or DNS would loop back through itself.
-The control endpoint does not accept commands or settings and is not yet a
-replacement for the existing authenticated dashboard API. An experimental
-LuCI-authenticated bridge in `luci/` maps eight fixed read-only data routes to the
-loopback endpoint; the current dashboard still uses the inherited API.
+The control endpoint does not accept shell commands or settings and is not a
+replacement for the former full dashboard API. The active LuCI-authenticated
+bridge in `luci/` maps eight fixed read-only data routes to the loopback endpoint,
+offers a guarded configuration editor, and forwards CSRF-checked cache flushes.
+The flush clears memory and immediately replaces an optional cache checkpoint.
 `/v1/status` reports
 uptime, query/cache counters, and configured capacity; `/v1/upstreams` reports
 per-upstream transport and health counters. `/v1/metrics` reports completed
 requests, local blocks, cache hit rate in basis points and average response
-duration in microseconds without storing domain names. All are loopback-only until
-authentication and a browser-facing transport are implemented.
+duration in microseconds without storing domain names. The engine control socket
+is loopback-only; LuCI supplies the authenticated browser-facing transport.
 `/v1/queries` returns at most the 100 newest in-memory events. Configure its
 capacity explicitly; the default is zero for privacy and low memory use.
 `analytics-entries` enables bounded approximate heavy-hitter tables for domains
@@ -156,12 +158,12 @@ sidecar and compare active DNS before making any port 53 change.
 by default and its bundled config listens only on `127.0.0.1:15353` with a
 loopback health endpoint at `127.0.0.1:16081`. A fresh installation does not
 change dnsmasq or port 53. On the tested X28 DU, a separately supervised
-cutover changed the active config and enabled rc11 on port 6053. The packaged
+cutover changed the active config and enabled rc12 on port 6053. The packaged
 default config uses DigitalDNS DoT and DoH as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc11_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc12_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 For a new sidecar test, after verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

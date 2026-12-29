@@ -430,6 +430,13 @@ impl Cache {
         }
     }
 
+    fn clear(&mut self) -> usize {
+        let count = self.items.len();
+        self.items.clear();
+        self.order.clear();
+        count
+    }
+
     fn get(&mut self, query: &[u8]) -> Option<Vec<u8>> {
         let positive_key = wire::cache_key(query)?;
         if let Some(reply) = self.lookup_key(&positive_key, query, false) {
@@ -672,6 +679,7 @@ struct State {
     config: Config,
     rules: RuleIndex,
     cache: Mutex<Cache>,
+    checkpoint_write: Mutex<()>,
     next_upstream: AtomicUsize,
     upstream_health: Vec<Mutex<UpstreamHealth>>,
     tls_config: Option<Arc<ClientConfig>>,
@@ -1112,6 +1120,26 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
         .unwrap_or(&[]);
     let first = first.strip_suffix(b"\r").unwrap_or(first);
     let (status, body) = match first {
+        b"POST /v1/cache/flush HTTP/1.0" | b"POST /v1/cache/flush HTTP/1.1" => {
+            let _checkpoint = state.checkpoint_write.lock().unwrap();
+            let (cleared, snapshot) = {
+                let mut cache = state.cache.lock().unwrap();
+                let cleared = cache.clear();
+                let snapshot = state.config.cache_file.as_ref().map(|_| cache.snapshot());
+                (cleared, snapshot)
+            };
+            if let (Some(path), Some(data)) = (&state.config.cache_file, snapshot) {
+                match write_cache_snapshot(path, &data) {
+                    Ok(()) => ("200 OK", format!("{{\"cleared\":{cleared}}}")),
+                    Err(_) => (
+                        "503 Service Unavailable",
+                        format!("{{\"cleared\":{cleared},\"error\":\"checkpoint_failed\"}}"),
+                    ),
+                }
+            } else {
+                ("200 OK", format!("{{\"cleared\":{cleared}}}"))
+            }
+        }
         b"GET /health HTTP/1.0" | b"GET /health HTTP/1.1" => (
             "200 OK",
             String::from("{\"status\":\"ok\",\"product\":\"DigitalWRT DNS\"}"),
@@ -1370,6 +1398,7 @@ fn main() -> io::Result<()> {
     }
     let state = Arc::new(State {
         cache: Mutex::new(cache),
+        checkpoint_write: Mutex::new(()),
         config,
         rules,
         next_upstream: AtomicUsize::new(0),
@@ -1399,6 +1428,7 @@ fn main() -> io::Result<()> {
         let interval = Duration::from_secs(state.config.cache_checkpoint_seconds);
         thread::spawn(move || loop {
             thread::sleep(interval);
+            let _checkpoint = state.checkpoint_write.lock().unwrap();
             let snapshot = state.cache.lock().unwrap().snapshot();
             if let Err(error) = write_cache_snapshot(&path, &snapshot) {
                 eprintln!("cache checkpoint failed: {error}");

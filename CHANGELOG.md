@@ -2,6 +2,20 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.2.0-rc4 SmartDNS inventory and independent cache control — 2026-12-29
+
+- Inventoried 114 pinned SmartDNS core directives, 145 legacy LuCI fields and
+  34 legacy WebUI API routes with source locations and a Persian parity matrix.
+- Added `POST /v1/cache/flush` to the loopback engine. It clears the bounded
+  in-memory cache and immediately replaces an optional on-disk checkpoint;
+  checkpoint writes are serialized with flushes.
+- Added a LuCI-authenticated, CSRF-checked cache action and a compact mobile
+  control. Cross-built rc12, passed local DNS/cache fixtures, ran an isolated
+  sidecar smoke test, upgraded the tested X28 DU from rc11 with backup and
+  rollback package staged, and verified direct/dnsmasq DNS and the UI action.
+- This does not close proxy, dual-stack selection, client/domain/IP rule,
+  DNS64, full log/terminal, matched-load or reboot acceptance gaps.
+
 ## 1.2.0-rc3 independent X28 configuration editor — 2026-12-29
 
 - Added `--check-config` to the independent engine and cross-built rc11 for the

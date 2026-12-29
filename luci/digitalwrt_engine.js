@@ -207,6 +207,31 @@ function saveConfig(root) {
 		.finally(function () { button.disabled = false; });
 }
 
+function flushCache(root) {
+	var button = root.querySelector('#dw-engine-cache-flush');
+	var state = root.querySelector('#dw-engine-cache-state');
+	if (!L.env.token) {
+		setText(state, 'نشست مدیریتی معتبر نیست');
+		return Promise.resolve();
+	}
+	if (!window.confirm('کش DNS پاک شود؟ درخواست بعدی دوباره از سرور بالادستی پاسخ می‌گیرد.')) return Promise.resolve();
+	button.disabled = true;
+	setText(state, 'در حال پاک‌سازی…');
+	return fetch(apiBase + 'cache-flush', {
+		method: 'POST', credentials: 'same-origin', cache: 'no-store',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+		body: new URLSearchParams({ token: L.env.token }).toString()
+	}).then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
+		.then(function (result) {
+			if (result.ok && typeof result.data.cleared === 'number') {
+				setText(state, number.format(result.data.cleared) + ' ورودی پاک شد');
+				return update(root);
+			}
+			setText(state, 'پاک‌سازی ممکن نشد؛ وضعیت هسته را بررسی کنید');
+		}).catch(function () { setText(state, 'ارتباط هنگام پاک‌سازی قطع شد'); })
+		.finally(function () { button.disabled = false; });
+}
+
 function update(root) {
 	if (root._dwUpdating) return root._dwUpdating;
 	root._dwUpdating = Promise.allSettled([read('status'), read('metrics'), read('upstreams'), read('queries')]).then(function (results) {
@@ -260,7 +285,7 @@ return view.extend({
 	load: function () { return Promise.resolve(); },
 	render: function () {
 		var root = E('main', { id: 'digitalwrt-engine-view', dir: 'rtl' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v125.css' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v126.css' }),
 			E('header', { class: 'dw-hero' }, [
 				E('div', {}, [E('span', { class: 'dw-eyebrow' }, 'DIGITALWRT / DNS'), E('h1', {}, 'کنترل DNS شبکه'), E('p', {}, 'نمای زندهٔ هستهٔ مستقل روی مودم X28 DU')]),
 				E('div', { class: 'dw-hero-side' }, [E('span', { id: 'dw-engine-state' }, 'در حال بررسی…'), E('small', { id: 'dw-engine-version' }, '—')])
@@ -270,6 +295,10 @@ return view.extend({
 				metric('پاسخ از کش', '—', '— ورودی فعال'),
 				metric('میانگین زمان', '—', 'پاسخ‌های تکمیل‌شده'),
 				metric('خطاها', '—', 'از آخرین راه‌اندازی')
+			]),
+			E('div', { class: 'dw-cache-actions' }, [
+				E('button', { id: 'dw-engine-cache-flush', type: 'button' }, 'پاک‌سازی کش'),
+				E('span', { id: 'dw-engine-cache-state', role: 'status' }, 'کش محدود هسته')
 			]),
 			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '01 / شبکه'), E('h2', {}, 'سرورهای بالادستی')]), E('span', { id: 'dw-engine-upstream-count' }, '—')]), E('div', { id: 'dw-engine-upstreams', class: 'dw-upstreams' })]),
 			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '02 / فعالیت'), E('h2', {}, 'درخواست‌های اخیر')]), E('span', { id: 'dw-engine-query-note' }, '—')]), E('input', { id: 'dw-engine-query-filter', class: 'dw-query-filter', type: 'search', placeholder: 'جست‌وجوی دامنه یا کلاینت', 'aria-label': 'جست‌وجوی دامنه یا کلاینت' }), E('div', { id: 'dw-engine-queries', class: 'dw-queries' })]),
@@ -291,6 +320,7 @@ return view.extend({
 		updateAnalytics(root);
 		loadConfig(root);
 		root.querySelector('#dw-engine-config-save').addEventListener('click', function () { saveConfig(root); });
+		root.querySelector('#dw-engine-cache-flush').addEventListener('click', function () { flushCache(root); });
 		root.querySelector('#dw-engine-query-filter').addEventListener('input', function (event) {
 			var term = event.target.value.trim().toLowerCase();
 			updateQueries(root.querySelector('#dw-engine-queries'), (root._dwQueries || []).filter(function (item) {

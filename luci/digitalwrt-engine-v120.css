@@ -59,6 +59,10 @@
 #digitalwrt-engine-view .dw-metric { display: grid; gap: 7px; }
 #digitalwrt-engine-view .dw-metric-label, #digitalwrt-engine-view .dw-metric-note { color: var(--dw-muted); font-size: 12px; }
 #digitalwrt-engine-view .dw-metric-value { font-size: clamp(21px, 2vw, 30px); line-height: 1.15; font-variant-numeric: tabular-nums; }
+#digitalwrt-engine-view .dw-cache-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -4px 0 16px; color: var(--dw-muted); font-size: 12px; }
+#digitalwrt-engine-view .dw-cache-actions button { min-height: 36px; padding: 6px 12px; border: 1px solid var(--dw-line); border-radius: 9px; background: var(--dw-bg); color: var(--dw-text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+#digitalwrt-engine-view .dw-cache-actions button:hover { border-color: #d34b50; }
+#digitalwrt-engine-view .dw-cache-actions button:disabled { opacity: .55; cursor: wait; }
 #digitalwrt-engine-view .dw-panel { margin-top: 16px; }
 #digitalwrt-engine-view .dw-panel-title { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 15px; }
 #digitalwrt-engine-view .dw-panel-title > span { color: var(--dw-muted); font-size: 12px; }

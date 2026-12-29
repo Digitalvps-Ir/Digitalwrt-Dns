@@ -5,6 +5,7 @@ local response = {}
 local method = "GET"
 local command
 local upstream_body = '{"ok":true}'
+local allow_post = false
 
 package.preload["luci.http"] = function()
     return {
@@ -35,7 +36,19 @@ package.preload["luci.util"] = function()
     }
 end
 package.preload["luci.dispatcher"] = function()
-    return { test_post_security = function() return false end }
+    return { test_post_security = function() return allow_post end }
+end
+package.preload["luci.jsonc"] = function()
+    return {
+        parse = function(value)
+            if value == '{"cleared":3}' then return { cleared = 3 } end
+            return nil
+        end,
+        stringify = function(value)
+            if value.cleared then return '{"cleared":' .. value.cleared .. '}' end
+            return '{"config":"mock"}'
+        end,
+    }
 end
 
 assert(loadfile(source))()
@@ -72,6 +85,17 @@ assert(command == nil)
 response, command = {}, nil
 controller.read("config-save")
 assert(response.code == nil and command == nil)
+response, command = {}, nil
+controller.read("cache-flush")
+assert(response.code == 405 and command == nil)
+method, response, command = "POST", {}, nil
+controller.read("cache-flush")
+assert(response.code == nil and command == nil)
+response, command, upstream_body, allow_post = {}, nil, '{"cleared":3}', true
+controller.read("cache-flush")
+assert(response.code == 200 and response.body == '{"cleared":3}')
+assert(command == "/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 --post-data='' http://127.0.0.1:16081/v1/cache/flush 2>/dev/null")
+allow_post = false
 method, response, command = "POST", {}, nil
 controller.read("status")
 assert(response.code == 405 and command == nil)
@@ -81,4 +105,4 @@ assert(response.code == 503 and response.body == '{"error":"engine_offline"}')
 response, upstream_body = {}, string.rep("x", 65537)
 controller.read("status")
 assert(response.code == 503)
-print("luci-engine-api: 8 routes, config read, CSRF guard, method, allowlist and size checks passed")
+print("luci-engine-api: 8 data routes, config read, cache flush CSRF, method, allowlist and size checks passed")

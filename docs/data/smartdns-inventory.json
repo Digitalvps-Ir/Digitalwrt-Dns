@@ -1,0 +1,1601 @@
+{
+  "baseline": "Pinned SmartDNS core 9d5b8d3ca36084ddeff2a4edeb9a425d4e410bbf and paired LuCI/WebUI in this repository; not a claim about future upstream releases",
+  "core_directives": [
+    {
+      "name": "server-name",
+      "source": "core/src/dns_conf/dns_conf.c:173"
+    },
+    {
+      "name": "resolv-hostname",
+      "source": "core/src/dns_conf/dns_conf.c:174"
+    },
+    {
+      "name": "bind",
+      "source": "core/src/dns_conf/dns_conf.c:175"
+    },
+    {
+      "name": "bind-tcp",
+      "source": "core/src/dns_conf/dns_conf.c:176"
+    },
+    {
+      "name": "bind-tls",
+      "source": "core/src/dns_conf/dns_conf.c:177"
+    },
+    {
+      "name": "bind-https",
+      "source": "core/src/dns_conf/dns_conf.c:178"
+    },
+    {
+      "name": "bind-http",
+      "source": "core/src/dns_conf/dns_conf.c:179"
+    },
+    {
+      "name": "bind-cert-root-key-file",
+      "source": "core/src/dns_conf/dns_conf.c:180"
+    },
+    {
+      "name": "bind-cert-generate",
+      "source": "core/src/dns_conf/dns_conf.c:181"
+    },
+    {
+      "name": "bind-cert-san",
+      "source": "core/src/dns_conf/dns_conf.c:182"
+    },
+    {
+      "name": "bind-cert-validity-days",
+      "source": "core/src/dns_conf/dns_conf.c:183"
+    },
+    {
+      "name": "bind-cert-file",
+      "source": "core/src/dns_conf/dns_conf.c:184"
+    },
+    {
+      "name": "bind-cert-key-file",
+      "source": "core/src/dns_conf/dns_conf.c:185"
+    },
+    {
+      "name": "bind-cert-key-pass",
+      "source": "core/src/dns_conf/dns_conf.c:186"
+    },
+    {
+      "name": "server",
+      "source": "core/src/dns_conf/dns_conf.c:187"
+    },
+    {
+      "name": "server-tcp",
+      "source": "core/src/dns_conf/dns_conf.c:188"
+    },
+    {
+      "name": "server-tls",
+      "source": "core/src/dns_conf/dns_conf.c:189"
+    },
+    {
+      "name": "server-https",
+      "source": "core/src/dns_conf/dns_conf.c:190"
+    },
+    {
+      "name": "server-h3",
+      "source": "core/src/dns_conf/dns_conf.c:191"
+    },
+    {
+      "name": "server-http3",
+      "source": "core/src/dns_conf/dns_conf.c:192"
+    },
+    {
+      "name": "server-quic",
+      "source": "core/src/dns_conf/dns_conf.c:193"
+    },
+    {
+      "name": "mdns-lookup",
+      "source": "core/src/dns_conf/dns_conf.c:194"
+    },
+    {
+      "name": "local-ptr-enable",
+      "source": "core/src/dns_conf/dns_conf.c:195"
+    },
+    {
+      "name": "nameserver",
+      "source": "core/src/dns_conf/dns_conf.c:196"
+    },
+    {
+      "name": "expand-ptr-from-address",
+      "source": "core/src/dns_conf/dns_conf.c:197"
+    },
+    {
+      "name": "address",
+      "source": "core/src/dns_conf/dns_conf.c:198"
+    },
+    {
+      "name": "cname",
+      "source": "core/src/dns_conf/dns_conf.c:199"
+    },
+    {
+      "name": "srv-record",
+      "source": "core/src/dns_conf/dns_conf.c:200"
+    },
+    {
+      "name": "https-record",
+      "source": "core/src/dns_conf/dns_conf.c:201"
+    },
+    {
+      "name": "txt-record",
+      "source": "core/src/dns_conf/dns_conf.c:202"
+    },
+    {
+      "name": "proxy-server",
+      "source": "core/src/dns_conf/dns_conf.c:203"
+    },
+    {
+      "name": "ipset-timeout",
+      "source": "core/src/dns_conf/dns_conf.c:204"
+    },
+    {
+      "name": "ipset",
+      "source": "core/src/dns_conf/dns_conf.c:205"
+    },
+    {
+      "name": "ipset-no-speed",
+      "source": "core/src/dns_conf/dns_conf.c:206"
+    },
+    {
+      "name": "nftset-timeout",
+      "source": "core/src/dns_conf/dns_conf.c:207"
+    },
+    {
+      "name": "nftset-debug",
+      "source": "core/src/dns_conf/dns_conf.c:208"
+    },
+    {
+      "name": "nftset",
+      "source": "core/src/dns_conf/dns_conf.c:209"
+    },
+    {
+      "name": "nftset-no-speed",
+      "source": "core/src/dns_conf/dns_conf.c:210"
+    },
+    {
+      "name": "speed-check-mode",
+      "source": "core/src/dns_conf/dns_conf.c:211"
+    },
+    {
+      "name": "tcp-idle-time",
+      "source": "core/src/dns_conf/dns_conf.c:212"
+    },
+    {
+      "name": "cache-size",
+      "source": "core/src/dns_conf/dns_conf.c:213"
+    },
+    {
+      "name": "cache-mem-size",
+      "source": "core/src/dns_conf/dns_conf.c:214"
+    },
+    {
+      "name": "cache-file",
+      "source": "core/src/dns_conf/dns_conf.c:215"
+    },
+    {
+      "name": "data-dir",
+      "source": "core/src/dns_conf/dns_conf.c:216"
+    },
+    {
+      "name": "cache-persist",
+      "source": "core/src/dns_conf/dns_conf.c:217"
+    },
+    {
+      "name": "cache-checkpoint-time",
+      "source": "core/src/dns_conf/dns_conf.c:218"
+    },
+    {
+      "name": "prefetch-domain",
+      "source": "core/src/dns_conf/dns_conf.c:219"
+    },
+    {
+      "name": "serve-expired",
+      "source": "core/src/dns_conf/dns_conf.c:220"
+    },
+    {
+      "name": "serve-expired-ttl",
+      "source": "core/src/dns_conf/dns_conf.c:221"
+    },
+    {
+      "name": "serve-expired-reply-ttl",
+      "source": "core/src/dns_conf/dns_conf.c:222"
+    },
+    {
+      "name": "serve-expired-prefetch-time",
+      "source": "core/src/dns_conf/dns_conf.c:224"
+    },
+    {
+      "name": "dualstack-ip-selection",
+      "source": "core/src/dns_conf/dns_conf.c:226"
+    },
+    {
+      "name": "dualstack-ip-allow-force-AAAA",
+      "source": "core/src/dns_conf/dns_conf.c:227"
+    },
+    {
+      "name": "dualstack-ip-selection-threshold",
+      "source": "core/src/dns_conf/dns_conf.c:229"
+    },
+    {
+      "name": "dns64",
+      "source": "core/src/dns_conf/dns_conf.c:231"
+    },
+    {
+      "name": "log-level",
+      "source": "core/src/dns_conf/dns_conf.c:232"
+    },
+    {
+      "name": "log-file",
+      "source": "core/src/dns_conf/dns_conf.c:233"
+    },
+    {
+      "name": "log-size",
+      "source": "core/src/dns_conf/dns_conf.c:234"
+    },
+    {
+      "name": "log-num",
+      "source": "core/src/dns_conf/dns_conf.c:235"
+    },
+    {
+      "name": "log-color",
+      "source": "core/src/dns_conf/dns_conf.c:236"
+    },
+    {
+      "name": "log-console",
+      "source": "core/src/dns_conf/dns_conf.c:237"
+    },
+    {
+      "name": "log-syslog",
+      "source": "core/src/dns_conf/dns_conf.c:238"
+    },
+    {
+      "name": "log-file-mode",
+      "source": "core/src/dns_conf/dns_conf.c:239"
+    },
+    {
+      "name": "audit-enable",
+      "source": "core/src/dns_conf/dns_conf.c:240"
+    },
+    {
+      "name": "audit-SOA",
+      "source": "core/src/dns_conf/dns_conf.c:241"
+    },
+    {
+      "name": "audit-file",
+      "source": "core/src/dns_conf/dns_conf.c:242"
+    },
+    {
+      "name": "audit-file-mode",
+      "source": "core/src/dns_conf/dns_conf.c:243"
+    },
+    {
+      "name": "audit-size",
+      "source": "core/src/dns_conf/dns_conf.c:244"
+    },
+    {
+      "name": "audit-num",
+      "source": "core/src/dns_conf/dns_conf.c:245"
+    },
+    {
+      "name": "audit-console",
+      "source": "core/src/dns_conf/dns_conf.c:246"
+    },
+    {
+      "name": "audit-syslog",
+      "source": "core/src/dns_conf/dns_conf.c:247"
+    },
+    {
+      "name": "acl-enable",
+      "source": "core/src/dns_conf/dns_conf.c:248"
+    },
+    {
+      "name": "rr-ttl",
+      "source": "core/src/dns_conf/dns_conf.c:249"
+    },
+    {
+      "name": "rr-ttl-min",
+      "source": "core/src/dns_conf/dns_conf.c:250"
+    },
+    {
+      "name": "rr-ttl-max",
+      "source": "core/src/dns_conf/dns_conf.c:251"
+    },
+    {
+      "name": "rr-ttl-reply-max",
+      "source": "core/src/dns_conf/dns_conf.c:252"
+    },
+    {
+      "name": "local-ttl",
+      "source": "core/src/dns_conf/dns_conf.c:253"
+    },
+    {
+      "name": "max-reply-ip-num",
+      "source": "core/src/dns_conf/dns_conf.c:254"
+    },
+    {
+      "name": "max-query-limit",
+      "source": "core/src/dns_conf/dns_conf.c:255"
+    },
+    {
+      "name": "response-mode",
+      "source": "core/src/dns_conf/dns_conf.c:256"
+    },
+    {
+      "name": "force-AAAA-SOA",
+      "source": "core/src/dns_conf/dns_conf.c:258"
+    },
+    {
+      "name": "force-no-CNAME",
+      "source": "core/src/dns_conf/dns_conf.c:259"
+    },
+    {
+      "name": "force-qtype-SOA",
+      "source": "core/src/dns_conf/dns_conf.c:260"
+    },
+    {
+      "name": "blacklist-ip",
+      "source": "core/src/dns_conf/dns_conf.c:261"
+    },
+    {
+      "name": "whitelist-ip",
+      "source": "core/src/dns_conf/dns_conf.c:262"
+    },
+    {
+      "name": "ip-alias",
+      "source": "core/src/dns_conf/dns_conf.c:263"
+    },
+    {
+      "name": "ip-rules",
+      "source": "core/src/dns_conf/dns_conf.c:264"
+    },
+    {
+      "name": "ip-set",
+      "source": "core/src/dns_conf/dns_conf.c:265"
+    },
+    {
+      "name": "bogus-nxdomain",
+      "source": "core/src/dns_conf/dns_conf.c:266"
+    },
+    {
+      "name": "ignore-ip",
+      "source": "core/src/dns_conf/dns_conf.c:267"
+    },
+    {
+      "name": "edns-client-subnet",
+      "source": "core/src/dns_conf/dns_conf.c:268"
+    },
+    {
+      "name": "domain-rules",
+      "source": "core/src/dns_conf/dns_conf.c:269"
+    },
+    {
+      "name": "domain-set",
+      "source": "core/src/dns_conf/dns_conf.c:270"
+    },
+    {
+      "name": "ddns-domain",
+      "source": "core/src/dns_conf/dns_conf.c:271"
+    },
+    {
+      "name": "local-domain",
+      "source": "core/src/dns_conf/dns_conf.c:272"
+    },
+    {
+      "name": "dnsmasq-lease-file",
+      "source": "core/src/dns_conf/dns_conf.c:273"
+    },
+    {
+      "name": "odhcpd-lease-file",
+      "source": "core/src/dns_conf/dns_conf.c:274"
+    },
+    {
+      "name": "hosts-file",
+      "source": "core/src/dns_conf/dns_conf.c:275"
+    },
+    {
+      "name": "group-begin",
+      "source": "core/src/dns_conf/dns_conf.c:276"
+    },
+    {
+      "name": "group-end",
+      "source": "core/src/dns_conf/dns_conf.c:277"
+    },
+    {
+      "name": "group-match",
+      "source": "core/src/dns_conf/dns_conf.c:278"
+    },
+    {
+      "name": "client-rules",
+      "source": "core/src/dns_conf/dns_conf.c:279"
+    },
+    {
+      "name": "ca-file",
+      "source": "core/src/dns_conf/dns_conf.c:280"
+    },
+    {
+      "name": "ca-path",
+      "source": "core/src/dns_conf/dns_conf.c:281"
+    },
+    {
+      "name": "user",
+      "source": "core/src/dns_conf/dns_conf.c:282"
+    },
+    {
+      "name": "debug-save-fail-packet",
+      "source": "core/src/dns_conf/dns_conf.c:283"
+    },
+    {
+      "name": "no-pidfile",
+      "source": "core/src/dns_conf/dns_conf.c:284"
+    },
+    {
+      "name": "no-daemon",
+      "source": "core/src/dns_conf/dns_conf.c:285"
+    },
+    {
+      "name": "restart-on-crash",
+      "source": "core/src/dns_conf/dns_conf.c:286"
+    },
+    {
+      "name": "socket-buff-size",
+      "source": "core/src/dns_conf/dns_conf.c:287"
+    },
+    {
+      "name": "plugin",
+      "source": "core/src/dns_conf/dns_conf.c:288"
+    },
+    {
+      "name": "resolv-file",
+      "source": "core/src/dns_conf/dns_conf.c:289"
+    },
+    {
+      "name": "debug-save-fail-packet-dir",
+      "source": "core/src/dns_conf/dns_conf.c:290"
+    },
+    {
+      "name": "conf-file",
+      "source": "core/src/dns_conf/dns_conf.c:292"
+    }
+  ],
+  "luci_fields": [
+    {
+      "section": "smartdns",
+      "tab": "settings",
+      "key": "enabled",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:146"
+    },
+    {
+      "section": "smartdns",
+      "tab": "settings",
+      "key": "server_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:151"
+    },
+    {
+      "section": "smartdns",
+      "tab": "settings",
+      "key": "port",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:157"
+    },
+    {
+      "section": "smartdns",
+      "tab": "settings",
+      "key": "auto_set_dnsmasq",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:165"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "speed_check_mode",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:173"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "response_mode",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:213"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "tcp_server",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:223"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "tls_server",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:228"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "tls_server_port",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:232"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "doh_server",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:240"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "ddr",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:244"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "doh_server_port",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:248"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "bind_cert",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:255"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "bind_cert_key",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:262"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "bind_cert_key_pass",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:269"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "ipv6_server",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:276"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "bind_device",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:281"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "bind_device_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:286"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "dualstack_ip_selection",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:292"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "prefetch_domain",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:298"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "serve_expired",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:304"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "cache_size",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:310"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "cache_persist",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:314"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "resolve_local_hostnames",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:319"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "mdns_lookup",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:324"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "force_aaaa_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:329"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "force_https_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:334"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "ipset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:339"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "ipset_no_speed",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:359"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "nftset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:380"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "nftset_no_speed",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:400"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "rr_ttl",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:421"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "rr_ttl_min",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:425"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "rr_ttl_max",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:433"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "rr_ttl_reply_max",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:438"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "server_flags",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:443"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "conf_files",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:450"
+    },
+    {
+      "section": "smartdns",
+      "tab": "advanced",
+      "key": "hosts_files",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:464"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_enabled",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:482"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_port",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:488"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_tcp_server",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:495"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_server_group",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:500"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_no_speed_check",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:507"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_no_rule_addr",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:513"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_no_rule_nameserver",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:519"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_no_rule_ipset",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:525"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_no_rule_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:531"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_no_dualstack_selection",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:536"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_no_cache",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:542"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_force_aaaa_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:547"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_force_https_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:552"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_no_ip_alias",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:556"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_ipset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:560"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_nftset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:579"
+    },
+    {
+      "section": "smartdns",
+      "tab": "seconddns",
+      "key": "seconddns_server_flags",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:599"
+    },
+    {
+      "section": "smartdns",
+      "tab": "dns64",
+      "key": "dns64",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:607"
+    },
+    {
+      "section": "smartdns",
+      "tab": "files",
+      "key": "enable_auto_update",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:615"
+    },
+    {
+      "section": "smartdns",
+      "tab": "files",
+      "key": "auto_update_week_time",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:620"
+    },
+    {
+      "section": "smartdns",
+      "tab": "files",
+      "key": "auto_update_day_time",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:632"
+    },
+    {
+      "section": "smartdns",
+      "tab": "files",
+      "key": "upload_conf_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:638"
+    },
+    {
+      "section": "smartdns",
+      "tab": "files",
+      "key": "upload_list_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:645"
+    },
+    {
+      "section": "smartdns",
+      "tab": "files",
+      "key": "upload_other_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:652"
+    },
+    {
+      "section": "smartdns",
+      "tab": "files",
+      "key": "_update",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:658"
+    },
+    {
+      "section": "smartdns",
+      "tab": "files",
+      "key": "__files__",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:670"
+    },
+    {
+      "section": "smartdns",
+      "tab": "subsection",
+      "key": "name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:679"
+    },
+    {
+      "section": "smartdns",
+      "tab": "subsection",
+      "key": "url",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:683"
+    },
+    {
+      "section": "smartdns",
+      "tab": "subsection",
+      "key": "type",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:698"
+    },
+    {
+      "section": "smartdns",
+      "tab": "subsection",
+      "key": "desc",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:706"
+    },
+    {
+      "section": "smartdns",
+      "tab": "proxy",
+      "key": "proxy_server",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:713"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "custom_conf",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:730"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "coredump",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:745"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "log_level",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:750"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "log_output_mode",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:762"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "log_size",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:768"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "log_num",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:773"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "log_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:778"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "enable_audit_log",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:783"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "audit_log_output_mode",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:788"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "audit_log_size",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:795"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "audit_log_num",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:800"
+    },
+    {
+      "section": "smartdns",
+      "tab": "custom",
+      "key": "audit_log_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:805"
+    },
+    {
+      "section": "server",
+      "tab": "general",
+      "key": "enabled",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:824"
+    },
+    {
+      "section": "server",
+      "tab": "general",
+      "key": "name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:830"
+    },
+    {
+      "section": "server",
+      "tab": "general",
+      "key": "ip",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:833"
+    },
+    {
+      "section": "server",
+      "tab": "general",
+      "key": "port",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:838"
+    },
+    {
+      "section": "server",
+      "tab": "general",
+      "key": "type",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:848"
+    },
+    {
+      "section": "server",
+      "tab": "general",
+      "key": "server_group",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:860"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "exclude_default_group",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:879"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "blacklist_ip",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:886"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "tls_host_verify",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:893"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "no_check_certificate",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:905"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "host_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:916"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "http_host",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:927"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "spki_pin",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:937"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "set_mark",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:950"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "use_proxy",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:958"
+    },
+    {
+      "section": "server",
+      "tab": "advanced",
+      "key": "addition_arg",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:985"
+    },
+    {
+      "section": "client-rule",
+      "tab": "basic",
+      "key": "enabled",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1002"
+    },
+    {
+      "section": "client-rule",
+      "tab": "basic",
+      "key": "client_addr",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1006"
+    },
+    {
+      "section": "client-rule",
+      "tab": "basic",
+      "key": "client_addr_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1031"
+    },
+    {
+      "section": "client-rule",
+      "tab": "basic",
+      "key": "server_group",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1039"
+    },
+    {
+      "section": "client-rule",
+      "tab": "advanced",
+      "key": "speed_check_mode",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1064"
+    },
+    {
+      "section": "client-rule",
+      "tab": "advanced",
+      "key": "dualstack_ip_selection",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1104"
+    },
+    {
+      "section": "client-rule",
+      "tab": "advanced",
+      "key": "force_aaaa_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1110"
+    },
+    {
+      "section": "client-rule",
+      "tab": "advanced",
+      "key": "force_https_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1115"
+    },
+    {
+      "section": "client-rule",
+      "tab": "advanced",
+      "key": "ipset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1120"
+    },
+    {
+      "section": "client-rule",
+      "tab": "advanced",
+      "key": "nftset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1140"
+    },
+    {
+      "section": "client-rule",
+      "tab": "advanced",
+      "key": "conf_files",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1161"
+    },
+    {
+      "section": "client-rule",
+      "tab": "block",
+      "key": "block_domain_set_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1175"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "server_group",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1198"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "speed_check_mode",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1223"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "dualstack_ip_selection",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1263"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "force_aaaa_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1272"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "ipset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1276"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "nftset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1295"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "addition_flag",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1315"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "forwarding_domain_set_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1321"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "forwarding",
+      "key": "domain_forwarding_list",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1329"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "block",
+      "key": "block_domain_set_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1351"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "block",
+      "key": "domain_block_list",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1358"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "domain-rule-list",
+      "key": "__domain-rule-list__",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1379"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "enabled",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1389"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1395"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "server_group",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1397"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "domain_list_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1421"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "block_domain_type",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1428"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "dualstack_ip_selection",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1437"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "speed_check_mode",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1446"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "force_aaaa_soa",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1486"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "ipset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1492"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "nftset_name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1498"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "subsection",
+      "key": "addition_flag",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1519"
+    },
+    {
+      "section": "domain-rule",
+      "tab": "domain-address",
+      "key": "address_conf",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1528"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "ip-rule-list",
+      "key": "__ip-rule-list__",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1559"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "enabled",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1569"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "name",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1575"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "ip_set_file",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1579"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "ip_addr",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1585"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "whitelist_ip",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1590"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "blacklist_ip",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1595"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "ignore_ip",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1600"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "bogus_nxdomain",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1605"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "ip_alias",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1610"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "subsection",
+      "key": "addition_flag",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1616"
+    },
+    {
+      "section": "ip-rule",
+      "tab": "blackip-list",
+      "key": "blackip_ip_conf",
+      "source": "core/package/luci/files/root/www/luci-static/resources/view/smartdns/smartdns.js:1625"
+    }
+  ],
+  "web_api_routes": [
+    {
+      "method": "PUT",
+      "path": "/api/service/restart",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:78"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/cache/flush",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:79"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cache/count",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:80"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cache/domains",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:81"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:82"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:83"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/check",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:84"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/auth/password",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:85"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/refresh",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:86"
+    },
+    {
+      "method": "GET",
+      "path": "/api/domain",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:87"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/domain",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:88"
+    },
+    {
+      "method": "GET",
+      "path": "/api/domain/count",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:89"
+    },
+    {
+      "method": "GET",
+      "path": "/api/domain/{id}",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:90"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/domain/{id}",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:91"
+    },
+    {
+      "method": "GET",
+      "path": "/api/client",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:92"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/client/{id}",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:93"
+    },
+    {
+      "method": "GET",
+      "path": "/api/log/stream",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:94"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/log/level",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:95"
+    },
+    {
+      "method": "GET",
+      "path": "/api/log/level",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:96"
+    },
+    {
+      "method": "GET",
+      "path": "/api/log/audit/stream",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:97"
+    },
+    {
+      "method": "GET",
+      "path": "/api/server/version",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:98"
+    },
+    {
+      "method": "GET",
+      "path": "/api/digitalwrt/info",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:99"
+    },
+    {
+      "method": "GET",
+      "path": "/api/upstream-server",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:100"
+    },
+    {
+      "method": "GET",
+      "path": "/api/config/settings",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:101"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/config/settings",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:102"
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats/top/client",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:103"
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats/top/domain",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:104"
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats/metrics",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:105"
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats/overview",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:106"
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats/hourly-query-count",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:107"
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats/daily-query-count",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:108"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/stats/refresh",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:109"
+    },
+    {
+      "method": "GET",
+      "path": "/api/whois",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:110"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tool/term",
+      "source": "core/plugin/smartdns-ui/src/http_server_api.rs:111"
+    }
+  ],
+  "digitalwrt_engine_directives": [
+    {
+      "name": "listen",
+      "source": "engine/src/main.rs:314"
+    },
+    {
+      "name": "listen-extra",
+      "source": "engine/src/main.rs:315"
+    },
+    {
+      "name": "upstream",
+      "source": "engine/src/main.rs:318"
+    },
+    {
+      "name": "dot",
+      "source": "engine/src/main.rs:321"
+    },
+    {
+      "name": "doh",
+      "source": "engine/src/main.rs:322"
+    },
+    {
+      "name": "tls-ca-der",
+      "source": "engine/src/main.rs:323"
+    },
+    {
+      "name": "workers",
+      "source": "engine/src/main.rs:324"
+    },
+    {
+      "name": "cache-entries",
+      "source": "engine/src/main.rs:325"
+    },
+    {
+      "name": "query-log-entries",
+      "source": "engine/src/main.rs:328"
+    },
+    {
+      "name": "analytics-entries",
+      "source": "engine/src/main.rs:331"
+    },
+    {
+      "name": "time-buckets",
+      "source": "engine/src/main.rs:334"
+    },
+    {
+      "name": "timeout-ms",
+      "source": "engine/src/main.rs:341"
+    },
+    {
+      "name": "address",
+      "source": "engine/src/main.rs:344"
+    },
+    {
+      "name": "block",
+      "source": "engine/src/main.rs:352"
+    },
+    {
+      "name": "block-file",
+      "source": "engine/src/main.rs:353"
+    },
+    {
+      "name": "retry-servfail",
+      "source": "engine/src/main.rs:372"
+    },
+    {
+      "name": "ttl-min",
+      "source": "engine/src/main.rs:379"
+    },
+    {
+      "name": "serve-stale-seconds",
+      "source": "engine/src/main.rs:380"
+    },
+    {
+      "name": "stale-refresh",
+      "source": "engine/src/main.rs:383"
+    },
+    {
+      "name": "control-listen",
+      "source": "engine/src/main.rs:390"
+    },
+    {
+      "name": "cache-file",
+      "source": "engine/src/main.rs:393"
+    },
+    {
+      "name": "cache-checkpoint-seconds",
+      "source": "engine/src/main.rs:394"
+    }
+  ],
+  "counts": {
+    "core_directives": 114,
+    "luci_fields": 145,
+    "web_api_routes": 34,
+    "digitalwrt_engine_directives": 22
+  }
+}
