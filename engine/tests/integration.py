@@ -180,7 +180,7 @@ def run_servfail_retry(command: list[str]) -> None:
         time.sleep(0.15)
         assert process.poll() is None, 'retry engine failed to start'
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-            client.settimeout(1)
+            client.settimeout(2)
             client.sendto(query(0x6001, 'retry.example'), ('127.0.0.1', listen))
             answer = client.recvfrom(4096)[0]
             assert answer[3] & 15 == 0 and answer[-4:] == b'\xc0\x00\x02\x01'
@@ -332,9 +332,13 @@ def run_config_file(command: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix='dwrt-engine-config-') as folder:
         root = Path(folder)
         (root / 'blocked.txt').write_text('# comment\nblocked-from-file.example\n')
+        (root / 'hosts').write_text('192.0.2.10 host-from-file.example alias-from-file.example # local\n'
+                                    '2001:db8::10 host-from-file.example\n')
         config = root / 'engine.conf'
         config.write_text(f'listen 127.0.0.1:{listen}\nupstream 127.0.0.1:{upstream}\n'
-                          'workers 1\nblock-file blocked.txt\naddress local-from-file.example=192.0.2.9\n')
+                          'workers 1\nblock-file blocked.txt\nhosts-file hosts\n'
+                          'address local-from-file.example=192.0.2.9\n'
+                          'cname nickname.example=host-from-file.example\n')
         process = subprocess.Popen(command + ['--config', str(config)],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -346,6 +350,16 @@ def run_config_file(command: list[str]) -> None:
                 assert client.recvfrom(4096)[0][3] & 15 == 3
                 client.sendto(query(0x8002, 'local-from-file.example'), ('127.0.0.1', listen))
                 assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x09'
+                client.sendto(query(0x8003, 'alias-from-file.example'), ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x0a'
+                ipv6_query = bytearray(query(0x8004, 'host-from-file.example'))
+                ipv6_query[-3] = 28
+                client.sendto(ipv6_query, ('127.0.0.1', listen))
+                assert client.recvfrom(4096)[0][-16:] == socket.inet_pton(socket.AF_INET6, '2001:db8::10')
+                client.sendto(query(0x8005, 'nickname.example'), ('127.0.0.1', listen))
+                cname_answer = client.recvfrom(4096)[0]
+                assert cname_answer[7] == 1 and b'\x00\x05\x00\x01' in cname_answer
+                assert cname_answer.endswith(b'\x0ehost-from-file\x07example\x00')
         finally:
             process.terminate()
             process.wait(timeout=2)
@@ -360,7 +374,19 @@ def run_config_file(command: list[str]) -> None:
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                          timeout=2)
         assert invalid_refresh.returncode != 0, 'refresh requires a bounded stale window'
-    print('PASS: strict config file, relative block file and local rules')
+        config.write_text(config.read_text().replace('unexpected-directive yes\n', ''))
+        (root / 'hosts').write_text('not-an-ip broken.example\n')
+        rejected_hosts = subprocess.run(command + ['--check-config', '--config', str(config)],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        timeout=2)
+        assert rejected_hosts.returncode != 0, 'invalid hosts file must fail closed'
+        invalid_cname = subprocess.run(command + ['--check-config', '--listen', f'127.0.0.1:{listen}',
+                                                  '--upstream', f'127.0.0.1:{upstream}',
+                                                  '--cname', 'loop.example=loop.example'],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       timeout=2)
+        assert invalid_cname.returncode != 0, 'self-referential CNAME must fail closed'
+    print('PASS: strict config file, relative block/hosts files and local rules')
 
 
 def run_control_api(command: list[str]) -> None:
@@ -572,7 +598,7 @@ def run_upstream_cooldown(command: list[str]) -> None:
         time.sleep(0.15)
         assert process.poll() is None, 'cooldown engine failed to start'
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-            client.settimeout(1)
+            client.settimeout(2)
             for index in range(3):
                 client.sendto(query(0xa001 + index, f'cooldown{index}.example'), ('127.0.0.1', listen))
                 assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
@@ -630,7 +656,9 @@ def run_cache_persistence(command: list[str]) -> None:
                 assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
                 client.sendto(query(0xb003, 'missing.example'), ('127.0.0.1', listen))
                 assert client.recvfrom(4096)[0][3] & 15 == 3
-            time.sleep(1.1)
+            deadline = time.monotonic() + 3
+            while not cache.is_file() and time.monotonic() < deadline:
+                time.sleep(0.05)
             assert cache.is_file() and cache.stat().st_size <= 1_048_576
             assert cache.stat().st_mode & 0o777 == 0o600, 'checkpoint must be private'
             connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)

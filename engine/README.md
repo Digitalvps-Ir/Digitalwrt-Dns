@@ -28,6 +28,8 @@ but it is not a full replacement for the former dashboard API.
   stale-answer fallback after upstream failure (`--serve-stale-seconds 3600`);
   both disabled by default. Stale answers use a three-second reply TTL.
 - Indexed exact and suffix local address/block rules; first matching rule wins
+- Optional bounded hosts-file imports (IPv4, IPv6 and aliases) and exact local CNAME rules;
+  these are local answers and do not implement per-client or upstream-group routing
 - Basic DNS packet validation, transaction and question matching, and
   UDP-truncation fallback to TCP upstream
 - No background query-history database
@@ -60,6 +62,12 @@ All addresses must be numeric `IP:port`; IPv6 addresses use `[IPv6]:port`.
 `--address` accepts an IPv4 or IPv6 literal. Rules match exactly; a leading dot
 also matches subdomains. The first matching rule wins. The default listen
 address is `127.0.0.1:5353`, so LAN exposure requires an explicit setting.
+`--hosts-file PATH` reads a file in standard `IP name [alias ...]` format,
+relative to the engine config file; each file is limited to 256 KiB and 4096
+names. A and AAAA rows for the same name are combined. Bad rows reject the
+configuration. `--cname alias.example=target.example` creates an exact local
+CNAME answer; self-referential names are rejected. CNAME does not resolve the
+target in the same response. Local rules obey the order of config directives.
 Encrypted upstreams use `--dot hostname=IP:853` and
 `--doh hostname/path=IP:443`. The hostname is used for SNI, HTTP Host and
 certificate verification; the IP is only the bootstrap address. For example,
@@ -172,7 +180,7 @@ default config uses DigitalDNS DoT and DoH as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc14_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc16_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 For a new sidecar test, after verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

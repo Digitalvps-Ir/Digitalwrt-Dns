@@ -118,6 +118,11 @@ impl Upstream {
 #[derive(Clone)]
 enum RuleAction {
     Address(IpAddr),
+    Hosts {
+        ipv4: Option<IpAddr>,
+        ipv6: Option<IpAddr>,
+    },
+    Cname(Vec<u8>),
     Block,
 }
 
@@ -209,6 +214,58 @@ impl RuleIndex {
     fn is_empty(&self) -> bool {
         self.exact.is_empty() && self.suffix.is_empty()
     }
+}
+
+fn add_hosts(contents: &str, rules: &mut Vec<Rule>) -> Result<(), String> {
+    let mut added = 0usize;
+    let mut names_in_file = HashMap::<Vec<u8>, usize>::new();
+    for (index, line) in contents.lines().enumerate() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let address: IpAddr = parts
+            .next()
+            .ok_or_else(|| format!("hosts line {} has no IP", index + 1))?
+            .parse()
+            .map_err(|_| format!("hosts line {} has an invalid IP", index + 1))?;
+        let mut names = 0;
+        for name in parts {
+            if added >= 4_096 {
+                return Err("hosts file exceeds 4096 names".into());
+            }
+            let rule = Rule::new(name, RuleAction::Address(address))
+                .map_err(|error| format!("hosts line {}: {error}", index + 1))?;
+            if let Some(&at) = names_in_file.get(&rule.wire_domain) {
+                if let RuleAction::Hosts { ipv4, ipv6 } = &mut rules[at].action {
+                    match address {
+                        IpAddr::V4(_) => {
+                            ipv4.get_or_insert(address);
+                        }
+                        IpAddr::V6(_) => {
+                            ipv6.get_or_insert(address);
+                        }
+                    }
+                }
+            } else {
+                names_in_file.insert(rule.wire_domain.clone(), rules.len());
+                rules.push(Rule {
+                    action: RuleAction::Hosts {
+                        ipv4: address.is_ipv4().then_some(address),
+                        ipv6: address.is_ipv6().then_some(address),
+                    },
+                    ..rule
+                });
+            }
+            added += 1;
+            names += 1;
+        }
+        if names == 0 {
+            return Err(format!("hosts line {} has no name", index + 1));
+        }
+    }
+    Ok(())
 }
 
 impl Config {
@@ -393,6 +450,23 @@ impl Config {
                 self.rules
                     .push(Rule::new(domain, RuleAction::Address(address))?);
             }
+            "--cname" => {
+                let (domain, target) = value
+                    .split_once('=')
+                    .ok_or("CNAME rule must be domain=target")?;
+                if domain.starts_with('.') || target.starts_with('.') {
+                    return Err("CNAME requires exact source and target names".into());
+                }
+                let destination = Rule::new(target, RuleAction::Block)?.wire_domain;
+                let source = Rule::new(domain, RuleAction::Block)?;
+                if source.wire_domain == destination {
+                    return Err("CNAME cannot point to itself".into());
+                }
+                self.rules.push(Rule {
+                    action: RuleAction::Cname(destination),
+                    ..source
+                });
+            }
             "--block" => self.rules.push(Rule::new(value, RuleAction::Block)?),
             "--block-file" => {
                 let path = base.join(value);
@@ -412,6 +486,19 @@ impl Config {
                             .map_err(|error| format!("block file line {}: {error}", index + 1))?,
                     );
                 }
+            }
+            "--hosts-file" => {
+                let path = base.join(value);
+                let metadata = fs::metadata(&path).map_err(|error| {
+                    format!("cannot inspect hosts file {}: {error}", path.display())
+                })?;
+                if metadata.len() > 262_144 {
+                    return Err("hosts file exceeds 256 KiB".into());
+                }
+                let contents = fs::read_to_string(&path).map_err(|error| {
+                    format!("cannot read hosts file {}: {error}", path.display())
+                })?;
+                add_hosts(&contents, &mut self.rules)?;
             }
             "--retry-servfail" => {
                 self.retry_servfail = match value {
@@ -978,6 +1065,17 @@ impl State {
                         }
                         RuleAction::Address(address) => {
                             wire::ensure_opt(query, wire::address_reply(query, *address))
+                        }
+                        RuleAction::Hosts { ipv4, ipv6 } => {
+                            let address = if wire::question_type(query) == Some(28) {
+                                (*ipv6).or(*ipv4)
+                            } else {
+                                (*ipv4).or(*ipv6)
+                            };
+                            wire::ensure_opt(query, wire::address_reply(query, address.unwrap()))
+                        }
+                        RuleAction::Cname(target) => {
+                            wire::ensure_opt(query, wire::cname_reply(query, target))
                         }
                     });
                 }
@@ -1640,7 +1738,8 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        bucket_json, upstream_error_kind, wire, Bucket, Cache, Rule, RuleAction, RuleIndex,
+        add_hosts, bucket_json, upstream_error_kind, wire, Bucket, Cache, Rule, RuleAction,
+        RuleIndex,
     };
     use std::io;
     use std::time::{Duration, Instant};
@@ -1691,6 +1790,33 @@ mod tests {
         assert!(suffix.find(b"\x0anotexample\x03com\x00").is_none());
         assert!(suffix.find(b"\x0cxxxx\x07example\x03com\x00").is_none());
         assert!(Rule::new("bad domain", RuleAction::Block).is_err());
+    }
+
+    #[test]
+    fn hosts_parser_accepts_aliases_and_rejects_bad_rows() {
+        let mut rules = Vec::new();
+        add_hosts(
+            "# local names\n192.0.2.7 host.example alias.example # note\n2001:db8::7 host.example\n",
+            &mut rules,
+        )
+        .unwrap();
+        let index = RuleIndex::new(rules);
+        for name in [
+            b"\x04host\x07example\x00".as_slice(),
+            b"\x05alias\x07example\x00".as_slice(),
+        ] {
+            assert!(matches!(
+                index.find(name),
+                Some(RuleAction::Hosts { ipv4: Some(_), .. })
+            ));
+        }
+        assert!(matches!(
+            index.find(b"\x04host\x07example\x00"),
+            Some(RuleAction::Hosts { ipv6: Some(_), .. })
+        ));
+        assert!(add_hosts("192.0.2.7", &mut Vec::new()).is_err());
+        assert!(add_hosts("not-an-ip host.example", &mut Vec::new()).is_err());
+        assert!(add_hosts("192.0.2.7 bad domain", &mut Vec::new()).is_ok());
     }
 
     #[test]

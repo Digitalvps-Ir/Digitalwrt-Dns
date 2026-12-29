@@ -89,6 +89,11 @@ pub fn question_name(query: &[u8]) -> Option<&[u8]> {
     query.get(12..end - 4)
 }
 
+pub fn question_type(query: &[u8]) -> Option<u16> {
+    let end = question_end(query)?;
+    number(query, end - 4)
+}
+
 pub fn address_reply(query: &[u8], address: IpAddr) -> Vec<u8> {
     let Some(end) = question_end(query) else {
         return error_reply(query, 1);
@@ -112,6 +117,24 @@ pub fn address_reply(query: &[u8], address: IpAddr) -> Vec<u8> {
     reply.extend_from_slice(&60u32.to_be_bytes());
     reply.extend_from_slice(&(octets.len() as u16).to_be_bytes());
     reply.extend_from_slice(&octets);
+    reply
+}
+
+pub fn cname_reply(query: &[u8], target: &[u8]) -> Vec<u8> {
+    let Some(end) = question_end(query) else {
+        return error_reply(query, 1);
+    };
+    let mut reply = error_reply(query, 0);
+    if number(query, end - 2) != Some(1) || target.is_empty() || target.len() > 255 {
+        return reply;
+    }
+    reply[7] = 1;
+    reply.extend_from_slice(&[0xc0, 0x0c]);
+    reply.extend_from_slice(&5u16.to_be_bytes());
+    reply.extend_from_slice(&1u16.to_be_bytes());
+    reply.extend_from_slice(&60u32.to_be_bytes());
+    reply.extend_from_slice(&(target.len() as u16).to_be_bytes());
+    reply.extend_from_slice(target);
     reply
 }
 
@@ -402,6 +425,17 @@ mod tests {
         let mut case_changed = r.clone();
         case_changed[13] = b'E';
         assert!(matching_reply(&q, &case_changed));
+    }
+
+    #[test]
+    fn local_cname_is_a_valid_dns_answer() {
+        let q = query();
+        let target = b"\x04host\x07example\x00";
+        let reply = cname_reply(&q, target);
+        assert_eq!(question_type(&q), Some(1));
+        assert!(matching_reply(&q, &reply));
+        assert_eq!(number(&reply, 6), Some(1));
+        assert!(reply.ends_with(target));
     }
 
     #[test]

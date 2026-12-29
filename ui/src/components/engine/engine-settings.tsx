@@ -42,6 +42,8 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
   ] },
   { title: 'قوانین دامنه', description: 'قوانین سادهٔ exact و suffix؛ نقطه در ابتدای دامنه یعنی زیر دامنه‌ها', fields: [
     { key: 'address', label: 'پاسخ ثابت', hint: 'domain=IP؛ هر قانون در یک خط', kind: 'repeat', placeholder: 'host.example=192.0.2.1' },
+    { key: 'cname', label: 'نام مستعار CNAME', hint: 'domain=target؛ نام مبدأ باید دقیق باشد', kind: 'repeat', placeholder: 'alias.example=host.example' },
+    { key: 'hosts-file', label: 'فایل‌های hosts', hint: 'هر مسیر روی مودم در یک خط؛ حداکثر 256 KiB و 4096 نام در هر فایل', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/hosts' },
     { key: 'block', label: 'دامنه‌های مسدود', hint: 'هر دامنه در یک خط', kind: 'repeat', placeholder: '.ads.example' },
     { key: 'block-file', label: 'فایل‌های مسدودسازی', hint: 'هر مسیر روی مودم در یک خط', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/block.txt' },
   ] },
@@ -82,6 +84,10 @@ function validationIssues(config: string): string[] {
     if (field.kind === 'boolean' && value !== 'yes' && value !== 'no') issues.push(`${field.label}: فقط yes یا no مجاز است`);
     if (field.key === 'doh' && !/^[^/=\s]+\/[^=\s]+=[^\s]+:\d+$/.test(value)) issues.push('DoH: نشانی کامل HTTPS پذیرفته نمی‌شود؛ نمونه: dns.example.com/dns-query=1.1.1.1:443');
     if (field.key === 'dot' && !/^[^/=\s]+=[^\s]+:\d+$/.test(value)) issues.push('DoT: قالب باید host=IP:port باشد');
+    if (field.key === 'cname') {
+      const parts = value.split('=');
+      if (parts.length !== 2 || !parts[0] || !parts[1] || parts[0].startsWith('.') || parts[1].startsWith('.') || parts[0].replace(/\.$/, '').toLowerCase() === parts[1].replace(/\.$/, '').toLowerCase()) issues.push('CNAME: قالب باید domain=target با دو نام متفاوت باشد');
+    }
   }
   if (!['upstream', 'tcp-upstream', 'dot', 'doh'].some(key => readValues(config, key).length)) issues.push('حداقل یک سرور بالادستی لازم است');
   if (readValues(config, 'proxy-socks5').length > 0 && readValues(config, 'proxy-http').length > 0) issues.push('فقط یک نوع پروکسی قابل استفاده است');
