@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0-rc7 bounded event log and English digits — 2026-12-29
+
+- Cross-built and installed independent engine rc14 on the tested X28 DU without changing the active DNS configuration; preserved rc13 IPK and configuration for rollback.
+- Added a bounded, memory-only upstream failure/recovery event ring and fixed local read/clear routes. The LuCI bridge protects clear with the admin session and CSRF check.
+- Deployed LuCI v129 with English digits in Persian RTL, isolated LTR version/timing values, and an event panel. Live checks at 320, 390, 768 and 1280 pixels found no horizontal overflow.
+- Passed Rust unit, integration, proxy/TLS fixture, controller, checksum, isolated router sidecar, live DNS and browser checks. Full legacy parity, persistent audit, PTY, reboot and sustained-load acceptance remain open.
+
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
 ## 1.2.0-rc6 bounded command console — 2026-12-29

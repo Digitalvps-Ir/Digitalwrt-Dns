@@ -75,6 +75,7 @@ local paths = {
     clients = "/v1/top/clients",
     hourly = "/v1/stats/hourly",
     daily = "/v1/stats/daily",
+    log = "/v1/log",
 }
 for kind, path in pairs(paths) do
     response, command = {}, nil
@@ -100,13 +101,23 @@ assert(response.code == nil and command == nil)
 response, command = {}, nil
 controller.read("cache-flush")
 assert(response.code == 405 and command == nil)
+response, command = {}, nil
+controller.read("log-clear")
+assert(response.code == 405 and command == nil)
 method, response, command = "POST", {}, nil
 controller.read("cache-flush")
+assert(response.code == nil and command == nil)
+response, command = {}, nil
+controller.read("log-clear")
 assert(response.code == nil and command == nil)
 response, command, upstream_body, allow_post = {}, nil, '{"cleared":3}', true
 controller.read("cache-flush")
 assert(response.code == 200 and response.body == '{"cleared":3}')
 assert(command == "/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 --post-data='' http://127.0.0.1:16081/v1/cache/flush 2>/dev/null")
+response, command = {}, nil
+controller.read("log-clear")
+assert(response.code == 200 and response.body == '{"cleared":3}')
+assert(command == "/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 --post-data='' http://127.0.0.1:16081/v1/log/clear 2>/dev/null")
 allow_post = false
 method, response, command = "GET", {}, nil
 controller.read("terminal")
@@ -132,4 +143,4 @@ assert(response.code == 503 and response.body == '{"error":"engine_offline"}')
 response, upstream_body = {}, string.rep("x", 65537)
 controller.read("status")
 assert(response.code == 503)
-print("luci-engine-api: 8 data routes, config read, cache flush and bounded terminal CSRF/method checks passed")
+print("luci-engine-api: 9 data routes, config read, cache/log controls and bounded terminal CSRF/method checks passed")

@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The X28 DU now uses i
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> **Current release scope:** `v1.2.0-rc6` adds a bounded, noninteractive command console to the authenticated LuCI view. The X28 DU runs engine rc13 with its existing DNS configuration. Proxy paths were tested with local fixtures, not activated on the router. Interactive PTY, full legacy API and log parity, long-running load and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
+> **Current release scope:** `v1.2.0-rc7` adds a bounded in-memory upstream event log and English digits in the Persian LuCI view. The X28 DU runs engine rc14 with its existing DNS configuration. Proxy paths were tested with local fixtures, not activated on the router. Interactive PTY, full legacy API and log parity, long-running load and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
 
 ## Start here
 
@@ -32,7 +32,7 @@ The earlier UI release provided two archives with identical web assets:
 - `digitalwrt-dns-x28-api-1.1.0.so` and `install-x28-terminal-plugin.sh` for the tested X28 DU only
 - `SHA256SUMS-X28` for the X28 plugin and installer
 
-The older UI and plugin archives above are historical releases. The current X28 package and independent LuCI view are described in [v1.2.0-rc6 release notes](docs/releases/v1.2.0-rc6.md). Do not use the exact-device cutover script on a different router without adapting and testing its network and rollback paths.
+The older UI and plugin archives above are historical releases. The current X28 package and independent LuCI view are described in [v1.2.0-rc7 release notes](docs/releases/v1.2.0-rc7.md). Do not use the exact-device cutover script on a different router without adapting and testing its network and rollback paths.
 
 ## Source layout
 
@@ -48,11 +48,11 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
-The working X28 at `192.168.70.1` runs the independent `0.1.0-rc13` resolver and LuCI view. A bounded command console works under the LuCI admin session; SSH remains the path for interactive administration. No router credentials belong in this repository.
+The working X28 at `192.168.70.1` runs the independent `0.1.0-rc14` resolver and LuCI view. A bounded command console works under the LuCI admin session; SSH remains the path for interactive administration. No router credentials belong in this repository.
 
 ## Release status
 
-The current LuCI view shows real status, upstreams, searchable bounded query history, top domains/clients, hourly/daily counts, metrics, a guarded configuration editor, a CSRF-checked cache flush and a short-command console. The old feature-rich static dashboard and interactive terminal belong to the historical 1.1.x release and are not active. The live engine measured 624 KiB RSS in one earlier short sample; full workload performance and feature parity are still unproven. See the [complete SmartDNS inventory and parity matrix](docs/SMARTDNS-PARITY.fa.md), [PERFORMANCE.md](docs/PERFORMANCE.md) and [release notes](docs/releases/v1.2.0-rc6.md).
+The current LuCI view shows real status, upstreams, searchable bounded query history, top domains/clients, hourly/daily counts, metrics, a memory-only upstream event log, a guarded configuration editor, a CSRF-checked cache flush and a short-command console. The old feature-rich static dashboard and interactive terminal belong to the historical 1.1.x release and are not active. The live engine measured 624 KiB RSS in one earlier short sample; full workload performance and feature parity are still unproven. See the [complete SmartDNS inventory and parity matrix](docs/SMARTDNS-PARITY.fa.md), [PERFORMANCE.md](docs/PERFORMANCE.md) and [release notes](docs/releases/v1.2.0-rc7.md).
 
 ## Contributing and support
 

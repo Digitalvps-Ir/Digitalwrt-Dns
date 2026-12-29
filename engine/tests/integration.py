@@ -553,6 +553,7 @@ def run_upstream_cooldown(command: list[str]) -> None:
     failing = free_port()
     healthy = free_port()
     listen = free_port()
+    control = free_port()
     stop = threading.Event()
     failures = {'servfail': 0}
     successes = {'udp': 0}
@@ -561,9 +562,11 @@ def run_upstream_cooldown(command: list[str]) -> None:
     for thread in threads:
         thread.start()
     process = subprocess.Popen(command + ['--listen', f'127.0.0.1:{listen}',
+                                '--control-listen', f'127.0.0.1:{control}',
                                 '--upstream', f'127.0.0.1:{failing}',
                                 '--upstream', f'127.0.0.1:{healthy}',
-                                '--retry-servfail', 'yes', '--cache-entries', '0'],
+                                '--retry-servfail', 'yes', '--cache-entries', '0',
+                                '--event-log-entries', '8'],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(0.15)
@@ -575,7 +578,25 @@ def run_upstream_cooldown(command: list[str]) -> None:
                 assert client.recvfrom(4096)[0][-4:] == b'\xc0\x00\x02\x01'
             assert failures['servfail'] == 1, 'failed upstream was queried again during cooldown'
             assert successes['udp'] == 3
-        print('PASS: failed upstream enters cooldown while healthy server continues')
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/log')
+        response_data = json.loads(connection.getresponse().read())
+        assert response_data['capacity'] == 8
+        assert len(response_data['events']) == 1
+        assert response_data['events'][0]['upstream'] == 1
+        assert response_data['events'][0]['kind'] == 'upstream_failed'
+        assert response_data['events'][0]['reason'] == 'servfail'
+        assert response_data['events'][0]['timestamp'] > 0
+        connection.close()
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('POST', '/v1/log/clear', body=b'')
+        assert json.loads(connection.getresponse().read())['cleared'] == 1
+        connection.close()
+        connection = http.client.HTTPConnection('127.0.0.1', control, timeout=1)
+        connection.request('GET', '/v1/log')
+        assert json.loads(connection.getresponse().read())['events'] == []
+        connection.close()
+        print('PASS: failed-upstream cooldown, bounded event log and clear control')
     finally:
         process.terminate()
         process.wait(timeout=2)

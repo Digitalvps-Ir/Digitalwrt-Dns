@@ -3,7 +3,7 @@
 'require poll';
 
 var apiBase = '/cgi-bin/luci/admin/services/digitalwrt-dns-api/';
-var number = new Intl.NumberFormat('fa-IR');
+var number = new Intl.NumberFormat('en-US');
 
 function read(kind) {
 	return fetch(apiBase + kind, { credentials: 'same-origin', cache: 'no-store' }).then(function (response) {
@@ -50,6 +50,21 @@ function renderQueries(items) {
 			E('span', { class: 'dw-query-domain', dir: 'ltr' }, String(item.domain || '—')),
 			E('span', { class: 'dw-query-client', dir: 'ltr' }, String(item.client || '—')),
 			E('span', { class: 'dw-query-time' }, number.format(Math.round((Number(item.duration_us) || 0) / 1000)) + ' ms')
+		]);
+	});
+}
+
+function renderEvents(items) {
+	if (!items || !items.length) return [E('p', { class: 'dw-empty' }, 'رویدادی ثبت نشده است')];
+	return items.slice(0, 40).map(function (item) {
+		var failed = item.kind === 'upstream_failed';
+		var label = failed ? 'خطای بالادستی' : 'بازیابی بالادستی';
+		var time = item.timestamp ? new Date(Number(item.timestamp) * 1000).toLocaleTimeString('en-GB', { hour12: false }) : '—';
+		return E('div', { class: 'dw-event ' + (failed ? 'dw-event-failed' : 'dw-event-ok') }, [
+			E('span', { class: 'dw-event-mark', 'aria-hidden': 'true' }),
+			E('div', {}, [E('strong', {}, label), E('small', { dir: 'ltr' }, String(item.reason || 'none'))]),
+			E('span', { class: 'dw-event-target' }, 'سرور ' + number.format(Number(item.upstream) || 0)),
+			E('time', { dir: 'ltr' }, time)
 		]);
 	});
 }
@@ -115,6 +130,20 @@ function updateQueries(container, items) {
 		occurrences[base] = (occurrences[base] || 0) + 1;
 		return base + '|' + occurrences[base];
 	}, function (item) { return renderQueries([item])[0]; });
+}
+
+function updateEvents(container, items) {
+	items = (items || []).slice(0, 40);
+	if (!items.length) {
+		if (!container.querySelector('.dw-empty')) container.replaceChildren(renderEvents([])[0]);
+		return;
+	}
+	var occurrences = Object.create(null);
+	syncRows(container, items, function (item) {
+		var base = [item.timestamp, item.upstream, item.kind, item.reason].join('|');
+		occurrences[base] = (occurrences[base] || 0) + 1;
+		return base + '|' + occurrences[base];
+	}, function (item) { return renderEvents([item])[0]; });
 }
 
 function updateLeaders(container, items, field) {
@@ -232,6 +261,31 @@ function flushCache(root) {
 		.finally(function () { button.disabled = false; });
 }
 
+function clearLog(root) {
+	var button = root.querySelector('#dw-engine-log-clear');
+	var state = root.querySelector('#dw-engine-log-state');
+	if (!L.env.token) {
+		setText(state, 'نشست مدیریتی معتبر نیست');
+		return Promise.resolve();
+	}
+	if (!window.confirm('رویدادهای موقت هسته پاک شوند؟')) return Promise.resolve();
+	button.disabled = true;
+	setText(state, 'در حال پاک‌سازی…');
+	return fetch(apiBase + 'log-clear', {
+		method: 'POST', credentials: 'same-origin', cache: 'no-store',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+		body: new URLSearchParams({ token: L.env.token }).toString()
+	}).then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
+		.then(function (result) {
+			if (result.ok && typeof result.data.cleared === 'number') {
+				setText(state, number.format(result.data.cleared) + ' رویداد پاک شد');
+				return update(root);
+			}
+			setText(state, 'پاک‌سازی رویدادها ممکن نشد');
+		}).catch(function () { setText(state, 'ارتباط هنگام پاک‌سازی قطع شد'); })
+		.finally(function () { button.disabled = false; });
+}
+
 function runCommand(root) {
 	var button = root.querySelector('#dw-engine-command-run');
 	var state = root.querySelector('#dw-engine-command-state');
@@ -251,7 +305,7 @@ function runCommand(root) {
 		.then(function (result) {
 			if (result.ok && typeof result.data.output === 'string') {
 				setText(output, result.data.output || 'فرمان خروجی متنی نداشت');
-				setText(state, result.data.truncated ? 'خروجی پس از ۱۶ KiB کوتاه شد' : 'اجرا پایان یافت');
+				setText(state, result.data.truncated ? 'خروجی پس از 16 KiB کوتاه شد' : 'اجرا پایان یافت');
 				return;
 			}
 			setText(state, result.data.error === 'command_in_progress' ? 'فرمان دیگری در حال اجراست' : 'اجرای فرمان ممکن نشد');
@@ -261,16 +315,18 @@ function runCommand(root) {
 
 function update(root) {
 	if (root._dwUpdating) return root._dwUpdating;
-	root._dwUpdating = Promise.allSettled([read('status'), read('metrics'), read('upstreams'), read('queries')]).then(function (results) {
+	root._dwUpdating = Promise.allSettled([read('status'), read('metrics'), read('upstreams'), read('queries'), read('log')]).then(function (results) {
 		var status = results[0].status === 'fulfilled' ? results[0].value : null;
 		var metrics = results[1].status === 'fulfilled' ? results[1].value : null;
 		var upstreams = results[2].status === 'fulfilled' ? results[2].value : null;
 		var queries = results[3].status === 'fulfilled' ? results[3].value : null;
+		var events = results[4].status === 'fulfilled' ? results[4].value : null;
 		var state = root.querySelector('#dw-engine-state');
 		if (status) {
 			setText(state, 'فعال · هستهٔ مستقل');
 			state.className = 'dw-state-ok';
-			setText(root.querySelector('#dw-engine-version'), 'نسخهٔ ' + String(status.version || '—') + ' · ' + number.format(Number(status.uptime_seconds) || 0) + ' ثانیه فعالیت');
+			setText(root.querySelector('#dw-engine-version-id'), String(status.version || '—'));
+			setText(root.querySelector('#dw-engine-uptime'), number.format(Number(status.uptime_seconds) || 0));
 			setText(root.querySelector('#dw-engine-upstream-count'), number.format(Number(status.upstreams) || 0) + ' سرور');
 		} else {
 			root._dwFailures = (root._dwFailures || 0) + 1;
@@ -294,6 +350,10 @@ function update(root) {
 			setText(cards[2].querySelector('.dw-metric-value'), number.format(Math.round((Number(metrics.average_duration_us) || 0) / 1000)) + ' ms');
 		}
 		if (upstreams) updateUpstreams(root.querySelector('#dw-engine-upstreams'), upstreams.upstreams || []);
+		if (events) {
+			updateEvents(root.querySelector('#dw-engine-events'), events.events || []);
+			setText(root.querySelector('#dw-engine-log-note'), 'ظرفیت: ' + number.format(Number(events.capacity) || 0) + ' رویداد');
+		}
 		if (queries) {
 			root._dwQueries = queries.queries || [];
 			var term = (root.querySelector('#dw-engine-query-filter').value || '').trim().toLowerCase();
@@ -312,10 +372,10 @@ return view.extend({
 	load: function () { return Promise.resolve(); },
 	render: function () {
 		var root = E('main', { id: 'digitalwrt-engine-view', dir: 'rtl' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v127.css' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v129.css' }),
 			E('header', { class: 'dw-hero' }, [
 				E('div', {}, [E('span', { class: 'dw-eyebrow' }, 'DIGITALWRT / DNS'), E('h1', {}, 'کنترل DNS شبکه'), E('p', {}, 'نمای زندهٔ هستهٔ مستقل روی مودم X28 DU')]),
-				E('div', { class: 'dw-hero-side' }, [E('span', { id: 'dw-engine-state' }, 'در حال بررسی…'), E('small', { id: 'dw-engine-version' }, '—')])
+				E('div', { class: 'dw-hero-side' }, [E('span', { id: 'dw-engine-state' }, 'در حال بررسی…'), E('small', { id: 'dw-engine-version' }, [E('span', {}, 'نسخهٔ '), E('bdi', { id: 'dw-engine-version-id', dir: 'ltr' }, '—'), E('span', {}, ' · '), E('bdi', { id: 'dw-engine-uptime', dir: 'ltr' }, '—'), E('span', {}, ' ثانیه فعالیت')])])
 			]),
 			E('section', { id: 'dw-engine-metrics', class: 'dw-metrics', 'aria-label': 'آمار هسته' }, [
 				metric('درخواست‌ها', '—', 'از آخرین راه‌اندازی'),
@@ -329,20 +389,25 @@ return view.extend({
 			]),
 			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '01 / شبکه'), E('h2', {}, 'سرورهای بالادستی')]), E('span', { id: 'dw-engine-upstream-count' }, '—')]), E('div', { id: 'dw-engine-upstreams', class: 'dw-upstreams' })]),
 			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '02 / فعالیت'), E('h2', {}, 'درخواست‌های اخیر')]), E('span', { id: 'dw-engine-query-note' }, '—')]), E('input', { id: 'dw-engine-query-filter', class: 'dw-query-filter', type: 'search', placeholder: 'جست‌وجوی دامنه یا کلاینت', 'aria-label': 'جست‌وجوی دامنه یا کلاینت' }), E('div', { id: 'dw-engine-queries', class: 'dw-queries' })]),
-			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '03 / تحلیل'), E('h2', {}, 'الگوی درخواست‌ها')]), E('span', {}, 'برآورد محدود از داده‌های هسته')]), E('div', { class: 'dw-analytics' }, [
+			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '03 / رویداد'), E('h2', {}, 'لاگ عملیاتی')]), E('span', { id: 'dw-engine-log-note' }, '—')]),
+				E('p', { class: 'dw-config-help' }, 'تغییر وضعیت بالادستی‌ها در حافظهٔ محدود ثبت می‌شود؛ دامنه و IP کلاینت در این لاگ نیست.'),
+				E('div', { id: 'dw-engine-events', class: 'dw-events', 'aria-live': 'polite' }, renderEvents([])),
+				E('div', { class: 'dw-log-actions' }, [E('button', { id: 'dw-engine-log-clear', type: 'button' }, 'پاک‌سازی رویدادها'), E('span', { id: 'dw-engine-log-state', role: 'status' }, 'فقط در حافظهٔ هسته')])
+			]),
+			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '04 / تحلیل'), E('h2', {}, 'الگوی درخواست‌ها')]), E('span', {}, 'برآورد محدود از داده‌های هسته')]), E('div', { class: 'dw-analytics' }, [
 				E('div', {}, [E('h3', {}, 'دامنه‌های پرتکرار'), E('ol', { id: 'dw-engine-top-domains', class: 'dw-leaders' })]),
 				E('div', {}, [E('h3', {}, 'کلاینت‌های پرتکرار'), E('ol', { id: 'dw-engine-top-clients', class: 'dw-leaders' })])
 			]), E('div', { class: 'dw-analytics' }, [
-				E('div', {}, [E('h3', {}, '۲۴ ساعت اخیر'), E('div', { id: 'dw-engine-hourly', class: 'dw-buckets' })]),
+				E('div', {}, [E('h3', {}, '24 ساعت اخیر'), E('div', { id: 'dw-engine-hourly', class: 'dw-buckets' })]),
 				E('div', {}, [E('h3', {}, 'روزهای اخیر'), E('div', { id: 'dw-engine-daily', class: 'dw-buckets' })])
 			])]),
-			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '04 / مدیریت'), E('h2', {}, 'پیکربندی هسته')]), E('span', {}, 'ذخیره با بررسی و بازگشت خودکار')]),
+			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '05 / مدیریت'), E('h2', {}, 'پیکربندی هسته')]), E('span', {}, 'ذخیره با بررسی و بازگشت خودکار')]),
 				E('p', { class: 'dw-config-help' }, 'دستورهای فعال هسته را ویرایش کنید. هنگام ذخیره، فایل پیش از اعمال اعتبارسنجی می‌شود و در صورت شکست راه‌اندازی به نسخهٔ قبلی بازمی‌گردد.'),
 				E('textarea', { id: 'dw-engine-config', class: 'dw-config-editor', dir: 'ltr', spellcheck: 'false', 'aria-label': 'پیکربندی هستهٔ DNS' }),
 				E('div', { class: 'dw-config-actions' }, [E('button', { id: 'dw-engine-config-save', type: 'button' }, 'اعتبارسنجی و ذخیره'), E('span', { id: 'dw-engine-config-state', role: 'status' }, 'در حال خواندن…')])
 			]),
-			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '05 / ابزار'), E('h2', {}, 'کنسول فرمان')]), E('span', {}, 'فقط فرمان‌های کوتاه و غیرتعاملی')]),
-				E('p', { class: 'dw-config-help' }, 'فرمان با دسترسی مدیر مودم اجرا می‌شود. زمان اجرا حداکثر ۱۵ ثانیه و خروجی حداکثر ۱۶ KiB است؛ تاریخچه ذخیره نمی‌شود.'),
+			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '06 / ابزار'), E('h2', {}, 'کنسول فرمان')]), E('span', {}, 'فقط فرمان‌های کوتاه و غیرتعاملی')]),
+				E('p', { class: 'dw-config-help' }, 'فرمان با دسترسی مدیر مودم اجرا می‌شود. زمان اجرا حداکثر 15 ثانیه و خروجی حداکثر 16 KiB است؛ تاریخچه ذخیره نمی‌شود.'),
 				E('div', { class: 'dw-console' }, [
 					E('div', { class: 'dw-console-bar' }, [E('span', { class: 'dw-console-dot' }), E('strong', {}, 'DigitalWRT DNS / shell'), E('span', { id: 'dw-engine-command-state', role: 'status' }, 'آماده')]),
 					E('pre', { id: 'dw-engine-command-output', class: 'dw-console-output', dir: 'ltr', 'aria-live': 'polite' }, 'خروجی فرمان اینجا نمایش داده می‌شود'),
@@ -356,6 +421,7 @@ return view.extend({
 		loadConfig(root);
 		root.querySelector('#dw-engine-config-save').addEventListener('click', function () { saveConfig(root); });
 		root.querySelector('#dw-engine-cache-flush').addEventListener('click', function () { flushCache(root); });
+		root.querySelector('#dw-engine-log-clear').addEventListener('click', function () { clearLog(root); });
 		root.querySelector('#dw-engine-command-run').addEventListener('click', function () { runCommand(root); });
 		root.querySelector('#dw-engine-command').addEventListener('keydown', function (event) {
 			if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {

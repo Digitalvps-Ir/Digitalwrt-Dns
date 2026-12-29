@@ -42,6 +42,7 @@ struct Config {
     query_log_entries: usize,
     analytics_entries: usize,
     time_buckets: bool,
+    event_log_entries: usize,
 }
 
 #[derive(Clone)]
@@ -236,6 +237,7 @@ impl Config {
             query_log_entries: 0,
             analytics_entries: 0,
             time_buckets: false,
+            event_log_entries: 64,
         };
         let mut args = args.into_iter();
         while let Some(flag) = args.next() {
@@ -260,6 +262,7 @@ impl Config {
             || config.cache_entries > 16_384
             || config.query_log_entries > 4_096
             || config.analytics_entries > 256
+            || config.event_log_entries > 512
             || config.timeout.as_millis() < 50
             || config.timeout.as_millis() > 30_000
             || config.upstreams.iter().any(|upstream| {
@@ -368,6 +371,9 @@ impl Config {
             }
             "--analytics-entries" => {
                 self.analytics_entries = value.parse().map_err(|_| "invalid analytics size")?
+            }
+            "--event-log-entries" => {
+                self.event_log_entries = value.parse().map_err(|_| "invalid event log size")?
             }
             "--time-buckets" => {
                 self.time_buckets = match value {
@@ -730,6 +736,7 @@ struct State {
     total_duration_us: AtomicU64,
     started: Instant,
     history: Mutex<VecDeque<QueryEvent>>,
+    events: Mutex<VecDeque<RunEvent>>,
     analytics: Mutex<Analytics>,
     buckets: Mutex<TimeBuckets>,
     refreshing: Mutex<HashSet<Vec<u8>>>,
@@ -742,6 +749,13 @@ struct QueryEvent {
     qtype: u16,
     rcode: u8,
     duration_us: u64,
+}
+
+struct RunEvent {
+    timestamp: u64,
+    upstream: usize,
+    kind: &'static str,
+    reason: &'static str,
 }
 
 #[derive(Default)]
@@ -1049,22 +1063,24 @@ impl State {
             let error_reason = result.as_ref().err().map(upstream_error_kind);
             if let Ok(reply) = result {
                 if !wire::matching_reply(query, &reply) {
-                    self.upstream_health[index]
-                        .lock()
-                        .unwrap()
-                        .failed("mismatch");
+                    self.fail_upstream(index, "mismatch");
                     continue;
                 }
                 if reply[3] & 0x0f == 2 {
-                    self.upstream_health[index]
-                        .lock()
-                        .unwrap()
-                        .failed("servfail");
+                    self.fail_upstream(index, "servfail");
                     if self.config.retry_servfail && attempt + 1 < candidates.len() {
                         continue;
                     }
                 } else {
-                    self.upstream_health[index].lock().unwrap().succeeded();
+                    let recovered = {
+                        let mut health = self.upstream_health[index].lock().unwrap();
+                        let recovered = health.failures > 0;
+                        health.succeeded();
+                        recovered
+                    };
+                    if recovered {
+                        self.record_event(index, "upstream_recovered", "none");
+                    }
                 }
                 if !tcp && reply.len() > wire::udp_limit(query) {
                     return wire::truncated_reply(query);
@@ -1076,10 +1092,7 @@ impl State {
                 }
                 return reply;
             }
-            self.upstream_health[index]
-                .lock()
-                .unwrap()
-                .failed(error_reason.unwrap_or("io"));
+            self.fail_upstream(index, error_reason.unwrap_or("io"));
         }
         self.failures.fetch_add(1, Ordering::Relaxed);
         if self.config.stale_seconds > 0 {
@@ -1088,6 +1101,39 @@ impl State {
             }
         }
         wire::ensure_opt(query, wire::error_reply(query, 2))
+    }
+
+    fn fail_upstream(&self, index: usize, reason: &'static str) {
+        let first = {
+            let mut health = self.upstream_health[index].lock().unwrap();
+            let first = health.failures == 0;
+            health.failed(reason);
+            first
+        };
+        if first {
+            self.record_event(index, "upstream_failed", reason);
+        }
+    }
+
+    fn record_event(&self, index: usize, kind: &'static str, reason: &'static str) {
+        let capacity = self.config.event_log_entries;
+        if capacity == 0 {
+            return;
+        }
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let mut events = self.events.lock().unwrap();
+        if events.len() >= capacity {
+            events.pop_front();
+        }
+        events.push_back(RunEvent {
+            timestamp,
+            upstream: index + 1,
+            kind,
+            reason,
+        });
     }
 
     fn forward_udp(&self, query: &[u8], upstream: SocketAddr) -> io::Result<Vec<u8>> {
@@ -1182,6 +1228,12 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
             } else {
                 ("200 OK", format!("{{\"cleared\":{cleared}}}"))
             }
+        }
+        b"POST /v1/log/clear HTTP/1.0" | b"POST /v1/log/clear HTTP/1.1" => {
+            let mut events = state.events.lock().unwrap();
+            let cleared = events.len();
+            events.clear();
+            ("200 OK", format!("{{\"cleared\":{cleared}}}"))
         }
         b"GET /health HTTP/1.0" | b"GET /health HTTP/1.1" => (
             "200 OK",
@@ -1324,6 +1376,25 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
             body.push_str("]}");
             ("200 OK", body)
         }
+        b"GET /v1/log HTTP/1.0" | b"GET /v1/log HTTP/1.1" => {
+            let events = state.events.lock().unwrap();
+            let mut body = format!(
+                "{{\"capacity\":{},\"events\":[",
+                state.config.event_log_entries
+            );
+            for (index, event) in events.iter().rev().take(100).enumerate() {
+                if index > 0 {
+                    body.push(',');
+                }
+                let _ = write!(
+                    body,
+                    "{{\"timestamp\":{},\"upstream\":{},\"kind\":\"{}\",\"reason\":\"{}\"}}",
+                    event.timestamp, event.upstream, event.kind, event.reason
+                );
+            }
+            body.push_str("]}");
+            ("200 OK", body)
+        }
         b"GET /v1/queries HTTP/1.0" | b"GET /v1/queries HTTP/1.1" => {
             let history = state.history.lock().unwrap();
             let mut body = format!(
@@ -1457,6 +1528,7 @@ fn main() -> io::Result<()> {
         total_duration_us: AtomicU64::new(0),
         started: Instant::now(),
         history: Mutex::new(VecDeque::new()),
+        events: Mutex::new(VecDeque::new()),
         analytics: Mutex::new(Analytics::default()),
         buckets: Mutex::new(TimeBuckets::default()),
         refreshing: Mutex::new(HashSet::new()),

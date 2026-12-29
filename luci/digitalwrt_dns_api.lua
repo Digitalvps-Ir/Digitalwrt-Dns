@@ -19,6 +19,7 @@ local routes = {
     clients = "/v1/top/clients",
     hourly = "/v1/stats/hourly",
     daily = "/v1/stats/daily",
+    log = "/v1/log",
 }
 
 local function respond(code, reason, body)
@@ -120,6 +121,22 @@ local function cache_flush()
     return respond(200, "OK", json.stringify({ cleared = result.cleared }))
 end
 
+local function log_clear()
+    if http.getenv("REQUEST_METHOD") ~= "POST" then
+        return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
+    end
+    if not require("luci.dispatcher").test_post_security() then return end
+    local body = util.exec("/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 --post-data='' http://127.0.0.1:16081/v1/log/clear 2>/dev/null")
+    if not body or #body > 1024 then
+        return respond(503, "Service Unavailable", '{"error":"engine_offline"}')
+    end
+    local result = json.parse(body)
+    if type(result) ~= "table" or type(result.cleared) ~= "number" or result.error then
+        return respond(503, "Service Unavailable", '{"error":"log_clear_failed"}')
+    end
+    return respond(200, "OK", json.stringify({ cleared = result.cleared }))
+end
+
 local function terminal_run()
     if http.getenv("REQUEST_METHOD") ~= "POST" then
         return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
@@ -161,6 +178,7 @@ function read(kind)
     if kind == "config" then return config_read() end
     if kind == "config-save" then return config_save() end
     if kind == "cache-flush" then return cache_flush() end
+    if kind == "log-clear" then return log_clear() end
     if kind == "terminal" then return terminal_run() end
     local code, reason, body
     if http.getenv("REQUEST_METHOD") ~= "GET" then
