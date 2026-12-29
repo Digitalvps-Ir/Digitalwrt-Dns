@@ -93,7 +93,7 @@ upstream must be configured independently before replacing the installed
 resolver, or DNS would loop back through itself.
 The control endpoint does not accept commands or settings and is not yet a
 replacement for the existing authenticated dashboard API. An experimental
-LuCI-authenticated, read-only bridge in `luci/` maps eight fixed routes to the
+LuCI-authenticated bridge in `luci/` maps eight fixed read-only data routes to the
 loopback endpoint; the current dashboard still uses the inherited API.
 `/v1/status` reports
 uptime, query/cache counters, and configured capacity; `/v1/upstreams` reports
@@ -178,7 +178,8 @@ The tested X28 uses dnsmasq on port 53 forwarding to this engine on port 6053.
 dnsmasq still owns local hosts and DHCP leases. The former resolver also had
 configuration includes, a domain set, a TTL floor, stale answers, cache
 persistence, and a dashboard API. This engine has only partial equivalents:
-the new LuCI view is read-only and the old command terminal is unavailable.
+the new LuCI view can also validate and save the engine configuration under
+LuCI authentication and CSRF protection. The old command terminal is unavailable.
 EDNS queries with options or DNSSEC DO are forwarded without caching; basic
 EDNS is cached with a fresh OPT record per response. Feature and security
 acceptance, matched load, reboot and a complete settings migration remain
