@@ -20,7 +20,7 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'timeout-ms', label: 'مهلت پاسخ (ms)', hint: 'بازه 50 تا 30000', kind: 'number', min: 50, max: 30000 },
     { key: 'control-listen', label: 'رابط کنترل', hint: 'فقط نشانی loopback؛ تغییر پورت، اتصال پنل LuCI را هم نیازمند اصلاح می‌کند', placeholder: '127.0.0.1:16081' },
   ] },
-  { title: 'سرورهای بالادستی و پروکسی', description: 'هر سرور در یک خط ثبت می‌شود؛ ترتیب سطرها در فایل حفظ می‌شود', fields: [
+  { title: 'بالادستی و پروکسی', description: 'هر سرور در یک خط ثبت می‌شود؛ ترتیب سطرها در فایل حفظ می‌شود', fields: [
     { key: 'upstream', label: 'UDP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'tcp-upstream', label: 'TCP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'dot', label: 'DoT', hint: 'host=IP:port', kind: 'repeat', placeholder: 'dns.example.com=1.1.1.1:853' },
@@ -52,6 +52,7 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
 ];
 
 const knownKeys = new Set(groups.flatMap(group => group.fields.map(field => field.key)));
+const icons = ['◈', '◎', '▧', '◇', '▤'];
 
 function readValues(config: string, key: string): string[] {
   return config.split(/\r?\n/).flatMap(line => {
@@ -70,13 +71,32 @@ function writeValues(config: string, key: string, values: string[]): string {
   return kept.join('\n').replace(/\n*$/, '\n');
 }
 
-export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSave }: {
+function validationIssues(config: string): string[] {
+  const issues: string[] = [];
+  for (const group of groups) for (const field of group.fields) for (const value of readValues(config, field.key)) {
+    if (/\s/.test(value)) issues.push(`${field.label}: فاصله در مقدار مجاز نیست`);
+    if (field.kind === 'number' && (!/^\d+$/.test(value) || Number(value) < (field.min ?? 0) || Number(value) > (field.max ?? Number.MAX_SAFE_INTEGER))) {
+      issues.push(`${field.label}: مقدار باید بین ${field.min ?? 0} و ${field.max ?? Number.MAX_SAFE_INTEGER} باشد`);
+    }
+    if (field.kind === 'boolean' && value !== 'yes' && value !== 'no') issues.push(`${field.label}: فقط yes یا no مجاز است`);
+    if (field.key === 'doh' && !/^[^/=\s]+\/[^=\s]+=[^\s]+:\d+$/.test(value)) issues.push('DoH: نشانی کامل HTTPS پذیرفته نمی‌شود؛ نمونه: dns.example.com/dns-query=1.1.1.1:443');
+    if (field.key === 'dot' && !/^[^/=\s]+=[^\s]+:\d+$/.test(value)) issues.push('DoT: قالب باید host=IP:port باشد');
+  }
+  if (!['upstream', 'tcp-upstream', 'dot', 'doh'].some(key => readValues(config, key).length)) issues.push('حداقل یک سرور بالادستی لازم است');
+  if (readValues(config, 'proxy-socks5').length > 0 && readValues(config, 'proxy-http').length > 0) issues.push('فقط یک نوع پروکسی قابل استفاده است');
+  if ((readValues(config, 'proxy-socks5').length > 0 || readValues(config, 'proxy-http').length > 0) && readValues(config, 'upstream').length > 0) issues.push('پروکسی فعلی با UDP سازگار نیست؛ TCP، DoT یا DoH انتخاب کنید');
+  if (readValues(config, 'stale-refresh').includes('yes') && !readValues(config, 'serve-stale-seconds').some(value => Number(value) > 0)) issues.push('برای تازه‌سازی پاسخ منقضی، مدت پاسخ منقضی باید بیشتر از 0 باشد');
+  return [...new Set(issues)];
+}
+
+export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSave, feedback }: {
   config: string;
   onChange: (value: string) => void;
   onSave: () => void;
   onFlush: () => void;
   busy: boolean;
   canSave: boolean;
+  feedback?: string;
 }): React.JSX.Element {
   const [mode, setMode] = React.useState<'form' | 'raw'>('form');
   const [selected, setSelected] = React.useState(0);
@@ -85,27 +105,23 @@ export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSav
     const match = line.trim().match(/^([^#\s]+)\s+/);
     return match && !knownKeys.has(match[1]) ? [match[1]] : [];
   });
-  const invalid = groups.some(group => group.fields.some(field => readValues(config, field.key).some(value => {
-    if (value.includes('\n') || /\s/.test(value)) return true;
-    if (field.kind !== 'number') return false;
-    const parsed = Number(value);
-    return !Number.isInteger(parsed) || parsed < (field.min ?? 0) || parsed > (field.max ?? Number.MAX_SAFE_INTEGER);
-  })));
+  const issues = validationIssues(config);
+  const invalid = issues.length > 0;
   const update = (field: Field, value: string): void => {
     const values = field.kind === 'repeat' ? value.split(/\r?\n/).map(item => item.trim()).filter(Boolean) : value ? [value.trim()] : [];
     onChange(writeValues(config, field.key, values));
   };
 
   return <section className="dw-engine-panel dw-settings-panel">
-    <div className="dw-engine-panel-head"><h1>تنظیمات هسته</h1><span>فایل فعال هسته · ذخیره با آزمون و بازگشت</span></div>
-    <p>این فرم فقط دستورهایی را نشان می‌دهد که هستهٔ اختصاصی اجرا می‌کند. مقدار هر گزینه از فایل فعال خوانده می‌شود و هر تغییر در همان فایل ثبت خواهد شد.</p>
+    <div className="dw-engine-panel-head"><h1>تنظیمات DNS</h1><span>هستهٔ فعال · اعتبارسنجی پیش از ذخیره</span></div>
+    <p className="dw-settings-intro">شبکه، مسیرهای پاسخ، کش، قوانین و گزارش‌ها را از همین‌جا مدیریت کنید. مقدارها از پیکربندی فعال خوانده می‌شوند.</p>
     <div className="dw-settings-mode" role="group" aria-label="نمای تنظیمات">
       <button type="button" className={mode === 'form' ? 'active' : ''} onClick={() => setMode('form')}>فرم</button>
       <button type="button" className={mode === 'raw' ? 'active' : ''} onClick={() => setMode('raw')}>فایل کامل</button>
     </div>
     {mode === 'form' ? <>
-      <nav className="dw-settings-tabs" aria-label="بخش‌های تنظیمات">{groups.map((group, index) => <button key={group.title} type="button" className={selected === index ? 'active' : ''} onClick={() => setSelected(index)}>{group.title}</button>)}</nav>
-      <div className="dw-settings-section"><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p>
+      <nav className="dw-settings-tabs" aria-label="بخش‌های تنظیمات">{groups.map((group, index) => <button key={group.title} type="button" className={selected === index ? 'active' : ''} onClick={() => setSelected(index)}><span aria-hidden="true">{icons[index]}</span>{group.title}</button>)}</nav>
+      <div className="dw-settings-section"><div className="dw-settings-section-head"><span className="dw-settings-section-icon" aria-hidden="true">{icons[selected]}</span><div><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p></div></div>
         <div className="dw-settings-grid">{groups[selected].fields.map(field => {
           const values = readValues(config, field.key);
           const value = field.kind === 'repeat' ? drafts[field.key] ?? values.join('\n') : values.at(-1) || '';
@@ -118,8 +134,9 @@ export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSav
       </div>
     </> : <textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => onChange(event.target.value)} />}
     {unknown.length > 0 ? <p className="dw-settings-warning" role="alert">دستورهای ناشناخته در فایل: {[...new Set(unknown)].join(', ')}. ذخیره فقط پس از اعتبارسنجی هسته انجام می‌شود.</p> : null}
-    {invalid ? <p className="dw-settings-warning" role="alert">یک یا چند مقدار خارج از بازه یا دارای فاصلهٔ نامعتبر است.</p> : null}
+    {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
     <div className="dw-engine-toolbar"><button type="button" disabled={busy || !canSave || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy} onClick={onFlush}>پاک‌سازی کش</button></div>
+    {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
     <p className="dw-settings-boundary">قابلیت‌های فرم قدیمی مانند قوانین کلاینت و گروه‌ها، DNS64، ipset/nftset، DoQ و سرور ورودی DoT/DoH هنوز در این هسته پیاده نشده‌اند؛ فرم آنها عمداً ذخیرهٔ نمایشی ندارد.</p>
   </section>;
 }

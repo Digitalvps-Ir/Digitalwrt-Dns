@@ -36,7 +36,16 @@ async function post(kind: string, token: string, fields: Record<string, string> 
     body: new URLSearchParams({ token, ...fields }).toString(),
   });
   const result = await response.json() as Record<string, unknown>;
-  if (!response.ok) throw new Error(String(result.error || `HTTP ${response.status}`));
+  if (!response.ok) {
+    const detail = typeof result.detail === 'string' ? result.detail : '';
+    if (result.error === 'config_validation_failed') {
+      const cause = detail.includes('secure upstream must be') ? 'DoT و DoH به نشانی bootstrap نیاز دارند: host/path=IP:port'
+        : detail.includes('proxy requires TCP/DoT/DoH only') ? 'پروکسی با سرور UDP قابل ترکیب نیست؛ سرور TCP، DoT یا DoH انتخاب کنید'
+          : detail || 'پیکربندی معتبر نیست؛ قالب و مقادیر سرورها را بررسی کنید';
+      throw new Error(cause);
+    }
+    throw new Error(String(result.error || `HTTP ${response.status}`));
+  }
   return result;
 }
 
@@ -161,6 +170,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
 
   return <div className="dw-engine-shell" dir="rtl">
     {error ? <div className="dw-engine-notice" role="alert">{error}</div> : null}
+    {message && tab !== 'settings' ? <p className="dw-engine-notice" role="status">{message}</p> : null}
     {tab === 'dashboard' ? <div className="dw-dashboard">
       <section className="dw-operations">
         <div className="dw-operations-main">
@@ -188,7 +198,6 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
     {tab === 'clients' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>کلاینت‌ها</h1><span>شمار تقریبی درخواست‌ها</span></div><div className="dw-engine-table-scroll"><table><thead><tr><th>کلاینت</th><th>درخواست‌ها</th><th>خطای برآورد</th></tr></thead><tbody>{(snapshot.clients || []).map(item => <tr key={item.client}><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="درخواست‌ها">{number.format(item.queries)}</td><td data-label="خطای برآورد">{number.format(item.error)}</td></tr>)}</tbody></table></div></section> : null}
     {tab === 'log' ? <EngineLog events={snapshot.events || []} paused={paused} busy={busy || !token} onPause={() => setPaused(!paused)} onRefresh={() => void refresh()} onClear={() => void operate('log-clear')} /> : null}
     {tab === 'term' ? <WebTerminal execute={execute} /> : null}
-    {tab === 'settings' ? <EngineSettings config={config} onChange={value => { setConfig(value); setConfigDirty(true); }} onSave={() => void operate('config-save', { config })} onFlush={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }} busy={busy} canSave={!!token && configDirty} /> : null}
-    {message ? <p className="dw-engine-notice" role="status">{message}</p> : null}
+    {tab === 'settings' ? <EngineSettings config={config} onChange={value => { setConfig(value); setConfigDirty(true); }} onSave={() => void operate('config-save', { config })} onFlush={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }} busy={busy} canSave={!!token && configDirty} feedback={message} /> : null}
   </div>;
 }

@@ -44,12 +44,18 @@ package.preload["luci.http"] = function()
 end
 package.preload["luci.util"] = function()
     return { exec = function(command)
-        assert(command:find("mktemp", 1, true))
-        return temp_path .. "\n"
+        if command:find("mktemp", 1, true) then return temp_path .. "\n" end
+        if command:find("--check-config", 1, true) then
+            return fail_check and "Error: invalid upstream address\n" or "configuration valid\n"
+        end
+        error("unexpected command: " .. command)
     end }
 end
 package.preload["luci.jsonc"] = function()
-    return { stringify = function() return "{}" end }
+    return { stringify = function(value)
+        if value.error then return '{"error":"' .. value.error .. '","detail":"' .. value.detail .. '"}' end
+        return "{}"
+    end }
 end
 package.preload["luci.dispatcher"] = function()
     return { test_post_security = function() return allowed end }
@@ -77,6 +83,7 @@ fail_lock = false
 response, fail_check, candidate = {}, true, "upstream invalid\n"
 controller.read("config-save")
 assert(response.code == 422 and files[config_path] == "upstream 8.8.8.8:53\n")
+assert(response.body:find("invalid upstream address", 1, true))
 
 response, fail_check, fail_health, candidate = {}, false, true, "upstream 9.9.9.9:53\n"
 controller.read("config-save")

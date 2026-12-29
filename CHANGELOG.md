@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — settings validation and layout
+
+- Show the independent engine's bounded validation reason in the LuCI response and translate common DoH/bootstrap and proxy/UDP conflicts in the settings UI.
+- Add client-side checks for supported numeric ranges, DoT/DoH syntax, proxy conflicts and required upstreams before applying a config.
+- Refine the grouped RTL settings layout and place save feedback beside the save controls.
+- Update the SmartDNS parity report with the current field-by-field scope. Local typecheck, lint, Lua bridge test and engine validation probes passed; X28 installation and live save acceptance remain pending.
+
 ## 1.2.0-rc13 native LuCI navigation — 2026-12-29
 
 - Removed the fullscreen iframe overlay and placed DigitalWRT DNS in LuCI's content area, breadcrumb and seven-tab navigation. Each page has a real LuCI URL, so browser Back works.

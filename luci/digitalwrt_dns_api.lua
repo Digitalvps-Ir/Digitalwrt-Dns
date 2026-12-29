@@ -83,9 +83,11 @@ local function config_save()
         return finish(503, "Service Unavailable", '{"error":"staging_failed"}')
     end
     os.execute("/bin/chmod 600 " .. temp)
-    if os.execute("/usr/sbin/digitalwrt-dns-engine --check-config --config " .. temp .. " >/dev/null 2>&1") ~= 0 then
+    local check_output = util.exec("/usr/sbin/digitalwrt-dns-engine --check-config --config " .. temp .. " 2>&1")
+    if not check_output or not check_output:match("^configuration valid%s*$") then
         os.remove(temp)
-        return finish(422, "Unprocessable Entity", '{"error":"config_validation_failed"}')
+        local detail = (check_output or "validation command failed"):gsub("[%z\1-\31]", " "):sub(1, 512)
+        return finish(422, "Unprocessable Entity", json.stringify({ error = "config_validation_failed", detail = detail }))
     end
     if not os.rename(temp, config_path) then
         os.remove(temp)
