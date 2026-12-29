@@ -18,6 +18,8 @@ The older static dashboard source remains in `ui/`. Its new `/engine/` routes co
 
 ## Legacy integrated settings view
 
+The current rc13 shell uses the normal LuCI content area and populates LuCI's `#tabmenu` with seven links to distinct `admin/services/digitalwrt-dns/*` routes. `digitalwrt_shell.js`, `digitalwrt-shell.css`, the menu JSON and the static UI archive must be installed as one set. The shell still uses an iframe for the isolated React frontend and LuCI token bridge; its height follows the embedded document. Carbon's appearance choice is sent to the frontend. The legacy fullscreen shell is a rollback artifact only.
+
 Release 1.1.4 updated the native LuCI settings beneath the embedded dashboard. It did not change DNS configuration, the resolver, or the static dashboard (1.1.3).
 
 Install the three files from the release after checking `SHA256SUMS` and backing up the current menu and view. Their destinations on the X28 DU are:

@@ -34,15 +34,9 @@ export default function ClientLayout({ children }: LayoutProps): React.JSX.Eleme
   }, [engineMode]);
 
   React.useEffect(() => {
-    if (!embedded || !engineMode) return;
-    const activeTab = document.querySelector<HTMLElement>('.dw-engine-top-nav [aria-current="page"]');
-    activeTab?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  }, [embedded, engineMode, pathname]);
-
-  React.useEffect(() => {
     if (!embedded) return;
     const syncAppearance = (event: MessageEvent): void => {
-      if (event.origin !== 'https://192.168.70.1' || event.source !== window.parent ||
+      if (event.origin !== window.location.origin || event.source !== window.parent ||
           event.data?.kind !== 'digitalwrt-appearance') return;
       if (event.data.mode === 'light' || event.data.mode === 'dark') setColorScheme(event.data.mode);
     };
@@ -54,7 +48,7 @@ export default function ClientLayout({ children }: LayoutProps): React.JSX.Eleme
     if (!embedded) return;
     const reportHeight = (): void => {
       const height = Math.ceil(Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
-      window.parent.postMessage({ kind: 'digitalwrt-height', height, path: pathname }, 'https://192.168.70.1');
+      window.parent.postMessage({ kind: 'digitalwrt-height', height, path: pathname }, window.location.origin);
     };
     const observer = new ResizeObserver(reportHeight);
     observer.observe(document.body);
@@ -87,14 +81,14 @@ export default function ClientLayout({ children }: LayoutProps): React.JSX.Eleme
                 {navItems.map((item) => <option key={item.key} value={item.href}>{t(item.title)}</option>)}
               </select>
             </Box>}
-            <Box component="nav" className={engineMode ? 'dw-engine-top-nav' : undefined} aria-label={t('DigitalWRT DNS navigation')} sx={{ display: 'flex', ...(engineMode ? {} : { '@media (max-width: 900px)': { display: 'none' } }), gap: 0.5, overflowX: 'auto', scrollbarWidth: 'thin', px: { xs: 1, md: 2 }, py: 1, borderBottom: '1px solid var(--mui-palette-divider)', bgcolor: 'var(--mui-palette-background-paper)' }}>
+            {engineMode ? null : <Box component="nav" aria-label={t('DigitalWRT DNS navigation')} sx={{ display: 'flex', '@media (max-width: 900px)': { display: 'none' }, gap: 0.5, overflowX: 'auto', scrollbarWidth: 'thin', px: { xs: 1, md: 2 }, py: 1, borderBottom: '1px solid var(--mui-palette-divider)', bgcolor: 'var(--mui-palette-background-paper)' }}>
               {navItems.map((item) => (
                 <Box key={item.key} component={Link} href={item.href} aria-current={isNavItemActive({ ...item, pathname }) ? 'page' : undefined}
                   sx={{ flex: '0 0 auto', px: 1.5, py: 0.8, borderRadius: 1.5, textDecoration: 'none', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 600, color: isNavItemActive({ ...item, pathname }) ? '#d34f3e' : 'var(--mui-palette-text-secondary)', bgcolor: isNavItemActive({ ...item, pathname }) ? 'rgba(243,107,87,.1)' : 'transparent' }}>
                   {t(item.title)}
                 </Box>
               ))}
-            </Box>
+            </Box>}
           </>
         ) : <MainNav pageTitle={pageTitle} />}
         <Container maxWidth={false} sx={{ py: embedded ? 1.5 : { xs: 2, md: 3 }, px: embedded ? { xs: 1, md: 2 } : { xs: 2, md: 3 } }}>

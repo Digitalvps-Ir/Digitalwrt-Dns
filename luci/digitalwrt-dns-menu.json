@@ -3,8 +3,46 @@
     "title": "DigitalWRT DNS",
     "order": 45,
     "action": {
+      "type": "alias",
+      "path": "admin/services/digitalwrt-dns/dashboard"
+    }
+  },
+  "admin/services/digitalwrt-dns/dashboard": {
+    "title": "Dashboard",
+    "order": 10,
+    "action": {
       "type": "view",
       "path": "digitalwrt/digitalwrt_shell"
     }
+  },
+  "admin/services/digitalwrt-dns/query-log": {
+    "title": "Query Log",
+    "order": 20,
+    "action": { "type": "view", "path": "digitalwrt/digitalwrt_shell" }
+  },
+  "admin/services/digitalwrt-dns/upstream-servers": {
+    "title": "Upstream Servers",
+    "order": 30,
+    "action": { "type": "view", "path": "digitalwrt/digitalwrt_shell" }
+  },
+  "admin/services/digitalwrt-dns/clients": {
+    "title": "Clients",
+    "order": 40,
+    "action": { "type": "view", "path": "digitalwrt/digitalwrt_shell" }
+  },
+  "admin/services/digitalwrt-dns/log": {
+    "title": "Log",
+    "order": 50,
+    "action": { "type": "view", "path": "digitalwrt/digitalwrt_shell" }
+  },
+  "admin/services/digitalwrt-dns/term": {
+    "title": "Terminal",
+    "order": 60,
+    "action": { "type": "view", "path": "digitalwrt/digitalwrt_shell" }
+  },
+  "admin/services/digitalwrt-dns/settings": {
+    "title": "Settings",
+    "order": 70,
+    "action": { "type": "view", "path": "digitalwrt/digitalwrt_shell" }
   }
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-rc13 native LuCI navigation — 2026-12-29
+
+- Removed the fullscreen iframe overlay and placed DigitalWRT DNS in LuCI's content area, breadcrumb and seven-tab navigation. Each page has a real LuCI URL, so browser Back works.
+- Added horizontal mobile tab controls and synchronized Carbon's light/dark switch with the embedded UI. Limited query history to 10 rows per page to bound mobile page height.
+- Verified the seven live routes, sidebar, mobile menu, tabs, Back, theme changes, terminal output and DNS on the tested X28 DU. Kept an rc12 UI/menu rollback.
+
 ## 1.2.0-rc12 structured engine settings — 2026-12-29
 
 - Added grouped RTL controls for all 26 config directives supported by the independent engine while retaining the complete raw editor.
