@@ -35,6 +35,7 @@ for path in root.rglob('*.html'):
 PY
 
 mkdir -p -- "$dist_dir"
+dist_dir=$(cd -- "$dist_dir" && pwd -P)
 base="digitalwrt-dns-ui-$version"
 tar_path="$dist_dir/$base.tar.gz"
 zip_path="$dist_dir/$base.zip"

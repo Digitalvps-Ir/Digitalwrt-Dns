@@ -56,7 +56,7 @@ interface PageCursor {
 
 function TableQueryLogs(): React.JSX.Element {
   const { t, i18n } = useTranslation();
-  const isMobile = useMediaQuery('(max-width:600px)');
+  const isMobile = useMediaQuery('(max-width:900px)');
   const [showFullTable, setShowFullTable] = useState(false);
   const mobileDomainRef = React.useRef<HTMLInputElement>(null);
 
@@ -741,12 +741,16 @@ function TableQueryLogs(): React.JSX.Element {
   if (!isMobile) return <MaterialReactTable table={table} />;
 
   return (
-    <section className="dw-mobile-list" aria-label={t('Query Log')}>
-      <div className="dw-mobile-list-toolbar">
-        <input ref={mobileDomainRef} aria-label={t('Domain')} placeholder={t('Domain')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileDomain(); }} />
-        <button type="button" onClick={applyMobileDomain}>{t('Search')}</button>
-        <button type="button" disabled={isRefetching} onClick={() => { pageCursor.current = null; void refetch(); }}>{t('Refresh Data')}</button>
-        <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
+    <section className="dw-mobile-list dw-mobile-query-log" aria-label={t('Query Log')}>
+      <div className="dw-mobile-query-toolbar">
+        <div className="dw-mobile-query-search">
+          <input ref={mobileDomainRef} aria-label={t('Domain')} placeholder={t('Domain')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileDomain(); }} />
+          <button type="button" onClick={applyMobileDomain}>{t('Search')}</button>
+        </div>
+        <div className="dw-mobile-query-actions">
+          <button type="button" disabled={isRefetching} onClick={() => { pageCursor.current = null; void refetch(); }}>{t('Refresh Data')}</button>
+          <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
+        </div>
       </div>
       {isError ? <div className="dw-mobile-empty" role="alert">{errorMsg}</div> : null}
       {isLoading ? <div className="dw-mobile-empty">{t('Loading')}</div> : null}
@@ -760,7 +764,7 @@ function TableQueryLogs(): React.JSX.Element {
           <div className="dw-mobile-data-grid">
             <div><small>{t('Type')}</small><strong dir="ltr">{getDomainTypeName(row.domain_type)}</strong></div>
             <div><small>{t('Client')}</small><strong dir="ltr">{row.client}</strong></div>
-            <div><small>{t('Time')}</small><strong>{new Date(row.timestamp).toLocaleString(i18n.language)}</strong></div>
+            <div className="dw-mobile-query-time"><small>{t('Time')}</small><time dir="ltr" dateTime={new Date(row.timestamp).toISOString()}><strong>{new Date(row.timestamp).toLocaleDateString(i18n.language)}</strong><span>{new Date(row.timestamp).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</span></time></div>
             <div><small>{t('Ping')}</small><strong dir="ltr">{Number(row.ping_time) < 0 ? 'N/A' : `${row.ping_time} ms`}</strong></div>
             <div><small>{t('Query Time')}</small><strong dir="ltr">{row.query_time} ms</strong></div>
             <div><small>{t('Group')}</small><strong>{row.domain_group || t('Default')}</strong></div>

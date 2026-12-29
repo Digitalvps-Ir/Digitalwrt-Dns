@@ -54,7 +54,7 @@ interface PageCursor {
 function TableClients(): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const isMobile = useMediaQuery('(max-width:600px)');
+  const isMobile = useMediaQuery('(max-width:900px)');
   const [showFullTable, setShowFullTable] = useState(false);
   const mobileIpRef = React.useRef<HTMLInputElement>(null);
 

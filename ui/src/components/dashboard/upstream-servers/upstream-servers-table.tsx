@@ -12,6 +12,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { createTheme, useColorScheme } from '@mui/material/styles';
 import { type UpStreamServers, smartdnsServer } from '@/lib/backend/server';
+import { upstreamPresentation } from '@/lib/upstream-server-display';
 import { useUser } from '@/hooks/use-user';
 import { useTranslation } from 'react-i18next';
 import { MRT_Localization_EN } from 'material-react-table/locales/en';
@@ -21,7 +22,7 @@ import { type SnackbarOrigin, SnackbarProvider } from 'notistack';
 
 function TableUpstreamServers(): React.JSX.Element {
   const { t, i18n } = useTranslation();
-  const isMobile = useMediaQuery('(max-width:600px)');
+  const isMobile = useMediaQuery('(max-width:900px)');
   const [showFullTable, setShowFullTable] = useState(false);
   const [mobileSearch, setMobileSearch] = useState('');
   const [data, setData] = useState<UpStreamServers[]>([]);
@@ -93,6 +94,7 @@ function TableUpstreamServers(): React.JSX.Element {
         accessorKey: 'status',
         header: t('Status'),
         size: 110,
+        Cell: ({ row }) => <span title={row.original.total_query_count === 0 ? t('No upstream queries have been recorded yet.') : undefined}>{row.original.status}</span>,
       },
       {
         accessorKey: 'query_success_rate',
@@ -100,6 +102,7 @@ function TableUpstreamServers(): React.JSX.Element {
         enableSorting: true,
         size: 160,
         Cell: ({ cell }) => {
+          if (cell.row.original.total_query_count === 0) return <span aria-label={t('Not measured')}>—</span>;
           const rate = cell.getValue<number>();
           return <span>{rate} %</span>;
         },
@@ -110,6 +113,7 @@ function TableUpstreamServers(): React.JSX.Element {
         enableSorting: true,
         size: 140,
         Cell: ({ cell }) => {
+          if (cell.row.original.total_query_count === 0) return <span aria-label={t('Not measured')}>—</span>;
           const avgTime = cell.getValue<number>();
           if (avgTime < 0) {
             return <span>N/A</span>;
@@ -155,11 +159,14 @@ function TableUpstreamServers(): React.JSX.Element {
       return;
     }
 
-    const translatedData = ret.data.map((item: UpStreamServers) => ({
-      ...item,
-      security: t(item.security),
-      status: t(item.status),
-    }));
+    const translatedData = ret.data.map((item: UpStreamServers) => {
+      const presentation = upstreamPresentation(item);
+      return {
+        ...item,
+        security: t(presentation.securityKey),
+        status: t(presentation.statusKey),
+      };
+    });
 
     setData(translatedData);
     setIsError(false);
@@ -259,6 +266,7 @@ function TableUpstreamServers(): React.JSX.Element {
       </div>
       {isError ? <div className="dw-mobile-empty" role="alert">{errorMsg}</div> : null}
       {isLoading ? <div className="dw-mobile-empty">{t('Loading')}</div> : null}
+      {!isLoading && !isError && visibleServers.some(server => server.total_query_count === 0) ? <p className="dw-mobile-upstream-hint">{t('No upstream queries have been recorded yet.')}</p> : null}
       {!isLoading && !isError && visibleServers.length === 0 ? <div className="dw-mobile-empty">{t('No data returned.')}</div> : null}
       {!showFullTable && visibleServers.map((server, index) => (
         <article className="dw-mobile-data-card" key={`${server.ip}-${server.port}-${index}`}>
@@ -267,8 +275,8 @@ function TableUpstreamServers(): React.JSX.Element {
             <div><small>{t('IP')}</small><strong dir="ltr">{server.ip}:{server.port}</strong></div>
             <div><small>{t('Type')}</small><strong dir="ltr">{server.server_type}</strong></div>
             <div><small>{t('Security')}</small><strong>{server.security}</strong></div>
-            <div><small>{t('Success Rate')}</small><strong dir="ltr">{server.query_success_rate}%</strong></div>
-            <div><small>{t('Avg Time')}</small><strong dir="ltr">{server.avg_time < 0 ? 'N/A' : `${server.avg_time} ms`}</strong></div>
+            <div><small>{t('Success Rate')}</small><strong dir="ltr">{server.total_query_count === 0 ? '—' : `${server.query_success_rate}%`}</strong></div>
+            <div><small>{t('Avg Time')}</small><strong dir="ltr">{server.total_query_count === 0 ? '—' : server.avg_time < 0 ? 'N/A' : `${server.avg_time} ms`}</strong></div>
             <div><small>{t('Total Query Count')}</small><strong>{server.total_query_count.toLocaleString(i18n.language)}</strong></div>
           </div>
         </article>

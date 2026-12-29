@@ -1,6 +1,6 @@
 {
   "name": "digitalwrt-dns-ui",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "Ruilin Peng and DigitalWRT DNS contributors",
   "license": "MIT",
   "homepage": "https://github.com/Digitalvps-Ir/Digitalwrt-Dns",
@@ -18,6 +18,7 @@
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",
     "typecheck": "tsc --noEmit",
+    "test:upstreams": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/upstream-server-display.test.mjs",
     "format:write": "prettier --write \"**/*.{js,jsx,mjs,ts,tsx,mdx}\" --cache",
     "format:check": "prettier --check \"**/*.{js,jsx,mjs,ts,tsx,mdx}\" --cache"
   },

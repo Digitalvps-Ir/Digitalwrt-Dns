@@ -41,28 +41,36 @@ impl UpstreamServerInfo {
             .iter()
             .for_each(|server| {
                 let stats = server.get_server_stats();
+                let server_type = server.get_type();
                 let status = if stats.get_query_total() == 0 {
-                    "Unknown"
+                    "No upstream queries"
                 } else if server.is_server_alive() {
                     "Normal"
                 } else {
                     "Abnormal"
                 };
 
-                let security_status = server.get_server_security_status();
+                // Plain DNS has no TLS certificate to validate, even before its
+                // first socket is opened and the C API reports UNKNOWN.
+                let security_status = match server_type {
+                    DnsServerType::SERVER_UDP
+                    | DnsServerType::SERVER_TCP
+                    | DnsServerType::SERVER_MDNS => "Not Applicable".to_string(),
+                    _ => server.get_server_security_status().to_string(),
+                };
 
                 servers.push(UpstreamServerInfo {
                     host: server.get_host(),
                     ip: server.get_ip(),
                     port: server.get_port(),
-                    server_type: server.get_type(),
+                    server_type,
                     total_query_count: stats.get_query_total(),
                     total_query_recv_count: stats.get_query_recv(),
                     total_query_success: stats.get_query_success(),
                     query_success_rate: stats.get_success_rate(),
                     avg_time: stats.get_query_avg_time(),
                     status: status.to_string(),
-                    security: security_status.to_string(),
+                    security: security_status,
                 });
             });
         Ok(servers)

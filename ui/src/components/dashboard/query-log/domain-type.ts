@@ -4,6 +4,7 @@ const domainTypeMap: Record<number, string> = {
 2: "NS", //RFC 1035
 5: "CNAME", //RFC 1035
 6: "SOA", //RFC 1035 and RFC 2308
+11: "WKS", //RFC 1035
 12: "PTR", //RFC 1035
 13: "HINFO", //RFC 8482
 15: "MX", //RFC 1035 and RFC 7505

@@ -213,6 +213,21 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
 .dw-mobile-pager button { min-width: 36px; }
 .dw-mobile-pager select { min-width: 52px; }
 .dw-mobile-empty { padding: 20px; text-align: center; color: var(--mui-palette-text-secondary); font-size: 13px; }
+.dw-mobile-upstream-hint { margin: 0; color: var(--mui-palette-text-secondary); font-size: 13px; line-height: 1.7; }
+.dw-mobile-query-toolbar { display: grid; gap: 8px; min-width: 0; }
+.dw-mobile-query-search, .dw-mobile-query-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-width: 0; }
+.dw-mobile-query-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dw-mobile-query-search input { width: 100%; min-width: 0; height: 40px; padding: 0 11px; border: 1px solid var(--mui-palette-divider); border-radius: 9px; background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary); font: inherit; font-size: 13px; }
+.dw-mobile-query-toolbar button { min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--mui-palette-divider); border-radius: 9px; background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary); font: inherit; font-size: 13px; cursor: pointer; }
+.dw-mobile-query-toolbar button:hover { border-color: var(--mui-palette-primary-main); color: var(--mui-palette-primary-main); }
+.dw-mobile-query-toolbar button:disabled { opacity: .4; cursor: default; }
+.dw-mobile-query-time { grid-column: 1 / -1; }
+.dw-mobile-query-time time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.dw-mobile-query-time time span { color: var(--mui-palette-text-secondary); font-size: 12px; font-weight: 600; }
+@media (min-width: 601px) and (max-width: 900px) {
+  .dw-mobile-data-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dw-mobile-query-time { grid-column: auto; }
+}
 
 @media (max-width: 900px) {
   .dw-operations { grid-template-columns: 1fr; }

@@ -2,6 +2,22 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.1.1 UI — 2026-12-29
+
+- Explain upstreams with zero observed queries instead of showing an ambiguous
+  `Unknown` status, `0%` success and `0 ms` latency. Plain UDP/TCP/mDNS is
+  identified as having no TLS; encrypted transports retain an unmeasured
+  security state until data exists. The UI handles the currently installed API,
+  while the API source also reports these states directly for future builds.
+- Improved Query Log cards with a compact date and time, grouped search actions,
+  and the DNS WKS type label. Query Log, Clients and Upstream Servers use cards
+  on tablet widths where wide tables hid most columns.
+- Verified the built UI against synthetic data in a local browser at 320px,
+  390px, 768px, 1024px and 1440px in Persian; the 390px upstream view was
+  also checked in English. This does not prove live X28 counters or DNS health.
+- The X28 was outside the workstation's current network during this release;
+  installation and live acceptance on the router remain pending.
+
 ## Unreleased — interface typography
 
 - Replaced separate Persian and Latin dashboard fonts with self-hosted Estedad
