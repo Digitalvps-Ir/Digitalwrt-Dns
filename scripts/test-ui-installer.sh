@@ -27,6 +27,16 @@ test -f "$webroot/dashboard.html" || test -f "$webroot/dashboard/index.html"
 grep -q 'SSO helper' "$webroot/x28-luci-sso.html"
 grep -q 'previous CSS' "$webroot/_next/static/chunks/old.css"
 test -s "$webroot/.digitalwrt-current-assets"
+for subset in arabic latin; do
+  if ! compgen -G "$webroot/_next/static/media/vazirmatn-$subset-wght-normal.*.woff2" >/dev/null; then
+    echo "Missing bundled Vazirmatn $subset font" >&2
+    exit 1
+  fi
+done
+if ! grep -R -Fq 'url(../media/vazirmatn-arabic-wght-normal.' "$webroot/_next/static/chunks"; then
+  echo 'CSS does not reference the bundled Persian font' >&2
+  exit 1
+fi
 backups=("$test_dir"/.digitalwrt-backup-*)
 test "${#backups[@]}" -eq 1
 test -d "${backups[0]}"

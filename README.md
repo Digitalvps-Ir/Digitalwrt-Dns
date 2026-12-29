@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU use
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> **Current release scope:** `v1.2.0-rc16-core` is a prerelease with bounded hosts-file and local CNAME support in the independent engine. Its ARM64 package and UI archive passed local, package, and emulated ARM64 tests. Installation on the working X28 has not been verified yet. The seven independent-engine pages live inside LuCI's content and tab navigation. The old 6080 API is not active; full legacy settings, interactive PTY, full API and audit parity, long-running load, and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
+> **Current release scope:** `v1.2.0-rc17-font` updates the LuCI UI font delivery and mobile settings tabs. The independent engine package is `0.1.0-rc16`, with bounded hosts-file and local CNAME support. Its ARM64 package and UI archive passed local, package, and emulated ARM64 tests. Installation on the working X28 has not been verified yet. The seven independent-engine pages live inside LuCI's content and tab navigation. The old 6080 API is not active; full legacy settings, interactive PTY, full API and audit parity, long-running load, and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
 
 ## Start here
 

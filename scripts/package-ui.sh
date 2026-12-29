@@ -52,9 +52,9 @@ zip_path="$dist_dir/$base.zip"
 zip_temp="$dist_dir/$base.tmp.zip"
 epoch=$(cd "$repo_dir" && git log -1 --format=%ct 2>/dev/null || printf '0')
 
-tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
+tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner --exclude='./fonts' \
   -czf "$tar_path.tmp" -C "$ui_out" .
-(cd "$ui_out" && zip -q -X -r "$zip_temp" .)
+(cd "$ui_out" && zip -q -X -r "$zip_temp" . -x 'fonts/*')
 mv -- "$tar_path.tmp" "$tar_path"
 mv -- "$zip_temp" "$zip_path"
 cp -- "$repo_dir/scripts/install-ui-openwrt.sh" "$dist_dir/install-ui-openwrt.sh"
