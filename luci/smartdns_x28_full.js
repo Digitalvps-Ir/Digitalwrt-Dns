@@ -42,18 +42,16 @@ function renderFullDashboard() {
 		style: 'display:block;width:100%;height:360px;border:0;background:transparent'
 	});
 	var slot = E('div', { id: 'digitalwrt_full_dashboard', style: 'width:100%;min-width:0;margin:0' });
+	var settingsStyles = E('link', {
+		rel: 'stylesheet',
+		href: '/luci-static/resources/view/smartdns/digitalwrt-settings-v114.css'
+	});
 	var style = document.createElement('style');
 	style.textContent = [
 		'#view:has(#digitalwrt_full_dashboard) > .cbi-page-actions { position:static!important; bottom:auto!important; }',
-		'#digitalwrt_full_dashboard { overflow:hidden; }',
-		'@media (max-width: 900px) {',
-			'#view:has(#digitalwrt_full_dashboard) .cbi-tabmenu { display:grid!important; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; overflow:visible!important; }',
-			'#view:has(#digitalwrt_full_dashboard) .cbi-tabmenu > li { min-width:0; width:auto!important; margin:0!important; }',
-			'#view:has(#digitalwrt_full_dashboard) .cbi-tabmenu > li > a { display:flex; align-items:center; justify-content:center; min-height:40px; padding:7px 9px; white-space:normal!important; overflow-wrap:anywhere; text-align:center; line-height:1.4; }',
-		'}',
-		'@media (max-width: 600px) { #view:has(#digitalwrt_full_dashboard) .cbi-tabmenu { grid-template-columns:repeat(2,minmax(0,1fr)); } }'
+		'#digitalwrt_full_dashboard { overflow:hidden; }'
 	].join(' ');
-	slot.append(style, frame);
+	slot.append(style, settingsStyles, frame);
 	var sendAppearance = function () {
 		if (!frame.contentWindow) return;
 		var background = getComputedStyle(document.body).backgroundColor;
@@ -121,9 +119,9 @@ function smartdnsRenderStatus(res) {
 	var dnsmasqServer = uci.get_first('dhcp', 'dnsmasq', 'server');
 
 	if (isRunning) {
-		renderHTML += "<span style=\"color:green;font-weight:bold\">DigitalWRT DNS - " + _("RUNNING") + "</span>";
+		renderHTML += '<span class="dw-service-state is-running">DigitalWRT DNS · ' + _("RUNNING") + '</span>';
 	} else {
-		renderHTML += "<span style=\"color:red;font-weight:bold\">DigitalWRT DNS - " + _("NOT RUNNING") + "</span>";
+		renderHTML += '<span class="dw-service-state is-stopped">DigitalWRT DNS · ' + _("NOT RUNNING") + '</span>';
 		if (smartdnsEnable === '1') {
 			renderHTML += "<br /><span style=\"color:red;font-weight:bold\">" + _("Please check the system logs and check if the configuration is valid.");
 			renderHTML += "</span>";
@@ -191,16 +189,16 @@ return view.extend({
 		////////////////
 		// Basic;
 		////////////////
-		s = m.section(form.TypedSection, "smartdns", _("Settings"), _("General Settings"));
+		s = m.section(form.TypedSection, "smartdns", _("Settings"), _("Configure DNS listeners and service behavior."));
 		s.anonymous = true;
 
-		s.tab("settings", _("General Settings"));
-		s.tab("advanced", _('Advanced Settings'));
-		s.tab("seconddns", _("Second Server Settings"));
-		s.tab("dns64", _("DNS64 Server Settings"));
-		s.tab("files", _("Download Files Setting"), _("Download domain list files for domain-rule and include config files, please refresh the page after download to take effect."));
-		s.tab("proxy", _("Proxy Server Settings"));
-		s.tab("custom", _("Custom Settings"));
+		s.tab("settings", _("General"));
+		s.tab("advanced", _('Advanced'));
+		s.tab("seconddns", _("Secondary DNS"));
+		s.tab("dns64", _("DNS64"));
+		s.tab("files", _("Downloads"), _("Download domain lists and included configuration files. Refresh this page after downloading."));
+		s.tab("proxy", _("Proxy"));
+		s.tab("custom", _("Custom"));
 
 		///////////////////////////////////////
 		// Basic Settings
@@ -1053,13 +1051,13 @@ return view.extend({
 		////////////////
 		// client rules;
 		////////////////
-		s = m.section(form.TypedSection, "client-rule", _("Client Rules"), _("Client Rules Settings, can achieve parental control functionality."));
+		s = m.section(form.TypedSection, "client-rule", _("Client Rules"), _("Apply DNS policies to selected devices or addresses."));
 		s.anonymous = true;
 		s.nodescriptions = true;
 
-		s.tab("basic", _('Basic Settings'));
-		s.tab("advanced", _('Advanced Settings'));
-		s.tab("block", _("DNS Block Setting"));
+		s.tab("basic", _('Devices'));
+		s.tab("advanced", _('Advanced'));
+		s.tab("block", _("Blocklist"));
 
 		o = s.taboption("basic", form.Flag, "enabled", _("Enable"));
 		o.rmempty = false;

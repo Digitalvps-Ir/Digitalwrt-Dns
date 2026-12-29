@@ -2,6 +2,15 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.1.4 LuCI settings UI — 2026-12-29
+
+- Redesigned the native LuCI settings below the dashboard with compact tabs,
+  responsive field cards, clearer section headings and Carbon light/dark tokens.
+- Shortened tab labels and replaced repetitive descriptions for General,
+  Secondary DNS and Client Rules. DNS configuration values and behavior are unchanged.
+- Added a versioned LuCI view and stylesheet path to avoid stale browser assets.
+- The static dashboard remains at 1.1.3 and the resolver is not restarted.
+
 ## 1.1.3 UI — 2026-12-29
 
 - Resized the desktop Query Log columns for the embedded LuCI view and raised table text size.

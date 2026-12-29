@@ -1,0 +1,275 @@
+/* DigitalWRT DNS LuCI settings surface. Carbon tokens keep light/dark parity. */
+#view:has(#digitalwrt_full_dashboard) {
+  --dw-settings-line: var(--cb-border, rgba(15, 23, 42, .1));
+  --dw-settings-surface: var(--cb-card-solid, #fff);
+  --dw-settings-muted: var(--cb-text-2, #667085);
+  --dw-settings-accent: var(--cb-accent, #4f5bea);
+}
+
+#view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] {
+  box-sizing: border-box;
+  width: min(100%, 1240px);
+  margin: 24px auto 0;
+  padding: clamp(16px, 2.5vw, 28px);
+  border: 1px solid var(--dw-settings-line);
+  border-radius: 20px;
+  background: var(--cb-card, #fff);
+  box-shadow: var(--cb-shadow, 0 8px 26px rgba(15, 23, 42, .06));
+}
+
+#view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > h3 {
+  margin: 0;
+  border: 0;
+  color: var(--cb-text, #1a1f36);
+  font-size: clamp(19px, 2vw, 23px);
+  font-weight: 760;
+  line-height: 1.35;
+  letter-spacing: -.025em;
+  text-transform: none;
+}
+
+#view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-section-descr {
+  max-width: 68ch;
+  margin: 6px 0 0;
+  color: var(--dw-settings-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+#view:has(#digitalwrt_full_dashboard) #service_status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  margin-top: 16px;
+  padding: 0 14px;
+  border: 1px solid var(--dw-settings-line);
+  border-radius: 999px;
+  background: var(--dw-settings-surface);
+  font-size: 13px;
+  font-weight: 700;
+}
+#view:has(#digitalwrt_full_dashboard) .dw-service-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--cb-text, #1a1f36);
+}
+#view:has(#digitalwrt_full_dashboard) .dw-service-state::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--cb-red, #e5484d);
+}
+#view:has(#digitalwrt_full_dashboard) .dw-service-state.is-running::before {
+  background: var(--cb-green, #16a34a);
+  box-shadow: 0 0 0 4px var(--cb-green-t, rgba(22, 163, 74, .12));
+}
+
+#view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 18px 0 16px;
+  padding: 7px;
+  overflow: visible;
+  border: 1px solid var(--dw-settings-line);
+  border-radius: 14px;
+  background: var(--cb-fill-2, #f4f5f8);
+}
+#view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu > li {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu > li > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 38px;
+  width: 100%;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--dw-settings-surface);
+  color: var(--dw-settings-muted);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#view:has(#digitalwrt_full_dashboard) .cbi-tabmenu > li > a::after { display: none; }
+#view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu > li > a:hover {
+  background: var(--cb-hover, rgba(79, 91, 234, .05));
+  color: var(--cb-text, #1a1f36);
+}
+#view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu > li.cbi-tab > a {
+  background: var(--cb-accent-t, rgba(79, 91, 234, .11));
+  box-shadow: inset 0 0 0 1px var(--cb-focus, rgba(79, 91, 234, .26));
+  color: var(--cb-accent-strong, #3d49d6);
+  font-weight: 750;
+}
+#view:has(#digitalwrt_full_dashboard) .cbi-tabmenu a:focus-visible,
+#view:has(#digitalwrt_full_dashboard) .cbi-value input:focus-visible,
+#view:has(#digitalwrt_full_dashboard) .cbi-value button:focus-visible {
+  outline: 2px solid var(--dw-settings-accent);
+  outline-offset: 2px;
+}
+
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) > .cbi-section-node-tabbed > [data-tab-active="true"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) > .cbi-section-node-tabbed > [data-tab-active="true"] > .cbi-value {
+  box-sizing: border-box;
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--dw-settings-line);
+  border-radius: 14px;
+  background: var(--dw-settings-surface);
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) > .cbi-section-node-tabbed > [data-tab-active="true"] > .cbi-value[data-widget="CBI.DynamicList"],
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) > .cbi-section-node-tabbed > [data-tab-active="true"] > .cbi-value:has(textarea) {
+  grid-column: 1 / -1;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) > .cbi-section-node-tabbed > [data-tab-active="true"] > .cbi-value > .cbi-value-title {
+  display: block;
+  width: auto;
+  margin: 0 0 8px;
+  color: var(--cb-text, #1a1f36);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) > .cbi-section-node-tabbed > [data-tab-active="true"] > .cbi-value > .cbi-value-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-value-description {
+  margin-top: 8px;
+  color: var(--dw-settings-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-value input[type="text"],
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-value input[type="password"],
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-value textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--cb-border-strong, #d5dae5);
+  border-radius: 10px;
+  background: var(--cb-field, #fff);
+  color: var(--cb-text, #1a1f36);
+  font-size: 14px;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-value[data-widget="CBI.FlagValue"] {
+  position: relative;
+  min-height: 92px;
+  padding-inline-end: 83px;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-value[data-widget="CBI.FlagValue"] .cbi-checkbox {
+  position: absolute;
+  top: 16px;
+  inset-inline-end: 16px;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-dynlist .add-item {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-dynlist .add-item input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+#view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-dynlist .cbi-button-add {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 10px;
+}
+
+#view:has(#digitalwrt_full_dashboard) #cbi-smartdns-server .cbi-section-table {
+  width: 100%;
+  margin-top: 16px;
+}
+#view:has(#digitalwrt_full_dashboard) #cbi-smartdns-server .cbi-section-table-titles th {
+  color: var(--dw-settings-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+#view:has(#digitalwrt_full_dashboard) #cbi-smartdns-server .cbi-section-table-row {
+  background: var(--dw-settings-surface);
+}
+
+@media (max-width: 900px) {
+  #view:has(#digitalwrt_full_dashboard) #cbi-smartdns-server {
+    overflow-x: auto;
+  }
+  #view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu > li { width: auto; }
+  #view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu > li > a { width: 100%; }
+  #view:has(#digitalwrt_full_dashboard) #cbi-smartdns-server .cbi-section-table-row {
+    border: 1px solid var(--dw-settings-line);
+    border-radius: 14px;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 600px) {
+  #view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] {
+    margin-top: 16px;
+    padding: 16px 13px;
+    border-radius: 18px;
+  }
+  #view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-block: 14px;
+    padding: 5px;
+  }
+  #view:has(#digitalwrt_full_dashboard) .cbi-map > .cbi-section[id] > .cbi-tabmenu > li > a {
+    min-height: 36px;
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+  #view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) > .cbi-section-node-tabbed > [data-tab-active="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  #view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) > .cbi-section-node-tabbed > [data-tab-active="true"] > .cbi-value {
+    padding: 13px;
+    border-radius: 12px;
+  }
+  #view:has(#digitalwrt_full_dashboard) :is(#cbi-smartdns-smartdns, #cbi-smartdns-client-rule) .cbi-value[data-widget="CBI.FlagValue"] .cbi-checkbox {
+    top: 13px;
+    inset-inline-end: 13px;
+  }
+}

@@ -3,7 +3,7 @@
     "title": "DigitalWRT DNS",
     "action": {
       "type": "view",
-      "path": "smartdns/smartdns_x28_full_v113"
+      "path": "smartdns/smartdns_x28_full_v114"
     },
     "depends": {
       "acl": ["luci-app-smartdns"],
