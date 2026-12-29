@@ -4,6 +4,9 @@ All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin rele
 
 ## Unreleased — independent engine work
 
+- Consume the complete chunked DoH response, including bounded trailers, before
+  returning a TLS connection to the pool. A delayed-trailer fixture now checks
+  two queries reuse one connection; this was verified on the native engine only.
 - Added optional fixed-memory 24-hour/31-day query counters, independent of
   per-key history. Native, ARM64/QEMU and X28 loopback sidecar checks passed.
   The disabled `rc8` package was downgraded to `rc7` and reinstalled.

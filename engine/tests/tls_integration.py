@@ -66,10 +66,25 @@ def handle_connection(raw: socket.socket, context: ssl.SSLContext, mode: str,
                     if len(body) < length:
                         body += read_exact(connection, length - len(body))
                     payload = answer(body[:length])
-                    response = (b'HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\n'
-                                + f'Content-Length: {len(payload)}\r\nConnection: keep-alive\r\n\r\n'.encode()
-                                + payload)
-                    connection.sendall(response)
+                    if mode == 'doh_chunked':
+                        middle = len(payload) // 2
+                        chunks = (f'{middle:x}\r\n'.encode() + payload[:middle] + b'\r\n'
+                                  + f'{len(payload) - middle:x}\r\n'.encode()
+                                  + payload[middle:] + b'\r\n0\r\n\r\n')
+                        response = (b'HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\n'
+                                    b'Transfer-Encoding: chunked\r\nConnection: keep-alive\r\n\r\n'
+                                    + chunks)
+                    else:
+                        response = (b'HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\n'
+                                    + f'Content-Length: {len(payload)}\r\nConnection: keep-alive\r\n\r\n'.encode()
+                                    + payload)
+                    if mode == 'doh_chunked':
+                        # Force the final empty trailer line into a later TLS read.
+                        connection.sendall(response[:-2])
+                        time.sleep(0.05)
+                        connection.sendall(response[-2:])
+                    else:
+                        connection.sendall(response)
                 stats['queries'] += 1
                 served += 1
                 if stats.get('close_after') == served:
@@ -89,7 +104,8 @@ def engine_probe(command: list[str], mode: str, tls_port: int, ca: Path | None,
                  expected_connections: int = 1) -> None:
     listen = free_port()
     upstream = f'{host}=127.0.0.1:{tls_port}' if mode == 'dot' else f'{host}/dns-query=127.0.0.1:{tls_port}'
-    args = command + ['--listen', f'127.0.0.1:{listen}', f'--{mode}', upstream,
+    transport = 'dot' if mode == 'dot' else 'doh'
+    args = command + ['--listen', f'127.0.0.1:{listen}', f'--{transport}', upstream,
                       '--timeout-ms', '1000', '--cache-entries', '0']
     if ca:
         args += ['--tls-ca-der', str(ca)]
@@ -150,7 +166,7 @@ def main(command: list[str]) -> None:
         listeners = []
         threads = []
         try:
-            for mode in ('dot', 'doh'):
+            for mode in ('dot', 'doh', 'doh_chunked'):
                 listener = socket.socket()
                 listener.bind(('127.0.0.1', 0))
                 listener.listen(8)
@@ -172,7 +188,7 @@ def main(command: list[str]) -> None:
                 thread.join(timeout=1)
             for listener in listeners:
                 listener.close()
-    print('PASS: DoT/DoH wire answers, certificate validation and hostname rejection')
+    print('PASS: DoT/DoH wire answers, chunked keep-alive, certificate and hostname validation')
 
 
 if __name__ == '__main__':

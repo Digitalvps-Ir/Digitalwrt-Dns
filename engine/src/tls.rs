@@ -258,16 +258,25 @@ fn decode_chunked(reader: &mut impl Read) -> io::Result<Vec<u8>> {
                 io::Error::new(io::ErrorKind::InvalidData, "invalid DoH chunk length")
             })?;
         if length == 0 {
+            // The final chunk is followed by a (possibly empty) trailer block.
+            // Consume it before returning the TLS connection to the pool.
+            while !read_http_line(reader, &mut budget)?.is_empty() {}
             break;
         }
-        if result.len() + length > MAX_DNS_REPLY {
+        let Some(end) = result.len().checked_add(length) else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid DoH chunk body",
+            ));
+        };
+        if end > MAX_DNS_REPLY {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "invalid DoH chunk body",
             ));
         }
         let start = result.len();
-        result.resize(start + length, 0);
+        result.resize(end, 0);
         reader.read_exact(&mut result[start..])?;
         let mut terminator = [0; 2];
         reader.read_exact(&mut terminator)?;
