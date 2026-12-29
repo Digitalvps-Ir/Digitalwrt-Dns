@@ -2,6 +2,20 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.1.2 UI — 2026-12-29
+
+- Reworked the Clients card on narrow screens: grouped search and actions,
+  kept MAC addresses intact, and separated the last-query date and 24-hour time.
+  A client without a recorded query shows a dash instead of a 1970 date.
+- Replaced the clipped embedded dashboard tab strip with a compact native page
+  selector on phones and tablets. Desktop widths keep the full navigation tabs.
+- Wrapped the LuCI Settings tab menu into two columns on phones and three on
+  tablets inside the DigitalWRT DNS view, so all categories remain visible.
+  Updated the embedded-page version URL so browsers load the new UI after install.
+- Verified the static UI with synthetic client data at mobile, tablet and
+  desktop widths. The production X28 DU was not reachable during this work;
+  physical-router visual acceptance and installation remain pending.
+
 ## 1.1.1 UI — 2026-12-29
 
 - Explain upstreams with zero observed queries instead of showing an ambiguous

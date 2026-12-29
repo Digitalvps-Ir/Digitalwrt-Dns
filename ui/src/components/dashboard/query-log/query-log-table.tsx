@@ -742,12 +742,12 @@ function TableQueryLogs(): React.JSX.Element {
 
   return (
     <section className="dw-mobile-list dw-mobile-query-log" aria-label={t('Query Log')}>
-      <div className="dw-mobile-query-toolbar">
-        <div className="dw-mobile-query-search">
+      <div className="dw-mobile-filter-toolbar">
+        <div className="dw-mobile-filter-search">
           <input ref={mobileDomainRef} aria-label={t('Domain')} placeholder={t('Domain')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileDomain(); }} />
           <button type="button" onClick={applyMobileDomain}>{t('Search')}</button>
         </div>
-        <div className="dw-mobile-query-actions">
+        <div className="dw-mobile-filter-actions">
           <button type="button" disabled={isRefetching} onClick={() => { pageCursor.current = null; void refetch(); }}>{t('Refresh Data')}</button>
           <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
         </div>

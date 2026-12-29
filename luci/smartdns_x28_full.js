@@ -38,12 +38,21 @@ function renderFullDashboard() {
 	var origin = 'https://192.168.70.1:6080';
 	var frame = E('iframe', {
 		title: _('Full DigitalWRT DNS dashboard'),
-		src: origin + '/x28-luci-sso.html?build=1.0.0',
+		src: origin + '/x28-luci-sso.html?build=1.1.2',
 		style: 'display:block;width:100%;height:360px;border:0;background:transparent'
 	});
 	var slot = E('div', { id: 'digitalwrt_full_dashboard', style: 'width:100%;min-width:0;margin:0' });
 	var style = document.createElement('style');
-	style.textContent = '#view:has(#digitalwrt_full_dashboard) > .cbi-page-actions { position:static!important; bottom:auto!important; } #digitalwrt_full_dashboard { overflow:hidden; }';
+	style.textContent = [
+		'#view:has(#digitalwrt_full_dashboard) > .cbi-page-actions { position:static!important; bottom:auto!important; }',
+		'#digitalwrt_full_dashboard { overflow:hidden; }',
+		'@media (max-width: 900px) {',
+			'#view:has(#digitalwrt_full_dashboard) .cbi-tabmenu { display:grid!important; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; overflow:visible!important; }',
+			'#view:has(#digitalwrt_full_dashboard) .cbi-tabmenu > li { min-width:0; width:auto!important; margin:0!important; }',
+			'#view:has(#digitalwrt_full_dashboard) .cbi-tabmenu > li > a { display:flex; align-items:center; justify-content:center; min-height:40px; padding:7px 9px; white-space:normal!important; overflow-wrap:anywhere; text-align:center; line-height:1.4; }',
+		'}',
+		'@media (max-width: 600px) { #view:has(#digitalwrt_full_dashboard) .cbi-tabmenu { grid-template-columns:repeat(2,minmax(0,1fr)); } }'
+	].join(' ');
 	slot.append(style, frame);
 	var sendAppearance = function () {
 		if (!frame.contentWindow) return;

@@ -42,7 +42,7 @@ function Version(): React.JSX.Element {
         },
       }}
     >
-      DigitalWRT DNS 1.1.1<br />
+      DigitalWRT DNS 1.1.2<br />
       {t('DNS engine version')}: {serverVersion ?? '—'}
     </Typography>
   );

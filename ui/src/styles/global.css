@@ -37,6 +37,12 @@ body {
 
 html.dw-luci-embedded, html.dw-luci-embedded body { height: auto; min-height: 0; }
 html.dw-luci-embedded body { overflow-x: hidden; }
+.dw-embedded-nav-compact { display: none; }
+@media (max-width: 900px) {
+  .dw-embedded-nav-compact { display: block; padding: 8px 12px; border-bottom: 1px solid var(--mui-palette-divider); background: var(--mui-palette-background-paper); }
+  .dw-embedded-nav-compact select { width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--mui-palette-divider); border-radius: 10px; background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary); font: inherit; font-size: 14px; font-weight: 650; }
+  .dw-embedded-nav-compact select:focus-visible { outline-offset: 2px; }
+}
 
 .apexcharts-canvas > svg {
   background-color: transparent !important;
@@ -214,19 +220,25 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
 .dw-mobile-pager select { min-width: 52px; }
 .dw-mobile-empty { padding: 20px; text-align: center; color: var(--mui-palette-text-secondary); font-size: 13px; }
 .dw-mobile-upstream-hint { margin: 0; color: var(--mui-palette-text-secondary); font-size: 13px; line-height: 1.7; }
-.dw-mobile-query-toolbar { display: grid; gap: 8px; min-width: 0; }
-.dw-mobile-query-search, .dw-mobile-query-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-width: 0; }
-.dw-mobile-query-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.dw-mobile-query-search input { width: 100%; min-width: 0; height: 40px; padding: 0 11px; border: 1px solid var(--mui-palette-divider); border-radius: 9px; background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary); font: inherit; font-size: 13px; }
-.dw-mobile-query-toolbar button { min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--mui-palette-divider); border-radius: 9px; background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary); font: inherit; font-size: 13px; cursor: pointer; }
-.dw-mobile-query-toolbar button:hover { border-color: var(--mui-palette-primary-main); color: var(--mui-palette-primary-main); }
-.dw-mobile-query-toolbar button:disabled { opacity: .4; cursor: default; }
+.dw-mobile-filter-toolbar { display: grid; gap: 8px; min-width: 0; }
+.dw-mobile-filter-search, .dw-mobile-filter-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-width: 0; }
+.dw-mobile-filter-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dw-mobile-filter-search input { width: 100%; min-width: 0; height: 40px; padding: 0 11px; border: 1px solid var(--mui-palette-divider); border-radius: 9px; background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary); font: inherit; font-size: 13px; }
+.dw-mobile-filter-toolbar button { min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--mui-palette-divider); border-radius: 9px; background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary); font: inherit; font-size: 13px; cursor: pointer; }
+.dw-mobile-filter-toolbar button:hover { border-color: var(--mui-palette-primary-main); color: var(--mui-palette-primary-main); }
+.dw-mobile-filter-toolbar button:disabled { opacity: .4; cursor: default; }
 .dw-mobile-query-time { grid-column: 1 / -1; }
 .dw-mobile-query-time time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-variant-numeric: tabular-nums; }
 .dw-mobile-query-time time span { color: var(--mui-palette-text-secondary); font-size: 12px; font-weight: 600; }
+.dw-mobile-client-time { grid-column: 1 / -1; border-top: 1px solid var(--mui-palette-divider); padding-top: 10px; }
+.dw-mobile-client-time time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.dw-mobile-client-time time span { color: var(--mui-palette-text-secondary); font-size: 12px; font-weight: 600; }
+.dw-mobile-client-mac strong { overflow-wrap: normal; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (max-width: 360px) { .dw-mobile-client-mac { grid-column: 1 / -1; } }
 @media (min-width: 601px) and (max-width: 900px) {
   .dw-mobile-data-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dw-mobile-query-time { grid-column: auto; }
+  .dw-mobile-query-time, .dw-mobile-client-time { grid-column: auto; }
+  .dw-mobile-client-time { border-top: 0; padding-top: 0; }
 }
 
 @media (max-width: 900px) {

@@ -5,6 +5,7 @@ This fixture does not connect to a router and must not be used for DNS testing.
 """
 
 import json
+import re
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -43,9 +44,38 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             return
         if path == "/api/client":
             self.send_json({"client_list": [
-                {"id": 1, "client_ip": "192.168.70.222", "mac": "00:11:22:33:44:55",
-                 "hostname": "laptop", "last_query_timestamp": int(time.time() * 1000)},
+                {"id": 1, "client_ip": "127.0.0.1", "mac": "00:00:00:00:00:00",
+                 "hostname": "", "last_query_timestamp": int(time.time() * 1000)},
             ], "total_count": 1})
+            return
+        if path == "/preview/embed":
+            body = b'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe src="/dashboard/clients" title="Embedded DigitalWRT DNS"></iframe>'
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/preview/luci-tabs":
+            bridge = (ROOT.parents[1] / "luci" / "smartdns_x28_full.js").read_text()
+            match = re.search(r"style\.textContent = \[(.*?)\]\.join\(' '\);", bridge, re.S)
+            if not match:
+                self.send_error(500, "Bridge styles not found")
+                return
+            bridge_css = " ".join(re.findall(r"'([^']*)'", match.group(1)))
+            tabs = "".join(f"<li><a href='#'>{label}</a></li>" for label in (
+                "General Settings", "Advanced Settings", "Second Server Settings",
+                "DNS64 Server Settings", "Download Files Setting", "Proxy Server Settings", "Custom Settings",
+            ))
+            html = f"""<!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'>
+<style>body{{margin:0;padding:16px;font:14px sans-serif}}#view{{max-width:100%}}.cbi-tabmenu{{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;padding:0;list-style:none}}.cbi-tabmenu>li{{flex:none}}.cbi-tabmenu a{{display:block;padding:6px 14px;text-decoration:none;background:#eef;color:#334}}</style>
+<style>{bridge_css}</style><div id='view'><div id='digitalwrt_full_dashboard'></div><ul class='cbi-tabmenu'>{tabs}</ul></div>"""
+            body = html.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
             return
         if path.startswith("/api/"):
             self.send_json({})

@@ -503,23 +503,27 @@ function TableClients(): React.JSX.Element {
   if (!isMobile) return <MaterialReactTable table={table} />;
 
   return (
-    <section className="dw-mobile-list" aria-label={t('Clients')}>
-      <div className="dw-mobile-list-toolbar">
-        <input ref={mobileIpRef} aria-label={t('Client IP')} placeholder={t('Client IP')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileIp(); }} />
-        <button type="button" onClick={applyMobileIp}>{t('Search')}</button>
-        <button type="button" disabled={isRefetching} onClick={() => { pageCursor.current = null; void refetch(); }}>{t('Refresh Data')}</button>
-        <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
+    <section className="dw-mobile-list dw-mobile-clients" aria-label={t('Clients')}>
+      <div className="dw-mobile-filter-toolbar">
+        <div className="dw-mobile-filter-search">
+          <input ref={mobileIpRef} aria-label={t('Client IP')} placeholder={t('Client IP')} onKeyDown={(event) => { if (event.key === 'Enter') applyMobileIp(); }} />
+          <button type="button" onClick={applyMobileIp}>{t('Search')}</button>
+        </div>
+        <div className="dw-mobile-filter-actions">
+          <button type="button" disabled={isRefetching} onClick={() => { pageCursor.current = null; void refetch(); }}>{t('Refresh Data')}</button>
+          <button type="button" onClick={() => setShowFullTable(previous => !previous)}>{t(showFullTable ? 'Card view' : 'Full table')}</button>
+        </div>
       </div>
       {isError ? <div className="dw-mobile-empty" role="alert">{errorMsg}</div> : null}
       {isLoading ? <div className="dw-mobile-empty">{t('Loading')}</div> : null}
       {!isLoading && !isError && data.length === 0 ? <div className="dw-mobile-empty">{t('No data returned.')}</div> : null}
       {!showFullTable && data.map(client => (
-        <article className="dw-mobile-data-card" key={client.id}>
+        <article className="dw-mobile-data-card dw-mobile-client-card" key={client.id}>
           <div className="dw-mobile-data-heading"><h2 dir="ltr">{client.client_ip}</h2><span className="dw-mobile-status">#{client.id}</span></div>
           <div className="dw-mobile-data-grid">
             <div><small>{t('Host Name')}</small><strong>{client.hostname || '—'}</strong></div>
-            <div><small>{t('Mac Address')}</small><strong dir="ltr">{client.mac || '—'}</strong></div>
-            <div><small>{t('Last Query Time')}</small><strong>{new Date(client.last_query_timestamp).toLocaleString(i18n.language)}</strong></div>
+            <div className="dw-mobile-client-mac"><small>{t('Mac Address')}</small><strong dir="ltr">{client.mac || '—'}</strong></div>
+            <div className="dw-mobile-client-time"><small>{t('Last Query Time')}</small>{client.last_query_timestamp > 0 ? <time dir="ltr" dateTime={new Date(client.last_query_timestamp).toISOString()}><strong>{new Date(client.last_query_timestamp).toLocaleDateString(i18n.language)}</strong><span>{new Date(client.last_query_timestamp).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</span></time> : <strong>—</strong>}</div>
           </div>
         </article>
       ))}
