@@ -2,6 +2,19 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.2.0-rc6 bounded command console — 2026-12-29
+
+- Added a LuCI-authenticated, CSRF-checked one-shot command console without a
+  separate daemon or stored command history. Commands are limited to 2048
+  bytes, 15 seconds and 16 KiB of output; temporary script files are removed.
+- Deployed versioned v127 LuCI assets and controller with a v126 backup on the
+  tested X28. A live harmless command returned `root`; GET was 405 and POST
+  without a CSRF token was 403. No stable horizontal overflow was observed at
+  320, 390, 768 and 1280 CSS pixels.
+- This console is not an interactive PTY. Run/audit log streams and full old
+  dashboard API parity remain open. The DNS engine and its active config were
+  unchanged in this UI update.
+
 ## 1.2.0-rc5 TCP and proxy upstreams — 2026-12-29
 
 - Added dedicated DNS-over-TCP upstreams and optional unauthenticated SOCKS5 or

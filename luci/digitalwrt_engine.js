@@ -232,6 +232,33 @@ function flushCache(root) {
 		.finally(function () { button.disabled = false; });
 }
 
+function runCommand(root) {
+	var button = root.querySelector('#dw-engine-command-run');
+	var state = root.querySelector('#dw-engine-command-state');
+	var output = root.querySelector('#dw-engine-command-output');
+	var command = root.querySelector('#dw-engine-command').value;
+	if (!command.trim() || command.length > 2048 || !L.env.token) {
+		setText(state, 'فرمان یا نشست مدیریتی معتبر نیست');
+		return Promise.resolve();
+	}
+	button.disabled = true;
+	setText(state, 'در حال اجرا…');
+	return fetch(apiBase + 'terminal', {
+		method: 'POST', credentials: 'same-origin', cache: 'no-store',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+		body: new URLSearchParams({ token: L.env.token, command: command }).toString()
+	}).then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
+		.then(function (result) {
+			if (result.ok && typeof result.data.output === 'string') {
+				setText(output, result.data.output || 'فرمان خروجی متنی نداشت');
+				setText(state, result.data.truncated ? 'خروجی پس از ۱۶ KiB کوتاه شد' : 'اجرا پایان یافت');
+				return;
+			}
+			setText(state, result.data.error === 'command_in_progress' ? 'فرمان دیگری در حال اجراست' : 'اجرای فرمان ممکن نشد');
+		}).catch(function () { setText(state, 'ارتباط هنگام اجرای فرمان قطع شد'); })
+		.finally(function () { button.disabled = false; });
+}
+
 function update(root) {
 	if (root._dwUpdating) return root._dwUpdating;
 	root._dwUpdating = Promise.allSettled([read('status'), read('metrics'), read('upstreams'), read('queries')]).then(function (results) {
@@ -285,7 +312,7 @@ return view.extend({
 	load: function () { return Promise.resolve(); },
 	render: function () {
 		var root = E('main', { id: 'digitalwrt-engine-view', dir: 'rtl' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v126.css' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v127.css' }),
 			E('header', { class: 'dw-hero' }, [
 				E('div', {}, [E('span', { class: 'dw-eyebrow' }, 'DIGITALWRT / DNS'), E('h1', {}, 'کنترل DNS شبکه'), E('p', {}, 'نمای زندهٔ هستهٔ مستقل روی مودم X28 DU')]),
 				E('div', { class: 'dw-hero-side' }, [E('span', { id: 'dw-engine-state' }, 'در حال بررسی…'), E('small', { id: 'dw-engine-version' }, '—')])
@@ -314,6 +341,14 @@ return view.extend({
 				E('textarea', { id: 'dw-engine-config', class: 'dw-config-editor', dir: 'ltr', spellcheck: 'false', 'aria-label': 'پیکربندی هستهٔ DNS' }),
 				E('div', { class: 'dw-config-actions' }, [E('button', { id: 'dw-engine-config-save', type: 'button' }, 'اعتبارسنجی و ذخیره'), E('span', { id: 'dw-engine-config-state', role: 'status' }, 'در حال خواندن…')])
 			]),
+			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '05 / ابزار'), E('h2', {}, 'کنسول فرمان')]), E('span', {}, 'فقط فرمان‌های کوتاه و غیرتعاملی')]),
+				E('p', { class: 'dw-config-help' }, 'فرمان با دسترسی مدیر مودم اجرا می‌شود. زمان اجرا حداکثر ۱۵ ثانیه و خروجی حداکثر ۱۶ KiB است؛ تاریخچه ذخیره نمی‌شود.'),
+				E('div', { class: 'dw-console' }, [
+					E('div', { class: 'dw-console-bar' }, [E('span', { class: 'dw-console-dot' }), E('strong', {}, 'DigitalWRT DNS / shell'), E('span', { id: 'dw-engine-command-state', role: 'status' }, 'آماده')]),
+					E('pre', { id: 'dw-engine-command-output', class: 'dw-console-output', dir: 'ltr', 'aria-live': 'polite' }, 'خروجی فرمان اینجا نمایش داده می‌شود'),
+					E('div', { class: 'dw-console-input' }, [E('span', { 'aria-hidden': 'true' }, '$'), E('textarea', { id: 'dw-engine-command', rows: 1, maxlength: 2048, dir: 'ltr', spellcheck: 'false', 'aria-label': 'فرمان شل مودم', placeholder: 'id -un' }), E('button', { id: 'dw-engine-command-run', type: 'button' }, 'اجرا')])
+				])
+			]),
 			E('p', { class: 'dw-footnote' }, 'این داده‌ها از API مستقل هسته و با نشست مدیریتی LuCI دریافت می‌شوند')
 		]);
 		update(root);
@@ -321,6 +356,13 @@ return view.extend({
 		loadConfig(root);
 		root.querySelector('#dw-engine-config-save').addEventListener('click', function () { saveConfig(root); });
 		root.querySelector('#dw-engine-cache-flush').addEventListener('click', function () { flushCache(root); });
+		root.querySelector('#dw-engine-command-run').addEventListener('click', function () { runCommand(root); });
+		root.querySelector('#dw-engine-command').addEventListener('keydown', function (event) {
+			if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+				event.preventDefault();
+				runCommand(root);
+			}
+		});
 		root.querySelector('#dw-engine-query-filter').addEventListener('input', function (event) {
 			var term = event.target.value.trim().toLowerCase();
 			updateQueries(root.querySelector('#dw-engine-queries'), (root._dwQueries || []).filter(function (item) {

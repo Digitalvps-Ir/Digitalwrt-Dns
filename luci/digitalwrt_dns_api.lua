@@ -8,6 +8,7 @@ local json = require "luci.jsonc"
 local config_path = "/etc/digitalwrt-dns/engine.conf"
 local backup_path = "/root/digitalwrt-dns-cutover/engine-pre-ui-save.conf"
 local lock_path = "/var/run/digitalwrt-dns-config-save.lock"
+local terminal_lock = "/var/run/digitalwrt-dns-command.lock"
 
 local routes = {
     status = "/v1/status",
@@ -119,10 +120,48 @@ local function cache_flush()
     return respond(200, "OK", json.stringify({ cleared = result.cleared }))
 end
 
+local function terminal_run()
+    if http.getenv("REQUEST_METHOD") ~= "POST" then
+        return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
+    end
+    if not require("luci.dispatcher").test_post_security() then return end
+    local command = http.formvalue("command")
+    if type(command) ~= "string" or #command < 1 or #command > 2048 or command:find("%z") then
+        return respond(400, "Bad Request", '{"error":"invalid_command_size"}')
+    end
+    if os.execute("/bin/mkdir " .. terminal_lock .. " 2>/dev/null") ~= 0 then
+        return respond(409, "Conflict", '{"error":"command_in_progress"}')
+    end
+    local function finish(code, reason, body)
+        os.execute("/bin/rmdir " .. terminal_lock .. " 2>/dev/null")
+        return respond(code, reason, body)
+    end
+    local temp = util.exec("/bin/mktemp /tmp/.digitalwrt-command.XXXXXX 2>/dev/null")
+    temp = temp and temp:match("^(/tmp/%.digitalwrt%-command%.[%w]+)%s*$")
+    if not temp or not file_write(temp, command .. "\n") then
+        if temp then os.remove(temp) end
+        return finish(503, "Service Unavailable", '{"error":"command_staging_failed"}')
+    end
+    os.execute("/bin/chmod 600 " .. temp)
+    local output = util.exec("/usr/bin/timeout 15 /bin/sh " .. temp .. " 2>&1 | /usr/bin/timeout 17 /usr/bin/head -c 16384")
+    os.remove(temp)
+    if type(output) ~= "string" then
+        return finish(503, "Service Unavailable", '{"error":"command_failed"}')
+    end
+    local truncated = #output >= 16384
+    output = output:gsub("[%z\1-\8\11\12\14-\31]", "")
+    local ok, body = pcall(json.stringify, { output = output, truncated = truncated })
+    if not ok or not body then
+        return finish(503, "Service Unavailable", '{"error":"command_output_invalid"}')
+    end
+    return finish(200, "OK", body)
+end
+
 function read(kind)
     if kind == "config" then return config_read() end
     if kind == "config-save" then return config_save() end
     if kind == "cache-flush" then return cache_flush() end
+    if kind == "terminal" then return terminal_run() end
     local code, reason, body
     if http.getenv("REQUEST_METHOD") ~= "GET" then
         code, reason, body = 405, "Method Not Allowed", '{"error":"method_not_allowed"}'

@@ -6,12 +6,17 @@ local method = "GET"
 local command
 local upstream_body = '{"ok":true}'
 local allow_post = false
+local submitted_command = ""
 
 package.preload["luci.http"] = function()
     return {
         getenv = function(name)
             assert(name == "REQUEST_METHOD")
             return method
+        end,
+        formvalue = function(name)
+            assert(name == "command")
+            return submitted_command
         end,
         status = function(code, reason)
             response.code, response.reason = code, reason
@@ -31,6 +36,12 @@ package.preload["luci.util"] = function()
     return {
         exec = function(value)
             command = value
+            if value:find("^/bin/mktemp /tmp/%.digitalwrt%-command%.") then
+                return "/tmp/.digitalwrt-command.MOCKTEST\n"
+            end
+            if value:find("^/usr/bin/timeout 15 /bin/sh /tmp/%.digitalwrt%-command%.") then
+                return "mock command output"
+            end
             return upstream_body
         end,
     }
@@ -46,6 +57,7 @@ package.preload["luci.jsonc"] = function()
         end,
         stringify = function(value)
             if value.cleared then return '{"cleared":' .. value.cleared .. '}' end
+            if value.output then return '{"output":"' .. value.output .. '","truncated":false}' end
             return '{"config":"mock"}'
         end,
     }
@@ -96,6 +108,21 @@ controller.read("cache-flush")
 assert(response.code == 200 and response.body == '{"cleared":3}')
 assert(command == "/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 --post-data='' http://127.0.0.1:16081/v1/cache/flush 2>/dev/null")
 allow_post = false
+method, response, command = "GET", {}, nil
+controller.read("terminal")
+assert(response.code == 405 and command == nil)
+method, response, command = "POST", {}, nil
+controller.read("terminal")
+assert(response.code == nil and command == nil)
+allow_post, response, submitted_command = true, {}, ""
+controller.read("terminal")
+assert(response.code == 400 and response.body == '{"error":"invalid_command_size"}')
+response, command, submitted_command = {}, nil, "id -un"
+controller.read("terminal")
+assert(response.code == 200 and response.body == '{"output":"mock command output","truncated":false}')
+assert(command == "/usr/bin/timeout 15 /bin/sh /tmp/.digitalwrt-command.MOCKTEST 2>&1 | /usr/bin/timeout 17 /usr/bin/head -c 16384")
+assert(io.open("/tmp/.digitalwrt-command.MOCKTEST", "rb") == nil)
+allow_post = false
 method, response, command = "POST", {}, nil
 controller.read("status")
 assert(response.code == 405 and command == nil)
@@ -105,4 +132,4 @@ assert(response.code == 503 and response.body == '{"error":"engine_offline"}')
 response, upstream_body = {}, string.rep("x", 65537)
 controller.read("status")
 assert(response.code == 503)
-print("luci-engine-api: 8 data routes, config read, cache flush CSRF, method, allowlist and size checks passed")
+print("luci-engine-api: 8 data routes, config read, cache flush and bounded terminal CSRF/method checks passed")
