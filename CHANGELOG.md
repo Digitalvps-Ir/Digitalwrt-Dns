@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-rc10 latest embedded dashboard layout — 2026-12-29
+
+- Corrected the rc9 restoration to use the last embedded layout: navigation tabs across the top on desktop and mobile, with the active tab scrolled into view.
+- Restored the redesigned Xterm console appearance and the log console controls. Both use the independent engine's authenticated LuCI bridge; commands remain bounded and noninteractive, and log events remain memory-only.
+- Reused the richer overview layout with a sampled query rate, sparkline, cache meter and summary cards. Verified the X28 live route, terminal `id -un`, log navigation, DNS resolution and responsive widths.
+
 ## 1.2.0-rc9 restored dashboard shell — 2026-12-29
 
 - Restored the previous DigitalWRT DNS navigation and dashboard shell on the tested X28 DU, with new independent-engine pages for status, queries, upstreams, clients, logs, terminal and settings.

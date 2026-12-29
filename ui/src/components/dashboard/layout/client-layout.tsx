@@ -17,20 +17,27 @@ interface LayoutProps {
 }
 
 export default function ClientLayout({ children }: LayoutProps): React.JSX.Element {
+  const engineMode = process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1';
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useTranslation();
   const { setColorScheme } = useColorScheme();
-  const [embedded, setEmbedded] = React.useState(false);
+  const [embedded, setEmbedded] = React.useState(engineMode);
   const active = navItems.find((item) => isNavItemActive({ ...item, pathname }));
   const pageTitle = t(active?.title ?? 'Dashboard');
 
   React.useEffect(() => {
-    const active = window.sessionStorage.getItem('digitalwrt-luci-embed') === '1' && window.parent !== window;
+    const active = window.parent !== window && (engineMode || window.sessionStorage.getItem('digitalwrt-luci-embed') === '1');
     document.documentElement.classList.toggle('dw-luci-embedded', active);
     setEmbedded(active);
     return () => { document.documentElement.classList.remove('dw-luci-embedded'); };
-  }, []);
+  }, [engineMode]);
+
+  React.useEffect(() => {
+    if (!embedded || !engineMode) return;
+    const activeTab = document.querySelector<HTMLElement>('.dw-engine-top-nav [aria-current="page"]');
+    activeTab?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [embedded, engineMode, pathname]);
 
   React.useEffect(() => {
     if (!embedded) return;
@@ -75,12 +82,12 @@ export default function ClientLayout({ children }: LayoutProps): React.JSX.Eleme
       <Box sx={{ display: 'flex', flex: '1 1 auto', flexDirection: 'column', paddingInlineStart: embedded ? 0 : { lg: 'var(--SideNav-width)' } }}>
         {embedded ? (
           <>
-            <Box component="nav" className="dw-embedded-nav-compact" aria-label={t('DigitalWRT DNS navigation')}>
+            {!engineMode && <Box component="nav" className="dw-embedded-nav-compact" aria-label={t('DigitalWRT DNS navigation')}>
               <select aria-label={t('DigitalWRT DNS navigation')} value={pathname} onChange={(event) => router.push(event.currentTarget.value)}>
                 {navItems.map((item) => <option key={item.key} value={item.href}>{t(item.title)}</option>)}
               </select>
-            </Box>
-            <Box component="nav" aria-label={t('DigitalWRT DNS navigation')} sx={{ display: 'flex', '@media (max-width: 900px)': { display: 'none' }, gap: 0.5, overflowX: 'auto', scrollbarWidth: 'thin', px: { xs: 1, md: 2 }, py: 1, borderBottom: '1px solid var(--mui-palette-divider)', bgcolor: 'var(--mui-palette-background-paper)' }}>
+            </Box>}
+            <Box component="nav" className={engineMode ? 'dw-engine-top-nav' : undefined} aria-label={t('DigitalWRT DNS navigation')} sx={{ display: 'flex', ...(engineMode ? {} : { '@media (max-width: 900px)': { display: 'none' } }), gap: 0.5, overflowX: 'auto', scrollbarWidth: 'thin', px: { xs: 1, md: 2 }, py: 1, borderBottom: '1px solid var(--mui-palette-divider)', bgcolor: 'var(--mui-palette-background-paper)' }}>
               {navItems.map((item) => (
                 <Box key={item.key} component={Link} href={item.href} aria-current={isNavItemActive({ ...item, pathname }) ? 'page' : undefined}
                   sx={{ flex: '0 0 auto', px: 1.5, py: 0.8, borderRadius: 1.5, textDecoration: 'none', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 600, color: isNavItemActive({ ...item, pathname }) ? '#d34f3e' : 'var(--mui-palette-text-secondary)', bgcolor: isNavItemActive({ ...item, pathname }) ? 'rgba(243,107,87,.1)' : 'transparent' }}>

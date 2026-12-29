@@ -297,6 +297,9 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
 @media (max-width: 600px) { .dw-terminal-page { min-height: 68vh; border-radius: 12px; } .dw-terminal-header { padding: 14px; } .dw-terminal-screen { min-height: 380px; padding: 10px; } }
 
 /* Independent engine data inside the original DigitalWRT dashboard shell. */
+.dw-engine-top-nav { position: sticky; top: 0; z-index: 20; scroll-snap-type: x proximity; }
+.dw-engine-top-nav a { scroll-snap-align: start; }
+.dw-engine-log-source { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid #51627b; border-radius: 9px; background: #1d2b40; color: #d7e4f4; font-size: 13px; }
 .dw-engine-shell { width: 100%; max-width: 1520px; margin-inline: auto; font-size: 13px; }
 .dw-engine-shell h1, .dw-engine-shell h2 { font-family: inherit; letter-spacing: 0; }
 .dw-engine-shell .dw-operations h1 { font-size: clamp(22px, 2.2vw, 29px); }
@@ -341,6 +344,9 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
 .dw-engine-notice { margin: 12px 0; padding: 10px 13px; border: 1px solid var(--mui-palette-divider); border-radius: 9px; background: var(--mui-palette-background-level1); }
 @media (max-width: 900px) { .dw-engine-grid { grid-template-columns: minmax(0, 1fr); } .dw-engine-panel { padding: 15px; } .dw-engine-log > div { grid-template-columns: minmax(0, 1fr); gap: 1px; } }
 @media (max-width: 600px) {
+  .dw-engine-top-nav { padding-inline: 8px; gap: 2px; }
+  .dw-engine-top-nav a { font-size: 12px; padding: 7px 10px; }
+  .dw-log-shell .dw-console-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dw-engine-shell { font-size: 12px; }
   .dw-engine-panel h1 { font-size: 17px; }
   .dw-engine-panel h2 { font-size: 15px; }
