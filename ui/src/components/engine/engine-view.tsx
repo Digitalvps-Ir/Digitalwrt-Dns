@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { latinDigitLocale } from '@/lib/latin-digit-locale';
 import { EngineLog } from './engine-log';
-import { EngineTerminal } from './engine-terminal';
+import { WebTerminal } from '@/components/dashboard/term/terminal';
 
 const apiBase = '/cgi-bin/luci/admin/services/digitalwrt-dns-api/';
 const number = new Intl.NumberFormat(latinDigitLocale('fa-IR'));
@@ -181,7 +181,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
     {tab === 'upstream-servers' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>سرورهای بالادستی</h1><span>{number.format(snapshot.upstreams?.length || 0)} سرور</span></div><div className="dw-engine-grid">{(snapshot.upstreams || []).map((item, index) => <article className="dw-engine-upstream" key={`${item.transport}-${item.address}-${index}`}><div><bdi dir="ltr">{item.address}</bdi><span>{item.last_error && item.last_error !== 'none' ? 'دارای خطا' : 'پاسخ‌گو'}</span></div><small>{item.transport} · موفق {number.format(item.successes)} · خطا {number.format(item.failures)}</small></article>)}</div></section> : null}
     {tab === 'clients' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>کلاینت‌ها</h1><span>شمار تقریبی درخواست‌ها</span></div><div className="dw-engine-table-scroll"><table><thead><tr><th>کلاینت</th><th>درخواست‌ها</th><th>خطای برآورد</th></tr></thead><tbody>{(snapshot.clients || []).map(item => <tr key={item.client}><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="درخواست‌ها">{number.format(item.queries)}</td><td data-label="خطای برآورد">{number.format(item.error)}</td></tr>)}</tbody></table></div></section> : null}
     {tab === 'log' ? <EngineLog events={snapshot.events || []} paused={paused} busy={busy || !token} onPause={() => setPaused(!paused)} onRefresh={() => void refresh()} onClear={() => void operate('log-clear')} /> : null}
-    {tab === 'term' ? <EngineTerminal execute={execute} /> : null}
+    {tab === 'term' ? <WebTerminal execute={execute} /> : null}
     {tab === 'settings' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>تنظیمات هسته</h1><span>اعتبارسنجی و بازگشت خودکار</span></div><p>پیکربندی فعال هستهٔ مستقل را ویرایش کنید. هنگام ذخیره، اعتبارسنجی و آزمون راه‌اندازی انجام می‌شود.</p><textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => { setConfig(event.target.value); setConfigDirty(true); }} /><div className="dw-engine-toolbar"><button type="button" disabled={busy || !token || !configDirty} onClick={() => void operate('config-save', { config })}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy || !token} onClick={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }}>پاک‌سازی کش</button></div></section> : null}
     {message ? <p className="dw-engine-notice" role="status">{message}</p> : null}
   </div>;

@@ -300,6 +300,8 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
 .dw-engine-top-nav { position: sticky; top: 0; z-index: 20; scroll-snap-type: x proximity; }
 .dw-engine-top-nav a { scroll-snap-align: start; }
 .dw-engine-log-source { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid #51627b; border-radius: 9px; background: #1d2b40; color: #d7e4f4; font-size: 13px; }
+.dw-engine-shell .dw-terminal-page { height: calc(100dvh - 94px); min-height: min(480px, calc(100dvh - 94px)); max-height: 760px; }
+.dw-engine-shell .dw-terminal-screen { height: 0; min-height: 0; flex: 1 1 0%; overflow: hidden; }
 .dw-engine-shell { width: 100%; max-width: 1520px; margin-inline: auto; font-size: 13px; }
 .dw-engine-shell h1, .dw-engine-shell h2 { font-family: inherit; letter-spacing: 0; }
 .dw-engine-shell .dw-operations h1 { font-size: clamp(22px, 2.2vw, 29px); }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-rc11 terminal height and historical component — 2026-12-29
+
+- Identified the exact pre-cutover UI: static dashboard 1.1.3 plus LuCI integration 1.1.4. The independent engine cannot serve the old 6080 API without an adapter.
+- Reused the original WebTerminal component with a LuCI command adapter, preserving its start/disconnect controls and Xterm styling.
+- Bounded the Xterm container to the viewport to stop a ResizeObserver/FitAddon growth loop. Live browser checks with 200 output lines and reconnects kept the document height bounded; DNS service stayed active.
+
 ## 1.2.0-rc10 latest embedded dashboard layout — 2026-12-29
 
 - Corrected the rc9 restoration to use the last embedded layout: navigation tabs across the top on desktop and mobile, with the active tab scrolled into view.

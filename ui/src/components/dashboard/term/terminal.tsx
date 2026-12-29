@@ -9,17 +9,23 @@ import '@xterm/xterm/css/xterm.css';
 
 type SessionState = 'idle' | 'connecting' | 'connected' | 'closed';
 
-export function WebTerminal(): React.JSX.Element {
+export function WebTerminal({ execute }: { execute?: (command: string) => Promise<string> } = {}): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const isPersian = i18n.language.startsWith('fa');
   const hostRef = React.useRef<HTMLDivElement>(null);
   const terminalRef = React.useRef<Terminal | null>(null);
   const socketRef = React.useRef<WebSocket | null>(null);
+  const commandCleanupRef = React.useRef<(() => void) | null>(null);
+  const executeRef = React.useRef(execute);
   const [state, setState] = React.useState<SessionState>('idle');
+
+  React.useEffect(() => { executeRef.current = execute; }, [execute]);
 
   const disconnect = React.useCallback(() => {
     socketRef.current?.close();
     socketRef.current = null;
+    commandCleanupRef.current?.();
+    commandCleanupRef.current = null;
     terminalRef.current?.dispose();
     terminalRef.current = null;
     setState('closed');
@@ -27,6 +33,7 @@ export function WebTerminal(): React.JSX.Element {
 
   React.useEffect(() => () => {
     socketRef.current?.close();
+    commandCleanupRef.current?.();
     terminalRef.current?.dispose();
   }, []);
 
@@ -47,6 +54,67 @@ export function WebTerminal(): React.JSX.Element {
     terminal.loadAddon(fit);
     terminal.open(hostRef.current);
     terminalRef.current = terminal;
+
+    if (execute) {
+      fit.fit();
+      const observer = new ResizeObserver(() => fit.fit());
+      observer.observe(hostRef.current);
+      const prompt = 'root@x28:~# ';
+      let command = '';
+      let running = false;
+      let disposed = false;
+      const history: string[] = [];
+      let historyIndex = 0;
+      terminal.writeln('DigitalWRT DNS  /  X28');
+      terminal.writeln('Short commands only. 15s timeout. 16 KiB output limit.');
+      terminal.write(`\r\n${prompt}`);
+      const replaceCommand = (next: string): void => {
+        terminal.write('\r\u001B[2K' + prompt + next);
+        command = next;
+      };
+      const run = async (value: string): Promise<void> => {
+        running = true;
+        try {
+          const output = await executeRef.current?.(value) || '';
+          if (disposed) return;
+          const normalized = output.replaceAll(/\r?\n/g, '\r\n');
+          if (normalized) terminal.write(normalized);
+          if (!normalized.endsWith('\r\n')) terminal.write('\r\n');
+        } catch (error) {
+          if (disposed) return;
+          terminal.writeln(`ERROR: ${error instanceof Error ? error.message : 'Command failed'}`);
+        } finally {
+          running = false;
+          if (!disposed) terminal.write(prompt);
+        }
+      };
+      const input = terminal.onData(data => {
+        if (running) return;
+        if (data === '\u001B[A' || data === '\u001B[B') {
+          historyIndex = Math.max(0, Math.min(history.length, historyIndex + (data === '\u001B[A' ? -1 : 1)));
+          replaceCommand(history[historyIndex] || '');
+          return;
+        }
+        for (const char of data) {
+          if (char === '\r' || char === '\n') {
+            terminal.write('\r\n');
+            const value = command.trim();
+            command = '';
+            if (value) { history.push(value); historyIndex = history.length; void run(value); }
+            else terminal.write(prompt);
+          } else if (char === '\u007F') {
+            if (command.length > 0) replaceCommand(command.slice(0, -1));
+          } else if (char >= ' ' && command.length < 2048) {
+            command += char;
+            terminal.write(char);
+          }
+        }
+      });
+      commandCleanupRef.current = () => { disposed = true; observer.disconnect(); input.dispose(); };
+      setState('connected');
+      terminal.focus();
+      return;
+    }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(`${protocol}//${window.location.host}/api/tool/term`);
@@ -89,7 +157,7 @@ export function WebTerminal(): React.JSX.Element {
     socket.onerror = () => {
       terminal.writeln('\r\nConnection failed. Check terminal access in the router settings.');
     };
-  }, []);
+  }, [execute]);
 
   return (
     <section className="dw-terminal-page" aria-label={t('Terminal')}>
@@ -97,7 +165,7 @@ export function WebTerminal(): React.JSX.Element {
         <div>
           <p>DigitalWRT DNS / SECURE SHELL</p>
           <h1>{t('Terminal')}</h1>
-          <span>{isPersian ? 'ورود حساب سیستم برای اجرای فرمان لازم است' : 'System login is required before running commands'}</span>
+          <span>{execute ? (isPersian ? 'فرمان‌های کوتاه با نشست LuCI اجرا می‌شوند' : 'Short commands run through the LuCI session') : (isPersian ? 'ورود حساب سیستم برای اجرای فرمان لازم است' : 'System login is required before running commands')}</span>
         </div>
         <div className="dw-terminal-actions">
           <span className={`dw-terminal-state dw-terminal-state-${state}`} role="status">
