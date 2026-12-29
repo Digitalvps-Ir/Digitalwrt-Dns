@@ -1505,97 +1505,109 @@
   "digitalwrt_engine_directives": [
     {
       "name": "listen",
-      "source": "engine/src/main.rs:314"
+      "source": "engine/src/main.rs:333"
     },
     {
       "name": "listen-extra",
-      "source": "engine/src/main.rs:315"
-    },
-    {
-      "name": "upstream",
-      "source": "engine/src/main.rs:318"
-    },
-    {
-      "name": "dot",
-      "source": "engine/src/main.rs:321"
-    },
-    {
-      "name": "doh",
-      "source": "engine/src/main.rs:322"
-    },
-    {
-      "name": "tls-ca-der",
-      "source": "engine/src/main.rs:323"
-    },
-    {
-      "name": "workers",
-      "source": "engine/src/main.rs:324"
-    },
-    {
-      "name": "cache-entries",
-      "source": "engine/src/main.rs:325"
-    },
-    {
-      "name": "query-log-entries",
-      "source": "engine/src/main.rs:328"
-    },
-    {
-      "name": "analytics-entries",
-      "source": "engine/src/main.rs:331"
-    },
-    {
-      "name": "time-buckets",
       "source": "engine/src/main.rs:334"
     },
     {
-      "name": "timeout-ms",
-      "source": "engine/src/main.rs:341"
+      "name": "upstream",
+      "source": "engine/src/main.rs:337"
     },
     {
-      "name": "address",
-      "source": "engine/src/main.rs:344"
+      "name": "tcp-upstream",
+      "source": "engine/src/main.rs:340"
     },
     {
-      "name": "block",
-      "source": "engine/src/main.rs:352"
+      "name": "proxy-socks5",
+      "source": "engine/src/main.rs:343"
     },
     {
-      "name": "block-file",
-      "source": "engine/src/main.rs:353"
+      "name": "proxy-http",
+      "source": "engine/src/main.rs:351"
     },
     {
-      "name": "retry-servfail",
+      "name": "dot",
+      "source": "engine/src/main.rs:359"
+    },
+    {
+      "name": "doh",
+      "source": "engine/src/main.rs:360"
+    },
+    {
+      "name": "tls-ca-der",
+      "source": "engine/src/main.rs:361"
+    },
+    {
+      "name": "workers",
+      "source": "engine/src/main.rs:362"
+    },
+    {
+      "name": "cache-entries",
+      "source": "engine/src/main.rs:363"
+    },
+    {
+      "name": "query-log-entries",
+      "source": "engine/src/main.rs:366"
+    },
+    {
+      "name": "analytics-entries",
+      "source": "engine/src/main.rs:369"
+    },
+    {
+      "name": "time-buckets",
       "source": "engine/src/main.rs:372"
     },
     {
-      "name": "ttl-min",
+      "name": "timeout-ms",
       "source": "engine/src/main.rs:379"
     },
     {
-      "name": "serve-stale-seconds",
-      "source": "engine/src/main.rs:380"
+      "name": "address",
+      "source": "engine/src/main.rs:382"
     },
     {
-      "name": "stale-refresh",
-      "source": "engine/src/main.rs:383"
-    },
-    {
-      "name": "control-listen",
+      "name": "block",
       "source": "engine/src/main.rs:390"
     },
     {
+      "name": "block-file",
+      "source": "engine/src/main.rs:391"
+    },
+    {
+      "name": "retry-servfail",
+      "source": "engine/src/main.rs:410"
+    },
+    {
+      "name": "ttl-min",
+      "source": "engine/src/main.rs:417"
+    },
+    {
+      "name": "serve-stale-seconds",
+      "source": "engine/src/main.rs:418"
+    },
+    {
+      "name": "stale-refresh",
+      "source": "engine/src/main.rs:421"
+    },
+    {
+      "name": "control-listen",
+      "source": "engine/src/main.rs:428"
+    },
+    {
       "name": "cache-file",
-      "source": "engine/src/main.rs:393"
+      "source": "engine/src/main.rs:431"
     },
     {
       "name": "cache-checkpoint-seconds",
-      "source": "engine/src/main.rs:394"
+      "source": "engine/src/main.rs:432"
     }
   ],
   "counts": {
     "core_directives": 114,
     "luci_fields": 145,
     "web_api_routes": 34,
-    "digitalwrt_engine_directives": 22
+    "digitalwrt_engine_directives": 25
   }
 }

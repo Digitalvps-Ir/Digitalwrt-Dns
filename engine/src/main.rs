@@ -1,6 +1,8 @@
+mod proxy;
 mod tls;
 mod wire;
 
+use proxy::Proxy;
 use rustls::ClientConfig;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
@@ -24,6 +26,7 @@ struct Config {
     listen: SocketAddr,
     extra_listens: Vec<SocketAddr>,
     upstreams: Vec<Upstream>,
+    proxy: Option<Proxy>,
     workers: usize,
     cache_entries: usize,
     timeout: Duration,
@@ -43,7 +46,8 @@ struct Config {
 
 #[derive(Clone)]
 enum Upstream {
-    Plain(SocketAddr),
+    Udp(SocketAddr),
+    Tcp(SocketAddr),
     Dot {
         address: SocketAddr,
         host: String,
@@ -58,9 +62,10 @@ enum Upstream {
 impl Upstream {
     fn address(&self) -> SocketAddr {
         match self {
-            Self::Plain(address) | Self::Dot { address, .. } | Self::Doh { address, .. } => {
-                *address
-            }
+            Self::Udp(address)
+            | Self::Tcp(address)
+            | Self::Dot { address, .. }
+            | Self::Doh { address, .. } => *address,
         }
     }
 
@@ -215,6 +220,7 @@ impl Config {
             listen: "127.0.0.1:5353".parse().unwrap(),
             extra_listens: Vec::new(),
             upstreams: Vec::new(),
+            proxy: None,
             workers: 4,
             cache_entries: 512,
             timeout: Duration::from_millis(1500),
@@ -260,6 +266,19 @@ impl Config {
                 upstream.address() == config.listen
                     || config.extra_listens.contains(&upstream.address())
             })
+            || config.proxy.is_some_and(|proxy| {
+                proxy.address() == config.listen
+                    || config.extra_listens.contains(&proxy.address())
+                    || config.control_listen == Some(proxy.address())
+                    || config
+                        .upstreams
+                        .iter()
+                        .any(|upstream| upstream.address() == proxy.address())
+                    || config
+                        .upstreams
+                        .iter()
+                        .any(|upstream| matches!(upstream, Upstream::Udp(_)))
+            })
             || config.ttl_min > 3_600
             || config.stale_seconds > 3_600
             || (config.stale_refresh && config.stale_seconds == 0)
@@ -271,7 +290,7 @@ impl Config {
             || !(1..=3_600).contains(&config.cache_checkpoint_seconds)
         {
             return Err(
-                "specify --upstream IP:port; workers 1..32, cache 0..16384, timeout 50..30000ms"
+                "specify a DNS upstream; proxy requires TCP/DoT/DoH only; workers 1..32, cache 0..16384, timeout 50..30000ms"
                     .into(),
             );
         }
@@ -315,9 +334,28 @@ impl Config {
             "--listen-extra" => self
                 .extra_listens
                 .push(value.parse().map_err(|_| "invalid extra listen address")?),
-            "--upstream" => self.upstreams.push(Upstream::Plain(
+            "--upstream" => self.upstreams.push(Upstream::Udp(
                 value.parse().map_err(|_| "invalid upstream address")?,
             )),
+            "--tcp-upstream" => self.upstreams.push(Upstream::Tcp(
+                value.parse().map_err(|_| "invalid TCP upstream address")?,
+            )),
+            "--proxy-socks5" => {
+                if self.proxy.is_some() {
+                    return Err("configure only one TCP proxy".into());
+                }
+                self.proxy = Some(Proxy::Socks5(
+                    value.parse().map_err(|_| "invalid SOCKS5 proxy address")?,
+                ));
+            }
+            "--proxy-http" => {
+                if self.proxy.is_some() {
+                    return Err("configure only one TCP proxy".into());
+                }
+                self.proxy = Some(Proxy::Http(
+                    value.parse().map_err(|_| "invalid HTTP proxy address")?,
+                ));
+            }
             "--dot" => self.upstreams.push(Upstream::secure(value, false)?),
             "--doh" => self.upstreams.push(Upstream::secure(value, true)?),
             "--tls-ca-der" => self.tls_ca_der = Some(base.join(value)),
@@ -979,11 +1017,12 @@ impl State {
             health.attempts = health.attempts.saturating_add(1);
             drop(health);
             let result = match upstream {
-                Upstream::Plain(address) if tcp => self.forward_tcp(query, *address),
-                Upstream::Plain(address) => self.forward_udp(query, *address),
+                Upstream::Udp(address) if tcp => self.forward_tcp(query, *address),
+                Upstream::Udp(address) => self.forward_udp(query, *address),
+                Upstream::Tcp(address) => self.forward_tcp(query, *address),
                 Upstream::Dot { address, host } => tls::dot(
                     query,
-                    *address,
+                    (*address, self.config.proxy),
                     host,
                     self.config.timeout,
                     Arc::clone(self.tls_config.as_ref().unwrap()),
@@ -995,7 +1034,7 @@ impl State {
                     path,
                 } => tls::doh(
                     query,
-                    *address,
+                    (*address, self.config.proxy),
                     host,
                     path,
                     self.config.timeout,
@@ -1010,11 +1049,17 @@ impl State {
             let error_reason = result.as_ref().err().map(upstream_error_kind);
             if let Ok(reply) = result {
                 if !wire::matching_reply(query, &reply) {
-                    self.upstream_health[index].lock().unwrap().failed("mismatch");
+                    self.upstream_health[index]
+                        .lock()
+                        .unwrap()
+                        .failed("mismatch");
                     continue;
                 }
                 if reply[3] & 0x0f == 2 {
-                    self.upstream_health[index].lock().unwrap().failed("servfail");
+                    self.upstream_health[index]
+                        .lock()
+                        .unwrap()
+                        .failed("servfail");
                     if self.config.retry_servfail && attempt + 1 < candidates.len() {
                         continue;
                     }
@@ -1066,9 +1111,7 @@ impl State {
     }
 
     fn forward_tcp(&self, query: &[u8], upstream: SocketAddr) -> io::Result<Vec<u8>> {
-        let mut socket = TcpStream::connect_timeout(&upstream, self.config.timeout)?;
-        socket.set_read_timeout(Some(self.config.timeout))?;
-        socket.set_write_timeout(Some(self.config.timeout))?;
+        let mut socket = proxy::connect(upstream, self.config.proxy, self.config.timeout)?;
         socket.write_all(&(query.len() as u16).to_be_bytes())?;
         socket.write_all(query)?;
         let mut length = [0; 2];
@@ -1260,7 +1303,8 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
                     body.push(',');
                 }
                 let kind = match upstream {
-                    Upstream::Plain(_) => "plain",
+                    Upstream::Udp(_) => "plain",
+                    Upstream::Tcp(_) => "tcp",
                     Upstream::Dot { .. } => "dot",
                     Upstream::Doh { .. } => "doh",
                 };
@@ -1373,7 +1417,7 @@ fn main() -> io::Result<()> {
     let tls_config = if config
         .upstreams
         .iter()
-        .any(|upstream| !matches!(upstream, Upstream::Plain(_)))
+        .any(|upstream| matches!(upstream, Upstream::Dot { .. } | Upstream::Doh { .. }))
     {
         Some(tls::config(config.tls_ca_der.as_deref())?)
     } else {
@@ -1523,7 +1567,9 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bucket_json, upstream_error_kind, wire, Bucket, Cache, Rule, RuleAction, RuleIndex};
+    use super::{
+        bucket_json, upstream_error_kind, wire, Bucket, Cache, Rule, RuleAction, RuleIndex,
+    };
     use std::io;
     use std::time::{Duration, Instant};
 

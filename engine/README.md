@@ -11,6 +11,10 @@ but it is not a full replacement for the former dashboard API.
 - Optional additional UDP/TCP listen addresses (`--listen-extra`), up to eight
   total, with responses sent from the socket that received each query
 - Bounded worker queues, configurable upstream failover and timeouts
+- Dedicated TCP upstreams (`--tcp-upstream IP:port`), independent of DNS-over-TCP client input
+- Optional unauthenticated SOCKS5 or HTTP CONNECT tunnel for TCP, DoT and DoH upstreams.
+  A proxy configuration with any UDP upstream is rejected instead of silently bypassing it.
+  Per-upstream proxy selection and authenticated proxies are not yet supported.
 - Failed upstreams enter a short exponential cooldown (one to 32 seconds);
   a probe is still attempted when all upstreams are cooling down
 - `/v1/upstreams` exposes a bounded, non-sensitive `last_error` category
@@ -62,6 +66,10 @@ certificate verification; the IP is only the bootstrap address. For example,
 `--dot dns.digitalvps.ir=185.118.15.14:853` or
 `--doh dns.digitalvps.ir/dns-query=185.118.15.14:443`.
 `--tls-ca-der` adds a DER-encoded CA for controlled test deployments.
+Use `--tcp-upstream IP:53` for a DNS-over-TCP upstream. A single
+`--proxy-socks5 IP:port` or `--proxy-http IP:port` tunnels all configured
+TCP, DoT and DoH upstreams. The proxy uses no credentials; a DNS-over-UDP
+upstream cannot coexist with it. Both endpoints must be numeric addresses.
 Encrypted connections are reused across cache misses up to the configured
 worker count. A matched router benchmark remains necessary before replacement.
 The stale fallback is used only after all upstream attempts fail; it is not
@@ -145,6 +153,7 @@ CARGO_TARGET_DIR=/path/on/spacious/disk cargo clippy --locked --all-targets -- -
 CARGO_TARGET_DIR=/path/on/spacious/disk cargo build --locked --release
 python3 tests/integration.py /path/on/spacious/disk/release/digitalwrt-dns-engine
 python3 tests/tls_integration.py /path/on/spacious/disk/release/digitalwrt-dns-engine
+python3 tests/proxy_integration.py /path/on/spacious/disk/release/digitalwrt-dns-engine
 bash ../scripts/build-independent-engine-x28.sh /absolute/path/to/openwrt-sdk /path/on/spacious/disk/target
 ```
 
@@ -158,12 +167,12 @@ sidecar and compare active DNS before making any port 53 change.
 by default and its bundled config listens only on `127.0.0.1:15353` with a
 loopback health endpoint at `127.0.0.1:16081`. A fresh installation does not
 change dnsmasq or port 53. On the tested X28 DU, a separately supervised
-cutover changed the active config and enabled rc12 on port 6053. The packaged
+cutover changed the active config and enabled rc13 on port 6053. The packaged
 default config uses DigitalDNS DoT and DoH as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc12_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc13_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 For a new sidecar test, after verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

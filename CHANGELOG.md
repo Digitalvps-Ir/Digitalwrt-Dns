@@ -2,6 +2,18 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.2.0-rc5 TCP and proxy upstreams — 2026-12-29
+
+- Added dedicated DNS-over-TCP upstreams and optional unauthenticated SOCKS5 or
+  HTTP CONNECT tunnels for TCP, DoT and DoH. A mixed UDP-plus-proxy config is
+  rejected to avoid accidental direct DNS egress.
+- Passed local direct TCP, both proxy tunnel types and proxied DoT/DoH fixtures.
+  Cross-built ARM64 rc13, checked its package, ran isolated DNS and direct-TCP
+  sidecars on X28 DU, then upgraded the active resolver with rc12 staged for rollback.
+- The live configuration remains unchanged and does not enable a proxy. Proxy
+  authentication, UDP tunneling, per-upstream routing, full SmartDNS parity,
+  matched-load and reboot acceptance remain open.
+
 ## 1.2.0-rc4 SmartDNS inventory and independent cache control — 2026-12-29
 
 - Inventoried 114 pinned SmartDNS core directives, 145 legacy LuCI fields and

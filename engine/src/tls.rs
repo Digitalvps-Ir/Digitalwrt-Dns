@@ -1,5 +1,6 @@
 //! Certificate-verified DNS over TLS and HTTPS upstream transports.
 
+use crate::proxy::{self, Proxy};
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::fs;
@@ -12,6 +13,7 @@ use std::time::Duration;
 const MAX_HTTP_HEADERS: usize = 8_192;
 const MAX_DNS_REPLY: usize = 65_535;
 pub type TlsStream = StreamOwned<ClientConnection, TcpStream>;
+pub type Route = (SocketAddr, Option<Proxy>);
 pub struct Pool {
     streams: Mutex<Vec<TlsStream>>,
     limit: usize,
@@ -58,14 +60,12 @@ pub fn config(extra_ca: Option<&Path>) -> io::Result<Arc<ClientConfig>> {
 }
 
 fn connect(
-    address: SocketAddr,
+    route: Route,
     host: &str,
     timeout: Duration,
     config: Arc<ClientConfig>,
 ) -> io::Result<TlsStream> {
-    let socket = TcpStream::connect_timeout(&address, timeout)?;
-    socket.set_read_timeout(Some(timeout))?;
-    socket.set_write_timeout(Some(timeout))?;
+    let socket = proxy::connect(route.0, route.1, timeout)?;
     let name = ServerName::try_from(host.to_owned()).map_err(io::Error::other)?;
     let connection = ClientConnection::new(config, name).map_err(io::Error::other)?;
     Ok(StreamOwned::new(connection, socket))
@@ -73,7 +73,7 @@ fn connect(
 
 pub fn dot(
     query: &[u8],
-    address: SocketAddr,
+    route: Route,
     host: &str,
     timeout: Duration,
     config: Arc<ClientConfig>,
@@ -85,7 +85,7 @@ pub fn dot(
             return Ok(reply);
         }
     }
-    let mut stream = connect(address, host, timeout, config)?;
+    let mut stream = connect(route, host, timeout, config)?;
     let reply = dot_exchange(&mut stream, query)?;
     pool.recycle(stream);
     Ok(reply)
@@ -111,7 +111,7 @@ fn dot_exchange(stream: &mut TlsStream, query: &[u8]) -> io::Result<Vec<u8>> {
 
 pub fn doh(
     query: &[u8],
-    address: SocketAddr,
+    route: Route,
     host: &str,
     path: &str,
     timeout: Duration,
@@ -126,7 +126,7 @@ pub fn doh(
             return Ok(reply);
         }
     }
-    let mut stream = connect(address, host, timeout, config)?;
+    let mut stream = connect(route, host, timeout, config)?;
     let (reply, keep_alive) = doh_exchange(&mut stream, query, host, path)?;
     if keep_alive {
         pool.recycle(stream);

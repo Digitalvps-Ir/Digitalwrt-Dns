@@ -2,6 +2,7 @@
 """Local certificate-verified DoT/DoH fixtures for the independent engine."""
 
 import socket
+import select
 import ssl
 import struct
 import subprocess
@@ -101,7 +102,7 @@ def free_port() -> int:
 
 def engine_probe(command: list[str], mode: str, tls_port: int, ca: Path | None,
                  host: str, expect_success: bool, stats: dict[str, int],
-                 expected_connections: int = 1) -> None:
+                 expected_connections: int = 1, proxy_port: int | None = None) -> None:
     listen = free_port()
     upstream = f'{host}=127.0.0.1:{tls_port}' if mode == 'dot' else f'{host}/dns-query=127.0.0.1:{tls_port}'
     transport = 'dot' if mode == 'dot' else 'doh'
@@ -109,6 +110,8 @@ def engine_probe(command: list[str], mode: str, tls_port: int, ca: Path | None,
                       '--timeout-ms', '1000', '--cache-entries', '0']
     if ca:
         args += ['--tls-ca-der', str(ca)]
+    if proxy_port is not None:
+        args += ['--proxy-http', f'127.0.0.1:{proxy_port}']
     process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         time.sleep(0.15)
@@ -135,6 +138,38 @@ def engine_probe(command: list[str], mode: str, tls_port: int, ca: Path | None,
         if process.poll() is None:
             process.terminate()
             process.wait(timeout=2)
+
+
+def serve_http_proxy(listener: socket.socket, tls_port: int, stop: threading.Event) -> None:
+    listener.settimeout(0.1)
+    while not stop.is_set():
+        try:
+            connection, _ = listener.accept()
+        except socket.timeout:
+            continue
+        def tunnel(connection=connection):
+            try:
+                with connection:
+                    connection.settimeout(2)
+                    header = bytearray()
+                    while not header.endswith(b'\r\n\r\n'):
+                        assert len(header) < 8192
+                        header.extend(read_exact(connection, 1))
+                    assert header.startswith(f'CONNECT 127.0.0.1:{tls_port} HTTP/1.1\r\n'.encode())
+                    with socket.create_connection(('127.0.0.1', tls_port), timeout=2) as upstream:
+                        connection.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n')
+                        connection.settimeout(None)
+                        upstream.settimeout(None)
+                        while not stop.is_set():
+                            ready, _, _ = select.select([connection, upstream], [], [], 0.1)
+                            for source in ready:
+                                payload = source.recv(65535)
+                                if not payload:
+                                    return
+                                (upstream if source is connection else connection).sendall(payload)
+            except (OSError, AssertionError):
+                pass
+        threading.Thread(target=tunnel, daemon=True).start()
 
 
 def main(command: list[str]) -> None:
@@ -177,6 +212,16 @@ def main(command: list[str]) -> None:
                 threads.append(thread)
                 port = listener.getsockname()[1]
                 engine_probe(command, mode, port, der, 'localhost', True, stats)
+                proxy_listener = socket.socket()
+                proxy_listener.bind(('127.0.0.1', 0))
+                proxy_listener.listen(8)
+                proxy_thread = threading.Thread(target=serve_http_proxy,
+                                                args=(proxy_listener, port, stop), daemon=True)
+                proxy_thread.start()
+                engine_probe(command, mode, port, der, 'localhost', True, stats,
+                             proxy_port=proxy_listener.getsockname()[1])
+                threads.append(proxy_thread)
+                listeners.append(proxy_listener)
                 stats['close_after'] = 1
                 engine_probe(command, mode, port, der, 'localhost', True, stats, 2)
                 stats.pop('close_after')
@@ -188,7 +233,7 @@ def main(command: list[str]) -> None:
                 thread.join(timeout=1)
             for listener in listeners:
                 listener.close()
-    print('PASS: DoT/DoH wire answers, chunked keep-alive, certificate and hostname validation')
+    print('PASS: DoT/DoH direct and HTTP CONNECT, chunked keep-alive, certificate and hostname validation')
 
 
 if __name__ == '__main__':
