@@ -46,17 +46,27 @@ export default function ClientLayout({ children }: LayoutProps): React.JSX.Eleme
 
   React.useEffect(() => {
     if (!embedded) return;
+    let frame = 0;
+    let lastHeight = 0;
     const reportHeight = (): void => {
-      const height = Math.ceil(Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
-      window.parent.postMessage({ kind: 'digitalwrt-height', height, path: pathname }, window.location.origin);
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        // The document element includes the iframe viewport. Measuring it can
+        // make each parent resize trigger another, larger height report.
+        const height = Math.ceil(document.body.scrollHeight);
+        if (height < 260 || Math.abs(height - lastHeight) <= 2) return;
+        lastHeight = height;
+        window.parent.postMessage({ kind: 'digitalwrt-height', height, path: pathname }, window.location.origin);
+      });
     };
     const observer = new ResizeObserver(reportHeight);
     observer.observe(document.body);
-    observer.observe(document.documentElement);
     const timer = window.setTimeout(reportHeight, 100);
     window.addEventListener('load', reportHeight);
     return () => {
       observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
       window.removeEventListener('load', reportHeight);
     };

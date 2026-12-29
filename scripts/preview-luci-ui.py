@@ -25,6 +25,31 @@ control-listen 127.0.0.1:16081
 class PreviewHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/luci-preview":
+            body = b'''<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DigitalWRT DNS local iframe preview</title>
+<style>body{margin:0;background:#e9eef6}iframe{display:block;width:100%;height:320px;border:0}</style>
+<iframe id="panel" title="Local DigitalWRT DNS preview" src="/digitalwrt-dns-ui/engine/settings/"></iframe>
+<output id="height">320</output>
+<script>
+const panel = document.getElementById('panel');
+let reports = 0;
+addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== panel.contentWindow || event.data.kind !== 'digitalwrt-height') return;
+  document.documentElement.dataset.reportCount = String(++reports);
+  const height = Number(event.data.height);
+  if (Number.isFinite(height) && height >= 260 && height <= 20000 && Math.abs(panel.offsetHeight - height) > 4) {
+    panel.style.height = Math.ceil(height) + 'px';
+    document.getElementById('height').textContent = String(Math.ceil(height));
+  }
+});
+</script>'''
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         prefix = "/cgi-bin/luci/admin/services/digitalwrt-dns-api/"
         if path.startswith(prefix):
             kind = path[len(prefix):]
