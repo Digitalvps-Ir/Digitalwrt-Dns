@@ -65,7 +65,7 @@ export function SideNav({ onActiveItem }: SideNavProps): React.JSX.Element {
         </Box>
         <Box>
           <Typography sx={{ fontWeight: 800, lineHeight: 1.2, letterSpacing: '-.02em' }}>DigitalWRT DNS</Typography>
-          <Typography sx={{ color: 'var(--mui-palette-text-secondary)', fontSize: 11 }}>{t('Network control')}</Typography>
+          <Typography sx={{ color: 'var(--mui-palette-text-secondary)', fontSize: 12, lineHeight: 1.6 }}>{t('Network control')}</Typography>
         </Box>
       </Stack>
       <Divider sx={{ borderColor: 'var(--mui-palette-divider)' }} />

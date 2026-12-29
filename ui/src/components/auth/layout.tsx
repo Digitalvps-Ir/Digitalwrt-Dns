@@ -20,7 +20,7 @@ export function Layout({ children }: LayoutProps): React.JSX.Element {
       }}
     >
       <Box sx={{ display: 'flex', flex: '1 1 auto', flexDirection: 'column' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', p: 2,  zIndex: 1, alignItems: 'center'}}>
+        <Box sx={{ display: 'flex', justifyContent: 'flex-start', p: 2, zIndex: 1, alignItems: 'center' }}>
           <Stack direction='row' spacing={2} >
             <LanguageSwitch size='small' />
             <DarkModeSwitch />

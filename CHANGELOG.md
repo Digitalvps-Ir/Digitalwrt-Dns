@@ -2,6 +2,16 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## Unreleased — interface typography
+
+- Replaced separate Persian and Latin dashboard fonts with self-hosted Estedad
+  variable subsets, and included its OFL license in the UI package.
+- Improved Persian text sizes, line spacing and RTL alignment across dashboard
+  summaries, mobile data cards, navigation, console controls and the sign-in form.
+- Checked the local browser preview at desktop and 390px mobile widths. The X28
+  management address was unreachable from the workstation's current network;
+  router installation and visual acceptance remain open.
+
 ## Unreleased — independent engine work
 
 - Consume the complete chunked DoH response, including bounded trailers, before

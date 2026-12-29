@@ -105,7 +105,7 @@ export function SignInForm(): React.JSX.Element {
             render={({ field }) => (
               <FormControl error={Boolean(errors.username)}>
                 <InputLabel>{t('Username')}</InputLabel>
-                <OutlinedInput {...field} label="Username" type="username" />
+                <OutlinedInput {...field} label={t('Username')} type="text" autoComplete="username" />
                 {errors.username ? <FormHelperText>{t(errors.username.message ?? '')}</FormHelperText> : null}
               </FormControl>
             )}
@@ -135,8 +135,9 @@ export function SignInForm(): React.JSX.Element {
                       />
                     )
                   }
-                  label="Password"
+                  label={t('Password')}
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
                 />
                 {errors.password ? <FormHelperText>{t(errors.password.message ?? '')}</FormHelperText> : null}
               </FormControl>
