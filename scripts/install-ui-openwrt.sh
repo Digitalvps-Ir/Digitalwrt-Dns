@@ -53,8 +53,23 @@ case "${1:-}" in
     if [ ! -f "$stage/index.html" ] || [ ! -f "$stage/dashboard.html" ] || [ ! -d "$stage/_next" ]; then
       fail 'Archive is not a DigitalWRT DNS static UI export'
     fi
+    find "$stage/_next/static" -type f | sed "s|^$stage/||" > "$stage/.digitalwrt-current-assets"
     if [ -f "$webroot/x28-luci-sso.html" ]; then
       cp -p "$webroot/x28-luci-sso.html" "$stage/x28-luci-sso.html"
+    fi
+    # A browser can keep HTML from the previous build after the webroot switch.
+    # Retain its immutable chunks so cached pages do not lose their CSS or JS.
+    if [ -d "$webroot/_next/static" ]; then
+      find "$webroot/_next/static" -type f | while IFS= read -r old_asset; do
+        relative=${old_asset#"$webroot"/}
+        if [ -f "$webroot/.digitalwrt-current-assets" ] &&
+           ! grep -Fqx "$relative" "$webroot/.digitalwrt-current-assets"; then
+          continue
+        fi
+        [ -f "$stage/$relative" ] && continue
+        mkdir -p "$(dirname "$stage/$relative")"
+        cp -p "$old_asset" "$stage/$relative"
+      done
     fi
     mv "$webroot" "$backup"
     if mv "$stage" "$webroot"; then

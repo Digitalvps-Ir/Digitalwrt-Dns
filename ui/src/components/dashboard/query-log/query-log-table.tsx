@@ -59,6 +59,7 @@ function TableQueryLogs(): React.JSX.Element {
   const isMobile = useMediaQuery('(max-width:900px)');
   const [showFullTable, setShowFullTable] = useState(false);
   const mobileDomainRef = React.useRef<HTMLInputElement>(null);
+  const desktopDomainRef = React.useRef<HTMLInputElement>(null);
 
   const columns = useMemo<MRTColumnDef<DomainList>[]>(
     () => [
@@ -72,16 +73,16 @@ function TableQueryLogs(): React.JSX.Element {
       {
         accessorKey: 'domain',
         header: t('Domain'),
-        size: window.innerWidth < 600 ? 220 : 360,
+        size: 300,
         enableColumnActions: false,
         columnFilterModeOptions: ['contains', 'equals'],
         muiTableBodyCellProps: {
           sx: {
-            maxWidth: { xs: '220px', sm: '360px' },
+            maxWidth: '300px',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
-            textAlign: 'end',
+            textAlign: 'start',
           },
         },
         Cell: ({ cell, renderedCellValue }) => (
@@ -108,12 +109,12 @@ function TableQueryLogs(): React.JSX.Element {
       {
         accessorKey: 'client',
         header: t('Client'),
-        size: 330,
+        size: 150,
         enableColumnActions: false,
         columnFilterModeOptions: ['equals'],
         muiTableBodyCellProps: {
           sx: {
-            maxWidth: '330px',
+            maxWidth: '150px',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -129,26 +130,31 @@ function TableQueryLogs(): React.JSX.Element {
         accessorKey: 'timestamp',
         header: t('Time'),
         Cell: ({ cell }) => {
-          const timestamp = cell.getValue<string>();
-          const localTime = new Date(timestamp).toLocaleString();
-          return <span>{localTime}</span>;
+          const timestamp = cell.getValue<number>();
+          const date = new Date(timestamp);
+          if (Number.isNaN(date.getTime())) return <span>—</span>;
+          const localTime = new Intl.DateTimeFormat(i18n.language, {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+          }).format(date);
+          return <time dateTime={date.toISOString()} dir="ltr" className="dw-query-timestamp">{localTime}</time>;
         },
         filterVariant: 'datetime-range',
         columnFilterModeOptions: ['equals'],
         enableColumnActions: false,
-        size: 120,
+        size: 185,
       },
       {
         accessorKey: 'ping_time',
         header: t('Ping'),
-        size: 90,
+        size: 100,
         enableColumnActions: false,
         Cell: ({ cell }) => {
           const pingTime = cell.getValue<number>();
           if (pingTime < 0) {
             return <span>N/A</span>;
           }
-          return <span>{pingTime} ms</span>;
+          return <span className="dw-query-number" dir="ltr">{pingTime} ms</span>;
         },
         columnFilterModeOptions: ['equals'],
       },
@@ -210,7 +216,7 @@ function TableQueryLogs(): React.JSX.Element {
         enableColumnActions: false,
       },
     ],
-    [t],
+    [t, i18n.language],
   );
 
   const { checkSessionError } = useUser();
@@ -222,6 +228,10 @@ function TableQueryLogs(): React.JSX.Element {
     if (mobileDomainRef.current) {
       const domain = columnFilters.find(filter => filter.id === 'domain')?.value;
       mobileDomainRef.current.value = typeof domain === 'string' ? domain : '';
+    }
+    if (desktopDomainRef.current) {
+      const domain = columnFilters.find(filter => filter.id === 'domain')?.value;
+      desktopDomainRef.current.value = typeof domain === 'string' ? domain : '';
     }
   }, [columnFilters]);
   const [columnFilterFns, setColumnFilterFns] =
@@ -532,8 +542,8 @@ function TableQueryLogs(): React.JSX.Element {
   );
   const baseBackgroundColor = tableTheme.palette.background.paper;
 
-  const COLUMN_VISIBILITY_KEY = 'querylog-table-column-visibility';
-  const COLUMN_SIZING_KEY = 'querylog-table-column-sizing';
+  const COLUMN_VISIBILITY_KEY = 'querylog-table-column-visibility-v2';
+  const COLUMN_SIZING_KEY = 'querylog-table-column-sizing-v2';
 
   const savedColumnVisibility = localStorage.getItem(COLUMN_VISIBILITY_KEY);
   const savedColumnSizing = localStorage.getItem(COLUMN_SIZING_KEY);
@@ -561,7 +571,7 @@ function TableQueryLogs(): React.JSX.Element {
 
   const defaultColumnVisibility = {
     "id": false,
-    "is_blocked": false,
+    "is_blocked": true,
     "domain_group": false,
     "query_time": false,
     "reply_code": false,
@@ -659,21 +669,19 @@ function TableQueryLogs(): React.JSX.Element {
         });
     },
     renderTopToolbarCustomActions: () => (
-      <Tooltip arrow title={t("Refresh Data")}>
-        <span>
-          <IconButton
-            disabled={isRefetching}
-            onClick={() => {
-              pageCursor.current = null;
-              refetch().catch((_error: unknown) => {
-                // NOOP
-              });
-            }
-            }>
-            <RefreshIcon />
-          </IconButton>
-        </span>
-      </Tooltip>
+      <div className="dw-query-toolbar">
+        <form className="dw-query-search" onSubmit={(event) => { event.preventDefault(); applyDomainFilter(desktopDomainRef.current?.value ?? ''); }}>
+          <input ref={desktopDomainRef} aria-label={t('Domain')} placeholder={t('Domain')} />
+          <button type="submit">{t('Search')}</button>
+        </form>
+        <Tooltip arrow title={t('Refresh Data')}>
+          <span>
+            <IconButton aria-label={t('Refresh Data')} disabled={isRefetching} onClick={() => { pageCursor.current = null; void refetch(); }}>
+              <RefreshIcon />
+            </IconButton>
+          </span>
+        </Tooltip>
+      </div>
     ),
     renderRowActionMenuItems: ({ closeMenu, row, table }) => {
       return [
@@ -727,8 +735,8 @@ function TableQueryLogs(): React.JSX.Element {
     localStorage.setItem(PAGINATION_KEY, JSON.stringify(next));
   };
 
-  const applyMobileDomain = (): void => {
-    const domain = mobileDomainRef.current?.value.trim() ?? '';
+  const applyDomainFilter = (value: string): void => {
+    const domain = value.trim();
     pageCursor.current = null;
     setColumnFilterFns(previous => ({ ...previous, domain: 'contains' }));
     setColumnFilters(previous => [
@@ -737,6 +745,8 @@ function TableQueryLogs(): React.JSX.Element {
     ]);
     changeMobilePage(0, pagination.pageSize);
   };
+
+  const applyMobileDomain = (): void => applyDomainFilter(mobileDomainRef.current?.value ?? '');
 
   if (!isMobile) return <MaterialReactTable table={table} />;
 
@@ -823,7 +833,7 @@ export function QueryLogTable(): React.JSX.Element {
       <SnackbarProvider
         anchorOrigin={state}
         maxSnack={5} autoHideDuration={6000}>
-        <Card>
+        <Card className="dw-query-log-table">
           <TableQueryLogs />
         </Card>
       </SnackbarProvider>

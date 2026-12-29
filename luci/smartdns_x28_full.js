@@ -38,7 +38,7 @@ function renderFullDashboard() {
 	var origin = 'https://192.168.70.1:6080';
 	var frame = E('iframe', {
 		title: _('Full DigitalWRT DNS dashboard'),
-		src: origin + '/x28-luci-sso.html?build=1.1.2',
+		src: origin + '/x28-luci-sso.html?build=1.1.3',
 		style: 'display:block;width:100%;height:360px;border:0;background:transparent'
 	});
 	var slot = E('div', { id: 'digitalwrt_full_dashboard', style: 'width:100%;min-width:0;margin:0' });

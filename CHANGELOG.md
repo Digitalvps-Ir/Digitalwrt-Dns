@@ -2,6 +2,20 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.1.3 UI — 2026-12-29
+
+- Resized the desktop Query Log columns for the embedded LuCI view and raised table text size.
+  Dates and ping values now stay on one line, with a 24-hour local timestamp.
+- Added a direct domain search to the desktop toolbar and refreshed saved column settings
+  so older, oversized column layouts do not override the new defaults.
+- Measured embedded page height from scroll height to avoid an internal vertical scrollbar.
+- Versioned the LuCI view module path so browsers with a cached 1.0.0 module load
+  the new integration on a normal page visit.
+- Preserve the previous build's immutable CSS and JS chunks during installation,
+  so browsers still showing a cached page do not lose their styling. An asset
+  manifest bounds this compatibility set to one previous release.
+- This is a UI-only update; it does not change or restart the resolver.
+
 ## 1.1.2 UI — 2026-12-29
 
 - Reworked the Clients card on narrow screens: grouped search and actions,

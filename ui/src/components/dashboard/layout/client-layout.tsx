@@ -46,7 +46,7 @@ export default function ClientLayout({ children }: LayoutProps): React.JSX.Eleme
   React.useEffect(() => {
     if (!embedded) return;
     const reportHeight = (): void => {
-      const height = Math.ceil(document.body.offsetHeight);
+      const height = Math.ceil(Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
       window.parent.postMessage({ kind: 'digitalwrt-height', height, path: pathname }, 'https://192.168.70.1');
     };
     const observer = new ResizeObserver(reportHeight);

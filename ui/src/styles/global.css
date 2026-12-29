@@ -70,6 +70,24 @@ html[dir="rtl"] input, html[dir="rtl"] textarea { text-align: start; }
 html[dir="rtl"] .MuiTableContainer-root { direction: rtl; }
 .MuiTableContainer-root { max-width: 100%; overflow-x: auto; }
 
+/* Query log: keep the busy data readable inside LuCI's narrower content area. */
+.dw-query-log-table { min-width: 0; max-width: 1440px; margin-inline: auto; overflow: hidden; border: 1px solid var(--mui-palette-divider); border-radius: 16px; box-shadow: none; }
+.dw-query-log-table .MuiTableCell-root { padding: 11px 12px; font-size: 14px; line-height: 1.5; vertical-align: middle; }
+.dw-query-log-table .MuiTableHead-root .MuiTableCell-root { padding-block: 12px; font-size: 13px; font-weight: 750; white-space: nowrap; }
+.dw-query-log-table .MuiTableBody-root .MuiTableRow-root:hover { background: var(--mui-palette-action-hover); }
+.dw-query-log-table .MuiTableBody-root .MuiTableCell-root { font-variant-numeric: tabular-nums; }
+.dw-query-log-table .MuiTableContainer-root { max-height: none; }
+.dw-query-log-table .MuiTableCell-root[data-index="timestamp"],
+.dw-query-timestamp, .dw-query-number { white-space: nowrap; }
+.dw-query-log-table .MuiTablePagination-root { font-size: 12px; }
+.dw-query-toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px; }
+.dw-query-search { display: flex; align-items: center; min-width: 0; border: 1px solid var(--mui-palette-divider); border-radius: 9px; overflow: hidden; background: var(--mui-palette-background-paper); }
+.dw-query-search input { min-width: 100px; width: clamp(150px, 18vw, 260px); height: 36px; border: 0; outline: 0; padding: 0 11px; background: transparent; color: var(--mui-palette-text-primary); font: inherit; font-size: 13px; }
+.dw-query-search button { align-self: stretch; border: 0; border-inline-start: 1px solid var(--mui-palette-divider); padding-inline: 12px; background: var(--mui-palette-background-level1); color: var(--mui-palette-text-primary); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.dw-query-search button:hover { color: var(--mui-palette-primary-main); }
+.dw-query-search:focus-within { outline: 2px solid var(--mui-palette-primary-main); outline-offset: 2px; }
+@media (max-width: 900px) { .dw-query-log-table .dw-query-toolbar { display: none; } }
+
 /* Live logs and shell share one compact, readable console surface. */
 .dw-console-shell { width: 100%; max-width: 1440px; min-width: 0; margin-inline: auto; overflow: hidden; border: 1px solid #34445a; border-radius: 18px; background: #101722; color: #e8eef8; box-shadow: 0 16px 40px rgb(7 13 24 / 14%); }
 .dw-console-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 19px 22px; background: #172235; border-bottom: 1px solid #34445a; }
