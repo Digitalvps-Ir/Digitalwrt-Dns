@@ -24,8 +24,9 @@ function renderUpstreams(items) {
 	return (items || []).map(function (item, index) {
 		var attempts = Number(item.attempts) || 0;
 		var failures = Number(item.failures) || 0;
-		var state = attempts === 0 ? 'هنوز آزموده نشده' : failures ? 'دارای خطا' : 'پاسخ‌گو';
-		var tone = attempts === 0 ? 'idle' : failures ? 'warn' : 'ok';
+		var trouble = item.last_error && item.last_error !== 'none';
+		var state = attempts === 0 ? 'هنوز آزموده نشده' : trouble ? 'دارای خطا' : 'پاسخ‌گو';
+		var tone = attempts === 0 ? 'idle' : trouble ? 'warn' : 'ok';
 		return E('article', { class: 'dw-upstream' }, [
 			E('div', { class: 'dw-upstream-head' }, [
 				E('span', { class: 'dw-upstream-index' }, number.format(index + 1)),
@@ -53,42 +54,200 @@ function renderQueries(items) {
 	});
 }
 
-function update(root) {
-	return Promise.all([read('status'), read('metrics'), read('upstreams'), read('queries')]).then(function (data) {
-		var status = data[0], metrics = data[1], upstreams = data[2], queries = data[3];
-		root.querySelector('#dw-engine-state').replaceChildren(E('span', { class: 'dw-state-ok' }, 'فعال · هستهٔ مستقل'));
-		root.querySelector('#dw-engine-version').textContent = 'نسخهٔ ' + String(status.version || '—') + ' · ' + number.format(Number(status.uptime_seconds) || 0) + ' ثانیه فعالیت';
-		root.querySelector('#dw-engine-metrics').replaceChildren(
-			metric('درخواست‌ها', number.format(Number(status.queries) || 0), 'از آخرین راه‌اندازی'),
-			metric('پاسخ از کش', number.format((Number(metrics.cache_hit_rate_basis_points) || 0) / 100) + '٪', number.format(Number(status.cache_entries) || 0) + ' ورودی فعال'),
-			metric('میانگین زمان', number.format(Math.round((Number(metrics.average_duration_us) || 0) / 1000)) + ' ms', 'پاسخ‌های تکمیل‌شده'),
-			metric('خطاها', number.format(Number(status.failures) || 0), 'از آخرین راه‌اندازی')
-		);
-		root.querySelector('#dw-engine-upstreams').replaceChildren.apply(root.querySelector('#dw-engine-upstreams'), renderUpstreams(upstreams.upstreams));
-		root.querySelector('#dw-engine-queries').replaceChildren.apply(root.querySelector('#dw-engine-queries'), renderQueries(queries.queries));
-		root.querySelector('#dw-engine-query-note').textContent = 'ظرفیت گزارش: ' + number.format(Number(queries.capacity) || 0) + ' درخواست';
-		root.querySelector('#dw-engine-upstream-count').textContent = number.format(Number(status.upstreams) || 0) + ' سرور';
-	}).catch(function () {
-		root.querySelector('#dw-engine-state').replaceChildren(E('span', { class: 'dw-state-error' }, 'دسترسی به هسته برقرار نیست'));
+function setText(node, value) {
+	if (node && node.textContent !== value) node.textContent = value;
+}
+
+function syncRows(container, items, keyOf, create) {
+	var existing = new Map();
+	Array.prototype.forEach.call(container.children, function (node) {
+		if (node.dataset && node.dataset.key) existing.set(node.dataset.key, node);
 	});
+	var keep = new Set();
+	items.forEach(function (item, index) {
+		var key = keyOf(item, index);
+		keep.add(key);
+		var node = existing.get(key);
+		if (!node) {
+			node = create(item, index);
+			node.dataset.key = key;
+		}
+		if (container.children[index] !== node) container.insertBefore(node, container.children[index] || null);
+	});
+	Array.prototype.forEach.call(container.children, function (node) {
+		if (!keep.has(node.dataset.key)) node.remove();
+	});
+}
+
+function updateUpstreams(container, items) {
+	items = items || [];
+	syncRows(container, items, function (item) {
+		return String(item.transport || '') + '|' + String(item.address || '');
+	}, function (item, index) { return renderUpstreams([item])[0]; });
+	Array.prototype.forEach.call(container.children, function (node, index) {
+		var item = items[index];
+		var attempts = Number(item.attempts) || 0;
+		var failures = Number(item.failures) || 0;
+		var health = node.querySelector('.dw-health');
+		var trouble = item.last_error && item.last_error !== 'none';
+		var tone = attempts === 0 ? 'idle' : trouble ? 'warn' : 'ok';
+		setText(node.querySelector('.dw-upstream-index'), number.format(index + 1));
+		setText(node.querySelector('code'), String(item.address || '—'));
+		setText(health, attempts === 0 ? 'هنوز آزموده نشده' : trouble ? 'دارای خطا' : 'پاسخ‌گو');
+		health.className = 'dw-health dw-health-' + tone;
+		var meta = node.querySelector('.dw-upstream-meta').children;
+		setText(meta[0], 'نوع: ' + String(item.transport || '—'));
+		setText(meta[1], 'موفق: ' + number.format(Number(item.successes) || 0));
+		setText(meta[2], 'خطا: ' + number.format(failures));
+		setText(meta[3], 'آخرین خطا: ' + (item.last_error === 'none' ? 'ندارد' : String(item.last_error || '—')));
+	});
+}
+
+function updateQueries(container, items) {
+	var recent = (items || []).slice(0, 20);
+	if (!recent.length) {
+		if (!container.querySelector('.dw-empty')) container.replaceChildren(renderQueries([])[0]);
+		return;
+	}
+	var occurrences = Object.create(null);
+	syncRows(container, recent, function (item) {
+		var base = [item.timestamp, item.client, item.domain, item.qtype, item.rcode, item.duration_us].join('|');
+		occurrences[base] = (occurrences[base] || 0) + 1;
+		return base + '|' + occurrences[base];
+	}, function (item) { return renderQueries([item])[0]; });
+}
+
+function updateLeaders(container, items, field) {
+	items = (items || []).slice(0, 10);
+	var maximum = Math.max(1, Number(items[0] && items[0].queries) || 0);
+	syncRows(container, items, function (item) { return String(item[field] || ''); }, function (item) {
+		return E('li', { class: 'dw-leader' }, [
+			E('span', { class: 'dw-leader-name', dir: 'ltr' }, String(item[field] || '—')),
+			E('strong', { class: 'dw-leader-count' }, '—'),
+			E('span', { class: 'dw-leader-meter' }, E('i'))
+		]);
+	});
+	Array.prototype.forEach.call(container.children, function (node, index) {
+		var item = items[index];
+		setText(node.querySelector('.dw-leader-count'), number.format(Number(item.queries) || 0));
+		node.querySelector('.dw-leader-meter i').style.width = Math.round((Number(item.queries) || 0) / maximum * 100) + '%';
+	});
+}
+
+function updateBuckets(container, data, field) {
+	if (!data || !data.enabled) {
+		if (!container.querySelector('.dw-empty')) container.replaceChildren(E('p', { class: 'dw-empty' }, 'آمار زمانی غیرفعال است'));
+		return;
+	}
+	var items = (data[field] || []).slice(-24);
+	var maximum = Math.max.apply(null, [1].concat(items.map(function (item) { return Number(item.queries) || 0; })));
+	syncRows(container, items, function (item) { return String(item.period); }, function () {
+		return E('span', { class: 'dw-bucket' }, E('i'));
+	});
+	Array.prototype.forEach.call(container.children, function (node, index) {
+		var item = items[index];
+		var count = Number(item.queries) || 0;
+		node.title = number.format(count) + ' درخواست';
+		node.querySelector('i').style.height = Math.max(3, Math.round(count / maximum * 100)) + '%';
+	});
+}
+
+function updateAnalytics(root) {
+	if (root._dwAnalyticsUpdating) return root._dwAnalyticsUpdating;
+	root._dwAnalyticsUpdating = Promise.allSettled([read('domains'), read('clients'), read('hourly'), read('daily')]).then(function (results) {
+		if (results[0].status === 'fulfilled') updateLeaders(root.querySelector('#dw-engine-top-domains'), results[0].value.domains, 'domain');
+		if (results[1].status === 'fulfilled') updateLeaders(root.querySelector('#dw-engine-top-clients'), results[1].value.clients, 'client');
+		if (results[2].status === 'fulfilled') updateBuckets(root.querySelector('#dw-engine-hourly'), results[2].value, 'hourly');
+		if (results[3].status === 'fulfilled') updateBuckets(root.querySelector('#dw-engine-daily'), results[3].value, 'daily');
+	}).finally(function () { root._dwAnalyticsUpdating = null; });
+	return root._dwAnalyticsUpdating;
+}
+
+function update(root) {
+	if (root._dwUpdating) return root._dwUpdating;
+	root._dwUpdating = Promise.allSettled([read('status'), read('metrics'), read('upstreams'), read('queries')]).then(function (results) {
+		var status = results[0].status === 'fulfilled' ? results[0].value : null;
+		var metrics = results[1].status === 'fulfilled' ? results[1].value : null;
+		var upstreams = results[2].status === 'fulfilled' ? results[2].value : null;
+		var queries = results[3].status === 'fulfilled' ? results[3].value : null;
+		var state = root.querySelector('#dw-engine-state');
+		if (status) {
+			setText(state, 'فعال · هستهٔ مستقل');
+			state.className = 'dw-state-ok';
+			setText(root.querySelector('#dw-engine-version'), 'نسخهٔ ' + String(status.version || '—') + ' · ' + number.format(Number(status.uptime_seconds) || 0) + ' ثانیه فعالیت');
+			setText(root.querySelector('#dw-engine-upstream-count'), number.format(Number(status.upstreams) || 0) + ' سرور');
+		} else {
+			root._dwFailures = (root._dwFailures || 0) + 1;
+			if (root._dwFailures >= 2) {
+				setText(state, root._dwHealthy ? 'ارتباط موقتاً قطع است' : 'دسترسی به هسته برقرار نیست');
+				state.className = 'dw-state-error';
+			}
+		}
+		if (status) {
+			root._dwHealthy = true;
+			root._dwFailures = 0;
+		}
+		var cards = root.querySelector('#dw-engine-metrics').children;
+		if (status) {
+			setText(cards[0].querySelector('.dw-metric-value'), number.format(Number(status.queries) || 0));
+			setText(cards[1].querySelector('.dw-metric-note'), number.format(Number(status.cache_entries) || 0) + ' ورودی فعال');
+			setText(cards[3].querySelector('.dw-metric-value'), number.format(Number(status.failures) || 0));
+		}
+		if (metrics) {
+			setText(cards[1].querySelector('.dw-metric-value'), number.format((Number(metrics.cache_hit_rate_basis_points) || 0) / 100) + '٪');
+			setText(cards[2].querySelector('.dw-metric-value'), number.format(Math.round((Number(metrics.average_duration_us) || 0) / 1000)) + ' ms');
+		}
+		if (upstreams) updateUpstreams(root.querySelector('#dw-engine-upstreams'), upstreams.upstreams || []);
+		if (queries) {
+			root._dwQueries = queries.queries || [];
+			var term = (root.querySelector('#dw-engine-query-filter').value || '').trim().toLowerCase();
+			updateQueries(root.querySelector('#dw-engine-queries'), root._dwQueries.filter(function (item) {
+				return !term || String(item.domain || '').toLowerCase().indexOf(term) >= 0 || String(item.client || '').toLowerCase().indexOf(term) >= 0;
+			}));
+			setText(root.querySelector('#dw-engine-query-note'), 'ظرفیت گزارش: ' + number.format(Number(queries.capacity) || 0) + ' درخواست');
+		}
+	}).finally(function () {
+		root._dwUpdating = null;
+	});
+	return root._dwUpdating;
 }
 
 return view.extend({
 	load: function () { return Promise.resolve(); },
 	render: function () {
 		var root = E('main', { id: 'digitalwrt-engine-view', dir: 'rtl' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v120.css?build=2' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v122.css' }),
 			E('header', { class: 'dw-hero' }, [
 				E('div', {}, [E('span', { class: 'dw-eyebrow' }, 'DIGITALWRT / DNS'), E('h1', {}, 'کنترل DNS شبکه'), E('p', {}, 'نمای زندهٔ هستهٔ مستقل روی مودم X28 DU')]),
 				E('div', { class: 'dw-hero-side' }, [E('span', { id: 'dw-engine-state' }, 'در حال بررسی…'), E('small', { id: 'dw-engine-version' }, '—')])
 			]),
-			E('section', { id: 'dw-engine-metrics', class: 'dw-metrics', 'aria-label': 'آمار هسته' }),
+			E('section', { id: 'dw-engine-metrics', class: 'dw-metrics', 'aria-label': 'آمار هسته' }, [
+				metric('درخواست‌ها', '—', 'از آخرین راه‌اندازی'),
+				metric('پاسخ از کش', '—', '— ورودی فعال'),
+				metric('میانگین زمان', '—', 'پاسخ‌های تکمیل‌شده'),
+				metric('خطاها', '—', 'از آخرین راه‌اندازی')
+			]),
 			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '01 / شبکه'), E('h2', {}, 'سرورهای بالادستی')]), E('span', { id: 'dw-engine-upstream-count' }, '—')]), E('div', { id: 'dw-engine-upstreams', class: 'dw-upstreams' })]),
-			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '02 / فعالیت'), E('h2', {}, 'درخواست‌های اخیر')]), E('span', { id: 'dw-engine-query-note' }, '—')]), E('div', { id: 'dw-engine-queries', class: 'dw-queries' })]),
+			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '02 / فعالیت'), E('h2', {}, 'درخواست‌های اخیر')]), E('span', { id: 'dw-engine-query-note' }, '—')]), E('input', { id: 'dw-engine-query-filter', class: 'dw-query-filter', type: 'search', placeholder: 'جست‌وجوی دامنه یا کلاینت', 'aria-label': 'جست‌وجوی دامنه یا کلاینت' }), E('div', { id: 'dw-engine-queries', class: 'dw-queries' })]),
+			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '03 / تحلیل'), E('h2', {}, 'الگوی درخواست‌ها')]), E('span', {}, 'برآورد محدود از داده‌های هسته')]), E('div', { class: 'dw-analytics' }, [
+				E('div', {}, [E('h3', {}, 'دامنه‌های پرتکرار'), E('ol', { id: 'dw-engine-top-domains', class: 'dw-leaders' })]),
+				E('div', {}, [E('h3', {}, 'کلاینت‌های پرتکرار'), E('ol', { id: 'dw-engine-top-clients', class: 'dw-leaders' })])
+			]), E('div', { class: 'dw-analytics' }, [
+				E('div', {}, [E('h3', {}, '۲۴ ساعت اخیر'), E('div', { id: 'dw-engine-hourly', class: 'dw-buckets' })]),
+				E('div', {}, [E('h3', {}, 'روزهای اخیر'), E('div', { id: 'dw-engine-daily', class: 'dw-buckets' })])
+			])]),
 			E('p', { class: 'dw-footnote' }, 'این داده‌ها از API مستقل هسته و با نشست مدیریتی LuCI دریافت می‌شوند')
 		]);
 		update(root);
+		updateAnalytics(root);
+		root.querySelector('#dw-engine-query-filter').addEventListener('input', function (event) {
+			var term = event.target.value.trim().toLowerCase();
+			updateQueries(root.querySelector('#dw-engine-queries'), (root._dwQueries || []).filter(function (item) {
+				return !term || String(item.domain || '').toLowerCase().indexOf(term) >= 0 || String(item.client || '').toLowerCase().indexOf(term) >= 0;
+			}));
+		});
 		poll.add(function () { return update(root); }, 10);
+		poll.add(function () { return updateAnalytics(root); }, 60);
 		return root;
 	}
 });

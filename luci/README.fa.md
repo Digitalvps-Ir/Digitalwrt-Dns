@@ -2,7 +2,7 @@
 
 ## نمای فعال 1.2.0-rc1
 
-ورودی اصلی LuCI در `/cgi-bin/luci/admin/services/digitalwrt-dns` اکنون به `digitalwrt_engine.js` و `digitalwrt-engine-v120.css` وصل است. پل `digitalwrt_dns_api.lua` داده‌های فقط‌خواندنی هستهٔ مستقل را زیر نشست مدیریتی LuCI می‌رساند. این نما به پردازش، API و وب‌روت قدیمی وابسته نیست. تنظیمات و ترمینال مستقل هنوز در پنل موجود نیستند. مسیر دقیق نصب و بازگشت در [یادداشت نسخه](../docs/releases/v1.2.0-rc1.fa.md) آمده است.
+ورودی اصلی LuCI در `/cgi-bin/luci/admin/services/digitalwrt-dns` اکنون به فایل‌های نسخه‌دار `digitalwrt_engine_v122.js` و `digitalwrt-engine-v122.css` وصل است. پل `digitalwrt_dns_api.lua` داده‌های فقط‌خواندنی هستهٔ مستقل را زیر نشست مدیریتی LuCI می‌رساند. این نما به پردازش، API و وب‌روت قدیمی وابسته نیست. تنظیمات و ترمینال مستقل هنوز در پنل موجود نیستند. مسیر دقیق نصب و بازگشت در [یادداشت نسخه](../docs/releases/v1.2.0-rc2.fa.md) آمده است.
 
 ## نمای تاریخی 1.1.4
 

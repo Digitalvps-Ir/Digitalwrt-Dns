@@ -21,6 +21,25 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/cache/domains":
+            self.send_json({"domains": [
+                {"id": index, "domain": f"long-service-{index}.subdomain.example.net",
+                 "qtype": 1, "cached_time": int(time.time()), "ttl_remaining": 300}
+                for index in range(1, 53)
+            ]})
+            return
+        if path == "/api/stats/hourly-query-count":
+            self.send_json({"hourly_query_count": [], "query_timestamp": int(time.time() * 1000)})
+            return
+        if path == "/api/stats/daily-query-count":
+            self.send_json({"daily_query_count": [], "query_timestamp": int(time.time() * 1000)})
+            return
+        if path == "/api/stats/top/client":
+            self.send_json({"client_top_list": []})
+            return
+        if path == "/api/stats/top/domain":
+            self.send_json({"domain_top_list": []})
+            return
         if path == "/api/upstream-server":
             server = {
                 "host": "8.8.8.8", "ip": "8.8.8.8", "port": 53,
@@ -80,7 +99,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         if path.startswith("/api/"):
             self.send_json({})
             return
-        if path in ("/dashboard/query-log", "/dashboard/upstream-servers", "/dashboard/clients"):
+        if path in ("/dashboard", "/dashboard/query-log", "/dashboard/upstream-servers", "/dashboard/clients"):
             self.path = f"{path}.html"
         super().do_GET()
 

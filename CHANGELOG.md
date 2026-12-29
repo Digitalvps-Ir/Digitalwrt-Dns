@@ -2,6 +2,20 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.2.0-rc2 independent X28 UI update — 2026-12-29
+
+- Kept LuCI metric and query DOM nodes across refreshes and tolerated a single API
+  failure without flashing the entire dashboard offline. Prevented overlapping polls.
+- Added searchable recent queries, top domains and clients, and hourly/daily
+  activity from the independent engine's authenticated LuCI bridge.
+- Fixed upstream health to use the latest error instead of cumulative failures.
+- Fixed the historical static UI's cache dialog refetch loop and rebuilt its
+  mobile dialog as a full-screen card list; the old UI is not active on X28.
+- Verified the new view on the real X28 at 320, 390, 768 and 1280 CSS pixels,
+  with no horizontal overflow or browser console error. The engine is unchanged.
+- Full settings editing, terminal, feature parity and long-running/reboot
+  acceptance remain open; this is still a release candidate.
+
 ## 1.2.0-rc1 independent X28 DNS trial — 2026-12-29
 
 - Switched the tested X28 DU dnsmasq upstream on port 6053 to the independent

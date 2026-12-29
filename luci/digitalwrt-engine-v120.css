@@ -65,6 +65,7 @@
 #digitalwrt-engine-view .dw-upstreams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 #digitalwrt-engine-view .dw-upstream { min-width: 0; padding: 14px; border: 1px solid var(--dw-line); border-radius: 12px; background: var(--dw-fill); }
 #digitalwrt-engine-view .dw-upstream-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#digitalwrt-engine-view .dw-upstream-head code { direction: ltr; unicode-bidi: isolate; }
 #digitalwrt-engine-view .dw-upstream-index { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 7px; background: rgba(211, 75, 80, .11); color: #c33b43; font-size: 11px; font-weight: 800; }
 #digitalwrt-engine-view .dw-upstream code { min-width: 0; overflow-wrap: anywhere; color: var(--dw-text); font-size: 12px; }
 #digitalwrt-engine-view .dw-health { margin-inline-start: auto; flex: none; font-size: 11px; font-weight: 700; }
@@ -73,11 +74,25 @@
 #digitalwrt-engine-view .dw-health-idle { color: var(--dw-muted); }
 #digitalwrt-engine-view .dw-upstream-meta { display: flex; flex-wrap: wrap; gap: 5px 13px; margin-top: 12px; color: var(--dw-muted); font-size: 11px; }
 #digitalwrt-engine-view .dw-queries { display: grid; }
+#digitalwrt-engine-view .dw-query-filter { display: block; width: min(100%, 380px); min-height: 42px; margin: 0 0 14px; padding: 8px 13px; border: 1px solid var(--dw-line); border-radius: 10px; outline: none; background: var(--dw-bg); color: var(--dw-text); font: inherit; font-size: 13px; }
+#digitalwrt-engine-view .dw-query-filter:focus-visible { border-color: #d34b50; box-shadow: 0 0 0 3px rgba(211, 75, 80, .14); }
 #digitalwrt-engine-view .dw-query { display: grid; grid-template-columns: minmax(0, 1fr) 150px 75px; gap: 12px; align-items: center; padding: 10px 3px; border-top: 1px solid var(--dw-line); font-size: 12px; }
 #digitalwrt-engine-view .dw-query-domain { overflow-wrap: anywhere; text-align: left; font-weight: 650; }
 #digitalwrt-engine-view .dw-query-client { color: var(--dw-muted); text-align: left; }
 #digitalwrt-engine-view .dw-query-time { text-align: left; white-space: nowrap; }
 #digitalwrt-engine-view .dw-empty { padding: 20px 0; }
+#digitalwrt-engine-view .dw-analytics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 16px; }
+#digitalwrt-engine-view .dw-analytics > div { min-width: 0; padding: 15px; border: 1px solid var(--dw-line); border-radius: 12px; background: var(--dw-fill); }
+#digitalwrt-engine-view .dw-analytics h3 { margin: 0 0 13px; font-size: 15px; }
+#digitalwrt-engine-view .dw-leaders { margin: 0; padding: 0; list-style: none; }
+#digitalwrt-engine-view .dw-leader { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--dw-line); font-size: 12px; }
+#digitalwrt-engine-view .dw-leader-name { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+#digitalwrt-engine-view .dw-leader-count { font-variant-numeric: tabular-nums; }
+#digitalwrt-engine-view .dw-leader-meter { display: block; grid-column: 1 / -1; height: 3px; border-radius: 5px; background: var(--dw-line); }
+#digitalwrt-engine-view .dw-leader-meter i { display: block; height: 100%; border-radius: inherit; background: #d34b50; }
+#digitalwrt-engine-view .dw-buckets { display: flex; align-items: end; gap: 3px; height: 96px; padding: 5px 0 0; }
+#digitalwrt-engine-view .dw-bucket { display: flex; align-items: end; flex: 1; height: 100%; min-width: 2px; }
+#digitalwrt-engine-view .dw-bucket i { display: block; width: 100%; min-height: 3px; border-radius: 3px 3px 0 0; background: #d34b50; }
 #digitalwrt-engine-view .dw-footnote { padding: 17px 2px 3px; font-size: 11px; }
 @media (max-width: 900px) {
   #digitalwrt-engine-view .dw-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -89,6 +104,11 @@
   #digitalwrt-engine-view .dw-metrics { gap: 8px; }
   #digitalwrt-engine-view .dw-metric, #digitalwrt-engine-view .dw-panel { padding: 14px; }
   #digitalwrt-engine-view .dw-upstreams { grid-template-columns: minmax(0, 1fr); }
+  #digitalwrt-engine-view .dw-analytics { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #digitalwrt-engine-view .dw-upstream-head { flex-wrap: wrap; }
+  #digitalwrt-engine-view .dw-upstream-head code { flex: 1 1 140px; min-width: 0; font-size: 13px; }
+  #digitalwrt-engine-view .dw-health { margin-inline-start: 0; }
+  #digitalwrt-engine-view .dw-upstream-meta { font-size: 12px; line-height: 1.6; }
   #digitalwrt-engine-view .dw-query { grid-template-columns: minmax(0, 1fr) auto; }
   #digitalwrt-engine-view .dw-query-client { grid-column: 1; grid-row: 2; }
   #digitalwrt-engine-view .dw-query-time { grid-column: 2; grid-row: 1 / 3; }

@@ -5,8 +5,9 @@ import {
     Dialog, DialogTitle, DialogContent, DialogActions,
     Button, Table, TableBody, TableCell, TableContainer,
     TableHead, TableRow, TableSortLabel, Paper,
-    CircularProgress, TextField, Pagination, Select, MenuItem, Tooltip, Box
+    CircularProgress, TextField, Pagination, Select, MenuItem, Tooltip, Box, useMediaQuery
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import { useSnackbar } from 'notistack';
 import { t } from 'i18next';
 import { smartdnsServer } from '@/lib/backend/server';
@@ -19,6 +20,8 @@ interface CachedDomainsDialogProps {
 
 export const CachedDomainsDialog = React.memo(function CachedDomainsDialog({ open, onClose }: CachedDomainsDialogProps): React.JSX.Element {
     const { enqueueSnackbar } = useSnackbar();
+    const theme = useTheme();
+    const mobile = useMediaQuery(theme.breakpoints.down('sm'));
     const [domainList, setDomainList] = React.useState<CachedDomainInfo[]>([]);
     const [loading, setLoading] = React.useState(false);
     const [order, setOrder] = React.useState<'asc' | 'desc'>('desc');
@@ -100,9 +103,10 @@ export const CachedDomainsDialog = React.memo(function CachedDomainsDialog({ ope
     }, [sortedDomains, page, rowsPerPage]);
 
     return (
-        <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
-            <DialogTitle>{t("Cached Domains")}</DialogTitle>
-            <DialogContent>
+        <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth fullScreen={mobile}
+            slotProps={{ paper: { sx: { borderRadius: mobile ? 0 : 3, maxHeight: mobile ? '100dvh' : 'min(88dvh, 900px)', overflow: 'hidden' } } }}>
+            <DialogTitle sx={{ px: { xs: 2, sm: 3 }, py: 2, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>{t("Cached Domains")}</DialogTitle>
+            <DialogContent sx={{ px: { xs: 2, sm: 3 }, py: '16px !important', overflowY: 'auto', overscrollBehavior: 'contain' }}>
                 <TextField
                     fullWidth
                     size="small"
@@ -111,7 +115,7 @@ export const CachedDomainsDialog = React.memo(function CachedDomainsDialog({ ope
                     onChange={(e) => setSearchTerm(e.target.value)}
                     sx={{ mb: 2 }}
                 />
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1.5, mb: 2 }}>
                     <Select
                         value={rowsPerPage}
                         onChange={(e) => setRowsPerPage(Number(e.target.value))}
@@ -127,13 +131,27 @@ export const CachedDomainsDialog = React.memo(function CachedDomainsDialog({ ope
                         page={page}
                         onChange={(_, value) => setPage(value)}
                         color="primary"
+                        size={mobile ? 'small' : 'medium'}
+                        siblingCount={mobile ? 0 : 1}
+                        boundaryCount={mobile ? 1 : 2}
                     />
                 </Box>
-                {loading ? (
-                    <CircularProgress />
+                {loading && domainList.length === 0 ? (
+                    <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 180 }}><CircularProgress /></Box>
                 ) : (
-                    <TableContainer component={Paper}>
-                        <Table size="small" sx={{ tableLayout: 'fixed', minWidth: 700 }}>
+                    mobile ? <Box sx={{ display: 'grid', gap: 1.25 }}>
+                        {paginatedDomains.map(item => <Paper key={item.id} variant="outlined" sx={{ p: 1.75, borderRadius: 2, minWidth: 0 }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, alignItems: 'start' }}>
+                                <Box component="strong" dir="ltr" sx={{ overflowWrap: 'anywhere', minWidth: 0, fontSize: 14 }}>{item.domain}</Box>
+                                <Box component="span" sx={{ color: 'text.secondary', whiteSpace: 'nowrap', fontSize: 12 }}>{item.qtype}</Box>
+                            </Box>
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', mt: 1.25, color: 'text.secondary', fontSize: 12 }}>
+                                <span>#{item.id}</span><span>{t('TTL (s)')}: {item.ttl_remaining}</span>
+                                <span>{new Date(item.cached_time * 1000).toLocaleString()}</span>
+                            </Box>
+                        </Paper>)}
+                    </Box> : <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: '60dvh', borderRadius: 2 }}>
+                        <Table stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: 700 }}>
                             <TableHead>
                                 <TableRow>
                                     <TableCell>
@@ -183,11 +201,9 @@ export const CachedDomainsDialog = React.memo(function CachedDomainsDialog({ ope
                                         <TableCell sx={{ width: '8%', whiteSpace: 'nowrap' }}>
                                             {index + 1 + (page - 1) * rowsPerPage}
                                         </TableCell>
-                                        <Tooltip title={item.domain} arrow>
-                                            <TableCell sx={{ width: '48%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                {item.domain}
-                                            </TableCell>
-                                        </Tooltip>
+                                        <TableCell sx={{ width: '48%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                            <Tooltip title={item.domain} arrow><span dir="ltr">{item.domain}</span></Tooltip>
+                                        </TableCell>
                                         <TableCell sx={{ width: '10%', whiteSpace: 'nowrap' }}>{item.qtype}</TableCell>
                                         <TableCell sx={{ width: '20%', whiteSpace: 'nowrap' }}>
                                             {new Date(item.cached_time * 1000).toLocaleString()}
@@ -200,7 +216,7 @@ export const CachedDomainsDialog = React.memo(function CachedDomainsDialog({ ope
                     </TableContainer>
                 )}
             </DialogContent>
-            <DialogActions>
+            <DialogActions sx={{ flexShrink: 0, px: { xs: 2, sm: 3 }, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
                 <Button onClick={onClose}>{t("Close")}</Button>
             </DialogActions>
         </Dialog>

@@ -40,6 +40,7 @@ export function MetricsCards(): React.JSX.Element {
   const [connected, setConnected] = React.useState(false);
   const [cacheDialogOpen, setCacheDialogOpen] = React.useState(false);
   const [clearingCache, setClearingCache] = React.useState(false);
+  const closeCacheDialog = React.useCallback(() => setCacheDialogOpen(false), []);
 
   React.useEffect(() => {
     let socket: WebSocket | null = null;
@@ -155,7 +156,7 @@ export function MetricsCards(): React.JSX.Element {
           </div>
         </div>
       </div>
-      {cacheDialogOpen ? <CachedDomainsDialog open={cacheDialogOpen} onClose={() => setCacheDialogOpen(false)} /> : null}
+      {cacheDialogOpen ? <CachedDomainsDialog open={cacheDialogOpen} onClose={closeCacheDialog} /> : null}
     </section>
   );
 }
