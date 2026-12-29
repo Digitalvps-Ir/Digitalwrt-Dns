@@ -11,10 +11,11 @@ cd ui
 npm ci
 npm run lint
 npm run typecheck
-npm run build
+NEXT_PUBLIC_DW_LUCI_MODE=1 npm run build
 ```
 
 خروجی ایستا در `ui/out/` قرار می‌گیرد. برای build روی دیسک دیگری، محتویات `ui/` را با حذف `node_modules` و `.next` به محل scratch کپی کنید، همان دستورها را آنجا اجرا کنید، سپس از ریشهٔ مخزن بسته بسازید:
+این متغیر برای مسیر `/digitalwrt-dns-ui` در LuCI ضروری است؛ بسته‌ساز باید خروجی فاقد آن را رد کند.
 
 ```sh
 UI_OUT=/absolute/path/to/scratch/ui/out DIST_DIR=/absolute/path/to/dist \

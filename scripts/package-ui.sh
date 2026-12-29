@@ -10,12 +10,22 @@ if [[ ! "$version" =~ ^[0-9A-Za-z][0-9A-Za-z.+-]*$ ]]; then
   printf 'Invalid version: %s\n' "$version" >&2
   exit 1
 fi
-for required in index.html dashboard.html _next; do
+for required in index.html _next; do
   if [[ ! -e "$ui_out/$required" ]]; then
     printf 'Missing UI build output: %s\n' "$ui_out/$required" >&2
     exit 1
   fi
 done
+if [[ ! -f "$ui_out/dashboard.html" && ! -f "$ui_out/dashboard/index.html" ]]; then
+  printf 'Missing dashboard output\n' >&2
+  exit 1
+fi
+settings_html="$ui_out/engine/settings.html"
+[[ -f "$settings_html" ]] || settings_html="$ui_out/engine/settings/index.html"
+if [[ ! -f "$settings_html" ]] || ! grep -Fq '/digitalwrt-dns-ui/_next/' "$settings_html"; then
+  printf 'Build is not configured for the LuCI /digitalwrt-dns-ui base path\n' >&2
+  exit 1
+fi
 
 # Turbopack can reuse its bootstrap filename across builds while its contents
 # change. A versioned URL prevents browsers from mixing old bootstrap code with

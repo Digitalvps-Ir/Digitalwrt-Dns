@@ -50,8 +50,13 @@ case "${1:-}" in
     mkdir "$stage"
     trap '[ ! -d "$stage" ] || rm -rf -- "$stage"' 0
     tar -xzf "$archive" -C "$stage" || fail 'Extraction failed; webroot was not changed'
-    if [ ! -f "$stage/index.html" ] || [ ! -f "$stage/dashboard.html" ] || [ ! -d "$stage/_next" ]; then
+    if [ ! -f "$stage/index.html" ] || { [ ! -f "$stage/dashboard.html" ] && [ ! -f "$stage/dashboard/index.html" ]; } || [ ! -d "$stage/_next" ]; then
       fail 'Archive is not a DigitalWRT DNS static UI export'
+    fi
+    settings_html="$stage/engine/settings.html"
+    [ -f "$settings_html" ] || settings_html="$stage/engine/settings/index.html"
+    if [ ! -f "$settings_html" ] || ! grep -Fq '/digitalwrt-dns-ui/_next/' "$settings_html"; then
+        fail 'Archive lacks the LuCI base path; existing UI was not changed'
     fi
     find "$stage/_next/static" -type f | sed "s|^$stage/||" > "$stage/.digitalwrt-current-assets"
     if [ -f "$webroot/x28-luci-sso.html" ]; then

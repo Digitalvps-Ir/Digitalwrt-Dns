@@ -23,7 +23,7 @@ fi
 grep -q 'previous UI' "$webroot/index.html"
 
 DIGITALWRT_WEBROOT="$webroot" sh "$repo_dir/scripts/install-ui-openwrt.sh" install "$archive" "$digest"
-test -f "$webroot/dashboard.html"
+test -f "$webroot/dashboard.html" || test -f "$webroot/dashboard/index.html"
 grep -q 'SSO helper' "$webroot/x28-luci-sso.html"
 grep -q 'previous CSS' "$webroot/_next/static/chunks/old.css"
 test -s "$webroot/.digitalwrt-current-assets"
