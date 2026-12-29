@@ -14,7 +14,7 @@ flowchart LR
     DNSClient[کلاینت شبکه] -->|پورت 53| Dnsmasq[dnsmasq: DHCP و نام‌های محلی]
     Dnsmasq -->|loopback:6053| Resolver[موتور مستقل Rust]
     Resolver --> Cache[کش محدود]
-    Resolver --> Upstream[4 بالادستی فعال]
+    Resolver --> Upstream[3 بالادستی UDP فعال]
 ```
 
 ## مرزهای کد

@@ -9,7 +9,7 @@ flowchart LR
     Dnsmasq -->|127.0.0.1:6053| Engine[هستهٔ مستقل DigitalWRT DNS rc16]
     Engine --> Cache[کش محدود]
     Engine -->|درخواست بیرونی| WAN[اینترنت سیم‌کارت]
-    WAN --> Upstream[4 بالادستی فعال]
+    WAN --> Upstream[3 بالادستی UDP فعال]
     Admin[مرورگر مدیر] -->|HTTPS و نشست LuCI| View[پنل مستقل]
     View --> Bridge[پل احرازشدهٔ LuCI]
     Bridge -->|127.0.0.1:16081| Engine
