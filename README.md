@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU use
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> **Current release scope:** `v1.2.0-rc13` places the seven independent-engine pages inside LuCI's content and tab navigation, with browser Back and Carbon appearance synchronization. The structured settings cover the 26 directives currently accepted by the independent rc14 engine. The exact pre-cutover UI was static dashboard 1.1.3 plus LuCI integration 1.1.4. The old 6080 API is not active; the full legacy settings inventory is not yet implemented by the new engine. The existing DNS configuration is preserved. Interactive PTY, full legacy API and log parity, long-running load and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
+> **Current release scope:** `v1.2.0-rc16-core` is a prerelease with bounded hosts-file and local CNAME support in the independent engine. Its ARM64 package and UI archive passed local, package, and emulated ARM64 tests. Installation on the working X28 has not been verified yet. The seven independent-engine pages live inside LuCI's content and tab navigation. The old 6080 API is not active; full legacy settings, interactive PTY, full API and audit parity, long-running load, and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
 
 ## Start here
 
@@ -48,7 +48,7 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
-The working X28 at `192.168.70.1` runs the independent `0.1.0-rc14` resolver and LuCI view. A bounded command console works under the LuCI admin session; SSH remains the path for interactive administration. No router credentials belong in this repository.
+The last verified working X28 at `192.168.70.1` ran the independent `0.1.0-rc14` resolver and LuCI view. The current LuCI login rejected the previously supplied root credential, so rc16 has not been installed on the router. A bounded command console works under an authenticated LuCI admin session; SSH remains the path for interactive administration. No router credentials belong in this repository.
 
 ## Release status
 
