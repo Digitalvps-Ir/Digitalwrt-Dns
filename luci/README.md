@@ -2,11 +2,11 @@
 
 ## Restored X28 dashboard shell
 
-The tested X28 DU now serves the last embedded dashboard layout from `/www/digitalwrt-dns-ui/engine/` inside the LuCI view `digitalwrt_shell.js`. The main menu file `digitalwrt-dns-menu.json` selects that view. Its navigation tabs sit above the content, including on mobile. The redesigned log console and Xterm surface are adapted to the independent rc14 engine through the authenticated LuCI bridge. The static build uses the local Vazirmatn font, compact RTL and ASCII digits. The resolver and dnsmasq configuration are unaffected by this UI switch. The native v131 view remains on the router as a rollback target.
+The tested X28 DU serves the embedded dashboard from `/www/digitalwrt-dns-ui/engine/` inside LuCI. The rc19 menu selects the versioned view `digitalwrt_shell_rc19.js` so browsers request new JavaScript after deployment. Its navigation tabs sit above the content, including on mobile. The log console and bounded Xterm surface use the authenticated LuCI bridge. The static build bundles Vazirmatn as hashed media, uses compact RTL and ASCII digits, and reports its content height without measuring the iframe viewport. The resolver and dnsmasq configuration are unaffected by this UI switch. The previous menu and view remain rollback targets.
 
 The exact pre-cutover combination was static dashboard 1.1.3 with LuCI integration 1.1.4. Release rc11 reuses its original WebTerminal component and caps its container height. Other historical `/dashboard/` components still require the old 6080 API and have not all been ported to the independent engine. Do not equate this adapted shell with complete historical UI/API parity.
 
-For a reproducible build, run `NEXT_PUBLIC_DW_LUCI_MODE=1 ./node_modules/.bin/next build` from `ui/`. Install `ui/out/` into `/www/digitalwrt-dns-ui/`, `digitalwrt_shell.js` and `digitalwrt-shell.css` into `/www/luci-static/resources/view/digitalwrt/`, and the main menu JSON into `/usr/share/luci/menu.d/`. The build includes `/fonts/` assets; make those files available at `/www/fonts/`. Back up the current menu and static directory before replacing them. Check the release SHA-256 sums, load the preview, switch the menu, clear `/tmp/luci-indexcache`, and check live DNS before removing any backup. To restore the native view, copy `digitalwrt-dns-menu-v131.rollback.json` over the main menu JSON and clear the index cache. No DNS restart is required.
+For a reproducible build, run `NEXT_PUBLIC_DW_LUCI_MODE=1 ./node_modules/.bin/next build` from `ui/`. Install `ui/out/` into `/www/digitalwrt-dns-ui/`, the versioned view `digitalwrt_shell_rc19.js` into `/www/luci-static/resources/view/digitalwrt/`, and `digitalwrt-dns-menu.json` into `/usr/share/luci/menu.d/digitalwrt-dns.json`. The bundled font assets live under `/digitalwrt-dns-ui/_next/static/media/`; no `/www/fonts/` copy is needed. Back up the current menu, view and static directory before replacing them. Check the release SHA-256 sums, switch the menu, clear `/tmp/luci-indexcache`, and check the new iframe URL and live DNS before removing any backup. Restore the backed-up menu and clear the index cache to roll back. No DNS restart is required.
 
 ## Earlier independent X28 view
 
@@ -18,7 +18,7 @@ The older static dashboard source remains in `ui/`. Its new `/engine/` routes co
 
 ## Legacy integrated settings view
 
-The current rc13 shell uses the normal LuCI content area and populates LuCI's `#tabmenu` with seven links to distinct `admin/services/digitalwrt-dns/*` routes. `digitalwrt_shell.js`, `digitalwrt-shell.css`, the menu JSON and the static UI archive must be installed as one set. The shell still uses an iframe for the isolated React frontend and LuCI token bridge; its height follows the embedded document. Carbon's appearance choice is sent to the frontend. The legacy fullscreen shell is a rollback artifact only.
+The shell uses the normal LuCI content area and populates LuCI's `#tabmenu` with seven links to distinct `admin/services/digitalwrt-dns/*` routes. The versioned view, `digitalwrt-shell.css`, menu JSON and static UI archive are installed as one set. The shell uses an iframe for the isolated React frontend and LuCI token bridge; its height follows the embedded body. Carbon's appearance choice is sent to the frontend. The legacy fullscreen shell is a rollback artifact only.
 
 Release 1.1.4 updated the native LuCI settings beneath the embedded dashboard. It did not change DNS configuration, the resolver, or the static dashboard (1.1.3).
 
