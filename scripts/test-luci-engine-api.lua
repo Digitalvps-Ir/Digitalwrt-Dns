@@ -34,6 +34,9 @@ package.preload["luci.util"] = function()
         end,
     }
 end
+package.preload["luci.dispatcher"] = function()
+    return { test_post_security = function() return false end }
+end
 
 assert(loadfile(source))()
 local controller = assert(package.loaded["luci.controller.digitalwrt_dns_api"])
@@ -61,6 +64,14 @@ end
 response, command = {}, nil
 controller.read("../../etc/passwd")
 assert(response.code == 404 and command == nil)
+response, command = {}, nil
+controller.read("config")
+assert(response.code == 200 and response.content_type == "application/json")
+assert(response.body:find('"config"', 1, true))
+assert(command == nil)
+response, command = {}, nil
+controller.read("config-save")
+assert(response.code == nil and command == nil)
 method, response, command = "POST", {}, nil
 controller.read("status")
 assert(response.code == 405 and command == nil)
@@ -70,4 +81,4 @@ assert(response.code == 503 and response.body == '{"error":"engine_offline"}')
 response, upstream_body = {}, string.rep("x", 65537)
 controller.read("status")
 assert(response.code == 503)
-print("luci-engine-api: 8 routes, method, allowlist, offline and size checks passed")
+print("luci-engine-api: 8 routes, config read, CSRF guard, method, allowlist and size checks passed")

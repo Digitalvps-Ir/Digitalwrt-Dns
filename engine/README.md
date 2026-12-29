@@ -156,12 +156,12 @@ sidecar and compare active DNS before making any port 53 change.
 by default and its bundled config listens only on `127.0.0.1:15353` with a
 loopback health endpoint at `127.0.0.1:16081`. A fresh installation does not
 change dnsmasq or port 53. On the tested X28 DU, a separately supervised
-cutover changed the active config and enabled rc10 on port 6053. The packaged
+cutover changed the active config and enabled rc11 on port 6053. The packaged
 default config uses DigitalDNS DoT and DoH as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc10_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc11_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 For a new sidecar test, after verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

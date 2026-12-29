@@ -207,6 +207,10 @@ impl RuleIndex {
 
 impl Config {
     fn parse() -> Result<Self, String> {
+        Self::parse_args(env::args().skip(1))
+    }
+
+    fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Self, String> {
         let mut config = Self {
             listen: "127.0.0.1:5353".parse().unwrap(),
             extra_listens: Vec::new(),
@@ -227,7 +231,7 @@ impl Config {
             analytics_entries: 0,
             time_buckets: false,
         };
-        let mut args = env::args().skip(1);
+        let mut args = args.into_iter();
         while let Some(flag) = args.next() {
             let value = args
                 .next()
@@ -1313,7 +1317,17 @@ fn serve_udp(
 }
 
 fn main() -> io::Result<()> {
-    let mut config = Config::parse().map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let check_only = env::args().nth(1).as_deref() == Some("--check-config");
+    let mut config = if check_only {
+        Config::parse_args(env::args().skip(2))
+    } else {
+        Config::parse()
+    }
+    .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    if check_only {
+        println!("configuration valid");
+        return Ok(());
+    }
     let listen_addresses = std::iter::once(config.listen)
         .chain(config.extra_listens.iter().copied())
         .collect::<Vec<_>>();

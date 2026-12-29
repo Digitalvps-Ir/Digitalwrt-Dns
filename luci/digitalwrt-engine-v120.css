@@ -93,6 +93,12 @@
 #digitalwrt-engine-view .dw-buckets { display: flex; align-items: end; gap: 3px; height: 96px; padding: 5px 0 0; }
 #digitalwrt-engine-view .dw-bucket { display: flex; align-items: end; flex: 1; height: 100%; min-width: 2px; }
 #digitalwrt-engine-view .dw-bucket i { display: block; width: 100%; min-height: 3px; border-radius: 3px 3px 0 0; background: #d34b50; }
+#digitalwrt-engine-view .dw-config-help { max-width: 760px; margin: 0 0 14px; font-size: 13px; line-height: 1.8; }
+#digitalwrt-engine-view .dw-config-editor { display: block; width: 100%; min-height: 260px; resize: vertical; padding: 14px; border: 1px solid var(--dw-line); border-radius: 12px; outline: none; background: var(--dw-fill); color: var(--dw-text); font: 13px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; text-align: left; white-space: pre; overflow: auto; }
+#digitalwrt-engine-view .dw-config-editor:focus-visible { border-color: #d34b50; box-shadow: 0 0 0 3px rgba(211, 75, 80, .14); }
+#digitalwrt-engine-view .dw-config-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; color: var(--dw-muted); font-size: 12px; }
+#digitalwrt-engine-view .dw-config-actions button { min-height: 42px; padding: 8px 18px; border: 0; border-radius: 10px; background: #d34b50; color: white; font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; }
+#digitalwrt-engine-view .dw-config-actions button:disabled { opacity: .55; cursor: wait; }
 #digitalwrt-engine-view .dw-footnote { padding: 17px 2px 3px; font-size: 11px; }
 @media (max-width: 900px) {
   #digitalwrt-engine-view .dw-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -112,4 +118,10 @@
   #digitalwrt-engine-view .dw-query { grid-template-columns: minmax(0, 1fr) auto; }
   #digitalwrt-engine-view .dw-query-client { grid-column: 1; grid-row: 2; }
   #digitalwrt-engine-view .dw-query-time { grid-column: 2; grid-row: 1 / 3; }
+}
+@media (max-width: 380px) {
+  body:has(#digitalwrt-engine-view) .cb-toolbar .cb-title { min-width: 0; overflow: hidden; }
+  body:has(#digitalwrt-engine-view) .cb-toolbar .cb-title > * { white-space: nowrap; }
+  body:has(#digitalwrt-engine-view) .cb-toolbar .cb-title .cb-crumb,
+  body:has(#digitalwrt-engine-view) .cb-toolbar .cb-title .cb-crumb-sep { display: none; }
 }

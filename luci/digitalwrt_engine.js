@@ -163,6 +163,50 @@ function updateAnalytics(root) {
 	return root._dwAnalyticsUpdating;
 }
 
+function loadConfig(root) {
+	return read('config').then(function (data) {
+		root.querySelector('#dw-engine-config').value = String(data.config || '');
+		setText(root.querySelector('#dw-engine-config-state'), 'پیکربندی فعال بارگذاری شد');
+	}).catch(function () {
+		setText(root.querySelector('#dw-engine-config-state'), 'خواندن پیکربندی ممکن نشد');
+	});
+}
+
+function saveConfig(root) {
+	var button = root.querySelector('#dw-engine-config-save');
+	var state = root.querySelector('#dw-engine-config-state');
+	var value = root.querySelector('#dw-engine-config').value;
+	if (!value || value.length > 65536 || !L.env.token) {
+		setText(state, 'پیکربندی یا نشست مدیریتی معتبر نیست');
+		return Promise.resolve();
+	}
+	if (!window.confirm('هستهٔ DNS پس از اعتبارسنجی پیکربندی دوباره راه‌اندازی می‌شود. ادامه می‌دهید؟')) return Promise.resolve();
+	button.disabled = true;
+	setText(state, 'در حال اعتبارسنجی و اعمال…');
+	return fetch(apiBase + 'config-save', {
+		method: 'POST', credentials: 'same-origin', cache: 'no-store',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+		body: new URLSearchParams({ token: L.env.token, config: value }).toString()
+	}).then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
+		.then(function (result) {
+			if (result.ok && result.data.saved) {
+				setText(state, 'ذخیره شد؛ سرویس دوباره فعال است');
+				return update(root);
+			}
+			var errors = {
+				config_validation_failed: 'پیکربندی معتبر نیست؛ هیچ تغییری اعمال نشد',
+				restart_failed_rolled_back: 'سرویس بالا نیامد؛ پیکربندی قبلی بازگردانده شد',
+				rollback_failed: 'بازگشت خودکار ناموفق بود؛ از SSH و نسخهٔ پشتیبان استفاده کنید',
+				backup_failed: 'تهیهٔ نسخهٔ بازگشت ناموفق بود',
+				save_in_progress: 'ذخیرهٔ دیگری در جریان است؛ دوباره تلاش کنید',
+				staging_failed: 'آماده‌سازی فایل ناموفق بود',
+				config_install_failed: 'نصب فایل ناموفق بود'
+			};
+			setText(state, errors[result.data.error] || 'ذخیره‌سازی ناموفق بود');
+		}).catch(function () { setText(state, 'ارتباط هنگام ذخیره‌سازی قطع شد؛ وضعیت سرویس را بررسی کنید'); })
+		.finally(function () { button.disabled = false; });
+}
+
 function update(root) {
 	if (root._dwUpdating) return root._dwUpdating;
 	root._dwUpdating = Promise.allSettled([read('status'), read('metrics'), read('upstreams'), read('queries')]).then(function (results) {
@@ -216,7 +260,7 @@ return view.extend({
 	load: function () { return Promise.resolve(); },
 	render: function () {
 		var root = E('main', { id: 'digitalwrt-engine-view', dir: 'rtl' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v122.css' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v125.css' }),
 			E('header', { class: 'dw-hero' }, [
 				E('div', {}, [E('span', { class: 'dw-eyebrow' }, 'DIGITALWRT / DNS'), E('h1', {}, 'کنترل DNS شبکه'), E('p', {}, 'نمای زندهٔ هستهٔ مستقل روی مودم X28 DU')]),
 				E('div', { class: 'dw-hero-side' }, [E('span', { id: 'dw-engine-state' }, 'در حال بررسی…'), E('small', { id: 'dw-engine-version' }, '—')])
@@ -236,10 +280,17 @@ return view.extend({
 				E('div', {}, [E('h3', {}, '۲۴ ساعت اخیر'), E('div', { id: 'dw-engine-hourly', class: 'dw-buckets' })]),
 				E('div', {}, [E('h3', {}, 'روزهای اخیر'), E('div', { id: 'dw-engine-daily', class: 'dw-buckets' })])
 			])]),
+			E('section', { class: 'dw-panel' }, [E('div', { class: 'dw-panel-title' }, [E('div', {}, [E('span', { class: 'dw-section-no' }, '04 / مدیریت'), E('h2', {}, 'پیکربندی هسته')]), E('span', {}, 'ذخیره با بررسی و بازگشت خودکار')]),
+				E('p', { class: 'dw-config-help' }, 'دستورهای فعال هسته را ویرایش کنید. هنگام ذخیره، فایل پیش از اعمال اعتبارسنجی می‌شود و در صورت شکست راه‌اندازی به نسخهٔ قبلی بازمی‌گردد.'),
+				E('textarea', { id: 'dw-engine-config', class: 'dw-config-editor', dir: 'ltr', spellcheck: 'false', 'aria-label': 'پیکربندی هستهٔ DNS' }),
+				E('div', { class: 'dw-config-actions' }, [E('button', { id: 'dw-engine-config-save', type: 'button' }, 'اعتبارسنجی و ذخیره'), E('span', { id: 'dw-engine-config-state', role: 'status' }, 'در حال خواندن…')])
+			]),
 			E('p', { class: 'dw-footnote' }, 'این داده‌ها از API مستقل هسته و با نشست مدیریتی LuCI دریافت می‌شوند')
 		]);
 		update(root);
 		updateAnalytics(root);
+		loadConfig(root);
+		root.querySelector('#dw-engine-config-save').addEventListener('click', function () { saveConfig(root); });
 		root.querySelector('#dw-engine-query-filter').addEventListener('input', function (event) {
 			var term = event.target.value.trim().toLowerCase();
 			updateQueries(root.querySelector('#dw-engine-queries'), (root._dwQueries || []).filter(function (item) {

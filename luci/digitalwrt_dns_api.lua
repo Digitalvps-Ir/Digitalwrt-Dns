@@ -4,6 +4,10 @@ module("luci.controller.digitalwrt_dns_api", package.seeall)
 
 local http = require "luci.http"
 local util = require "luci.util"
+local json = require "luci.jsonc"
+local config_path = "/etc/digitalwrt-dns/engine.conf"
+local backup_path = "/root/digitalwrt-dns-cutover/engine-pre-ui-save.conf"
+local lock_path = "/var/run/digitalwrt-dns-config-save.lock"
 
 local routes = {
     status = "/v1/status",
@@ -16,7 +20,92 @@ local routes = {
     daily = "/v1/stats/daily",
 }
 
+local function respond(code, reason, body)
+    http.status(code, reason)
+    http.header("Cache-Control", "no-store")
+    http.header("X-Content-Type-Options", "nosniff")
+    http.prepare_content("application/json")
+    http.write(body)
+end
+
+local function file_read(path)
+    local file = io.open(path, "rb")
+    if not file then return nil end
+    local data = file:read("*a")
+    file:close()
+    return data
+end
+
+local function file_write(path, data)
+    local file = io.open(path, "wb")
+    if not file then return false end
+    local ok = file:write(data)
+    local closed = file:close()
+    return ok and closed
+end
+
+local function config_read()
+    if http.getenv("REQUEST_METHOD") ~= "GET" then
+        return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
+    end
+    local contents = file_read(config_path)
+    if not contents or #contents > 65536 then
+        return respond(503, "Service Unavailable", '{"error":"config_unavailable"}')
+    end
+    return respond(200, "OK", json.stringify({ config = contents }))
+end
+
+local function config_save()
+    -- LuCI's session token is required in addition to the authenticated admin route.
+    if not require("luci.dispatcher").test_post_security() then return end
+    local contents = http.formvalue("config")
+    if type(contents) ~= "string" or #contents < 1 or #contents > 65536 or contents:find("%z") then
+        return respond(400, "Bad Request", '{"error":"invalid_config_size"}')
+    end
+    if os.execute("/bin/mkdir " .. lock_path .. " 2>/dev/null") ~= 0 then
+        return respond(409, "Conflict", '{"error":"save_in_progress"}')
+    end
+    local function finish(code, reason, body)
+        os.execute("/bin/rmdir " .. lock_path .. " 2>/dev/null")
+        return respond(code, reason, body)
+    end
+    local previous = file_read(config_path)
+    if not previous or not file_write(backup_path, previous) then
+        return finish(503, "Service Unavailable", '{"error":"backup_failed"}')
+    end
+    os.execute("/bin/chmod 600 " .. backup_path)
+    local temp = util.exec("/bin/mktemp /etc/digitalwrt-dns/.engine.XXXXXX 2>/dev/null")
+    temp = temp and temp:match("^(/etc/digitalwrt%-dns/%.engine%.[%w]+)%s*$")
+    if not temp or not file_write(temp, contents) then
+        if temp then os.remove(temp) end
+        return finish(503, "Service Unavailable", '{"error":"staging_failed"}')
+    end
+    os.execute("/bin/chmod 600 " .. temp)
+    if os.execute("/usr/sbin/digitalwrt-dns-engine --check-config --config " .. temp .. " >/dev/null 2>&1") ~= 0 then
+        os.remove(temp)
+        return finish(422, "Unprocessable Entity", '{"error":"config_validation_failed"}')
+    end
+    if not os.rename(temp, config_path) then
+        os.remove(temp)
+        return finish(503, "Service Unavailable", '{"error":"config_install_failed"}')
+    end
+    os.execute("/etc/init.d/digitalwrt-dns restart >/dev/null 2>&1")
+    os.execute("/bin/sleep 1")
+    local healthy = os.execute("/etc/init.d/digitalwrt-dns status >/dev/null 2>&1") == 0
+        and os.execute("/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 http://127.0.0.1:16081/health >/dev/null 2>&1") == 0
+    if not healthy then
+        if not os.rename(backup_path, config_path) then
+            return finish(503, "Service Unavailable", '{"error":"rollback_failed"}')
+        end
+        os.execute("/etc/init.d/digitalwrt-dns restart >/dev/null 2>&1")
+        return finish(503, "Service Unavailable", '{"error":"restart_failed_rolled_back"}')
+    end
+    return finish(200, "OK", '{"saved":true}')
+end
+
 function read(kind)
+    if kind == "config" then return config_read() end
+    if kind == "config-save" then return config_save() end
     local code, reason, body
     if http.getenv("REQUEST_METHOD") ~= "GET" then
         code, reason, body = 405, "Method Not Allowed", '{"error":"method_not_allowed"}'
@@ -34,9 +123,5 @@ function read(kind)
             end
         end
     end
-    http.status(code, reason)
-    http.header("Cache-Control", "no-store")
-    http.header("X-Content-Type-Options", "nosniff")
-    http.prepare_content("application/json")
-    http.write(body)
+    return respond(code, reason, body)
 end

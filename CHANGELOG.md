@@ -2,6 +2,19 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.2.0-rc3 independent X28 configuration editor — 2026-12-29
+
+- Added `--check-config` to the independent engine and cross-built rc11 for the
+  tested X28 DU. Upgraded with a staged rc10 rollback package; live DNS and
+  active configuration survived the package change.
+- Added a LuCI-authenticated configuration read and CSRF-guarded save route.
+  Saves stage a candidate, validate it with the engine, keep the old file,
+  restart the service, and restore the old file if health fails.
+- Added an advanced configuration editor to the independent LuCI view. A
+  no-change save and an invalid candidate were checked on the real router.
+- The command terminal, full old-core feature parity, equivalent sustained
+  load test and reboot acceptance remain open.
+
 ## 1.2.0-rc2 independent X28 UI update — 2026-12-29
 
 - Kept LuCI metric and query DOM nodes across refreshes and tolerated a single API
