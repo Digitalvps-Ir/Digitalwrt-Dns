@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
+import { latinDigitLocale } from '@/lib/latin-digit-locale';
 
 interface MobilePagerProps {
   pageIndex: number;
@@ -18,7 +19,7 @@ export function MobilePager({ pageIndex, pageSize, total, loading, onChange }: M
   const visiblePage = Math.min(pageIndex, lastPage);
   const start = total === 0 ? 0 : visiblePage * pageSize + 1;
   const end = Math.min(total, (visiblePage + 1) * pageSize);
-  const format = (value: number): string => value.toLocaleString(i18n.language);
+  const format = (value: number): string => value.toLocaleString(latinDigitLocale(i18n.language));
 
   return (
     <nav className="dw-mobile-pager" aria-label={t('Pagination')}>

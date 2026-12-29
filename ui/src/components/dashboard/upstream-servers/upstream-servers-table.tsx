@@ -15,6 +15,7 @@ import { type UpStreamServers, smartdnsServer } from '@/lib/backend/server';
 import { upstreamPresentation } from '@/lib/upstream-server-display';
 import { useUser } from '@/hooks/use-user';
 import { useTranslation } from 'react-i18next';
+import { latinDigitLocale } from '@/lib/latin-digit-locale';
 import { MRT_Localization_EN } from 'material-react-table/locales/en';
 import { MRT_Localization_FA } from 'material-react-table/locales/fa';
 import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans';
@@ -277,7 +278,7 @@ function TableUpstreamServers(): React.JSX.Element {
             <div><small>{t('Security')}</small><strong>{server.security}</strong></div>
             <div><small>{t('Success Rate')}</small><strong dir="ltr">{server.total_query_count === 0 ? '—' : `${server.query_success_rate}%`}</strong></div>
             <div><small>{t('Avg Time')}</small><strong dir="ltr">{server.total_query_count === 0 ? '—' : server.avg_time < 0 ? 'N/A' : `${server.avg_time} ms`}</strong></div>
-            <div><small>{t('Total Query Count')}</small><strong>{server.total_query_count.toLocaleString(i18n.language)}</strong></div>
+            <div><small>{t('Total Query Count')}</small><strong>{server.total_query_count.toLocaleString(latinDigitLocale(i18n.language))}</strong></div>
           </div>
         </article>
       ))}

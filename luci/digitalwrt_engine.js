@@ -75,7 +75,7 @@ function setText(node, value) {
 
 function syncRows(container, items, keyOf, create) {
 	var existing = new Map();
-	Array.prototype.forEach.call(container.children, function (node) {
+	Array.from(container.children).forEach(function (node) {
 		if (node.dataset && node.dataset.key) existing.set(node.dataset.key, node);
 	});
 	var keep = new Set();
@@ -89,7 +89,7 @@ function syncRows(container, items, keyOf, create) {
 		}
 		if (container.children[index] !== node) container.insertBefore(node, container.children[index] || null);
 	});
-	Array.prototype.forEach.call(container.children, function (node) {
+	Array.from(container.children).forEach(function (node) {
 		if (!keep.has(node.dataset.key)) node.remove();
 	});
 }
@@ -158,6 +158,7 @@ function updateLeaders(container, items, field) {
 	});
 	Array.prototype.forEach.call(container.children, function (node, index) {
 		var item = items[index];
+		if (!item) return;
 		setText(node.querySelector('.dw-leader-count'), number.format(Number(item.queries) || 0));
 		node.querySelector('.dw-leader-meter i').style.width = Math.round((Number(item.queries) || 0) / maximum * 100) + '%';
 	});
@@ -372,7 +373,7 @@ return view.extend({
 	load: function () { return Promise.resolve(); },
 	render: function () {
 		var root = E('main', { id: 'digitalwrt-engine-view', dir: 'rtl' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v129.css' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-engine-v130.css' }),
 			E('header', { class: 'dw-hero' }, [
 				E('div', {}, [E('span', { class: 'dw-eyebrow' }, 'DIGITALWRT / DNS'), E('h1', {}, 'کنترل DNS شبکه'), E('p', {}, 'نمای زندهٔ هستهٔ مستقل روی مودم X28 DU')]),
 				E('div', { class: 'dw-hero-side' }, [E('span', { id: 'dw-engine-state' }, 'در حال بررسی…'), E('small', { id: 'dw-engine-version' }, [E('span', {}, 'نسخهٔ '), E('bdi', { id: 'dw-engine-version-id', dir: 'ltr' }, '—'), E('span', {}, ' · '), E('bdi', { id: 'dw-engine-uptime', dir: 'ltr' }, '—'), E('span', {}, ' ثانیه فعالیت')])])

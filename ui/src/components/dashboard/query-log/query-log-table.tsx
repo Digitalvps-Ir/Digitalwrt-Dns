@@ -31,6 +31,7 @@ import {
 import { type DomainList, type QueryLogsParams, smartdnsServer } from '@/lib/backend/server';
 import { useUser } from '@/hooks/use-user';
 import { useTranslation } from 'react-i18next';
+import { latinDigitLocale } from '@/lib/latin-digit-locale';
 import { MRT_Localization_EN } from 'material-react-table/locales/en';
 import { MRT_Localization_FA } from 'material-react-table/locales/fa';
 import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans';
@@ -133,7 +134,7 @@ function TableQueryLogs(): React.JSX.Element {
           const timestamp = cell.getValue<number>();
           const date = new Date(timestamp);
           if (Number.isNaN(date.getTime())) return <span>—</span>;
-          const localTime = new Intl.DateTimeFormat(i18n.language, {
+          const localTime = new Intl.DateTimeFormat(latinDigitLocale(i18n.language), {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
           }).format(date);
@@ -774,7 +775,7 @@ function TableQueryLogs(): React.JSX.Element {
           <div className="dw-mobile-data-grid">
             <div><small>{t('Type')}</small><strong dir="ltr">{getDomainTypeName(row.domain_type)}</strong></div>
             <div><small>{t('Client')}</small><strong dir="ltr">{row.client}</strong></div>
-            <div className="dw-mobile-query-time"><small>{t('Time')}</small><time dir="ltr" dateTime={new Date(row.timestamp).toISOString()}><strong>{new Date(row.timestamp).toLocaleDateString(i18n.language)}</strong><span>{new Date(row.timestamp).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</span></time></div>
+            <div className="dw-mobile-query-time"><small>{t('Time')}</small><time dir="ltr" dateTime={new Date(row.timestamp).toISOString()}><strong>{new Date(row.timestamp).toLocaleDateString(latinDigitLocale(i18n.language))}</strong><span>{new Date(row.timestamp).toLocaleTimeString(latinDigitLocale(i18n.language), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</span></time></div>
             <div><small>{t('Ping')}</small><strong dir="ltr">{Number(row.ping_time) < 0 ? 'N/A' : `${row.ping_time} ms`}</strong></div>
             <div><small>{t('Query Time')}</small><strong dir="ltr">{row.query_time} ms</strong></div>
             <div><small>{t('Group')}</small><strong>{row.domain_group || t('Default')}</strong></div>

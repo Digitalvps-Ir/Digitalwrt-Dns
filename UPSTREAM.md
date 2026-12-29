@@ -2,6 +2,7 @@
 
 - Core: https://github.com/pymumu/smartdns at `9d5b8d3ca36084ddeff2a4edeb9a425d4e410bbf` (GPL-3.0)
 - UI: https://github.com/pymumu/smartdns-webui at `aff26435ba4532a59e3daf0702c8b470330f4e2f` (MIT)
+- Persian UI font: Vazirmatn variable subsets from `@fontsource-variable/vazirmatn@6.0.1` (SIL OFL 1.1). License copies are in `ui/public/licenses/Vazirmatn-OFL.txt` and `luci/fonts/OFL.txt`.
 
 The two upstream license files remain in `core/LICENSE` and `ui/LICENSE`. DigitalWRT DNS modifications are documented in this repository.
 

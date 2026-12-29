@@ -30,6 +30,7 @@ import {
 import { type ClientList, type QueryClientsParams, smartdnsServer } from '@/lib/backend/server';
 import { useUser } from '@/hooks/use-user';
 import { useTranslation } from 'react-i18next';
+import { latinDigitLocale } from '@/lib/latin-digit-locale';
 import { MRT_Localization_EN } from 'material-react-table/locales/en';
 import { MRT_Localization_FA } from 'material-react-table/locales/fa';
 import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans';
@@ -136,7 +137,7 @@ function TableClients(): React.JSX.Element {
         header: t('Last Query Time'),
         Cell: ({ cell }) => {
           const timestamp = cell.getValue<string>();
-          const localTime = new Date(timestamp).toLocaleString();
+          const localTime = new Date(timestamp).toLocaleString(latinDigitLocale(i18n.language));
           return <span>{localTime}</span>;
         },
         columnFilterModeOptions: ['equals'],
@@ -144,7 +145,7 @@ function TableClients(): React.JSX.Element {
         size: 120,
       },
     ],
-    [t],
+    [t, i18n.language],
   );
 
   const { checkSessionError } = useUser();
@@ -523,7 +524,7 @@ function TableClients(): React.JSX.Element {
           <div className="dw-mobile-data-grid">
             <div><small>{t('Host Name')}</small><strong>{client.hostname || '—'}</strong></div>
             <div className="dw-mobile-client-mac"><small>{t('Mac Address')}</small><strong dir="ltr">{client.mac || '—'}</strong></div>
-            <div className="dw-mobile-client-time"><small>{t('Last Query Time')}</small>{client.last_query_timestamp > 0 ? <time dir="ltr" dateTime={new Date(client.last_query_timestamp).toISOString()}><strong>{new Date(client.last_query_timestamp).toLocaleDateString(i18n.language)}</strong><span>{new Date(client.last_query_timestamp).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</span></time> : <strong>—</strong>}</div>
+            <div className="dw-mobile-client-time"><small>{t('Last Query Time')}</small>{client.last_query_timestamp > 0 ? <time dir="ltr" dateTime={new Date(client.last_query_timestamp).toISOString()}><strong>{new Date(client.last_query_timestamp).toLocaleDateString(latinDigitLocale(i18n.language))}</strong><span>{new Date(client.last_query_timestamp).toLocaleTimeString(latinDigitLocale(i18n.language), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</span></time> : <strong>—</strong>}</div>
           </div>
         </article>
       ))}

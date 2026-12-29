@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
+import { latinDigitLocale } from '@/lib/latin-digit-locale';
 
 import { smartdnsServer, type DailyQueryCountResponse, type HourlyQueryCountResponse } from '@/lib/backend/server';
 import { useUser } from '@/hooks/use-user';
@@ -27,9 +28,10 @@ function timestamp(date: string, period: Period): number {
 function label(date: string, period: Period, locale: string): string {
   const parsed = new Date(date);
   if (Number.isNaN(parsed.getTime())) return date;
+  const digitLocale = latinDigitLocale(locale);
   return period === 'hourly'
-    ? parsed.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-    : parsed.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+    ? parsed.toLocaleTimeString(digitLocale, { hour: '2-digit', minute: '2-digit' })
+    : parsed.toLocaleDateString(digitLocale, { month: 'short', day: 'numeric' });
 }
 
 export function QueryHistoryCard({ period }: { period: Period }): React.JSX.Element {
@@ -106,8 +108,8 @@ export function QueryHistoryCard({ period }: { period: Period }): React.JSX.Elem
               type="button"
               className={`dw-history-bar${selected ? ' is-selected' : ''}`}
               aria-pressed={selected}
-              aria-label={`${label(point.date, period, i18n.language)}: ${point.count.toLocaleString(i18n.language)} ${t('Query Count')}`}
-              title={`${label(point.date, period, i18n.language)} · ${point.count.toLocaleString(i18n.language)}`}
+              aria-label={`${label(point.date, period, i18n.language)}: ${point.count.toLocaleString(latinDigitLocale(i18n.language))} ${t('Query Count')}`}
+              title={`${label(point.date, period, i18n.language)} · ${point.count.toLocaleString(latinDigitLocale(i18n.language))}`}
               onClick={() => setSelection(previous => previous.length >= 2 ? [index] : [...previous, index])}
             ><i style={{ height: `${Math.max(3, (point.count / maximum) * 100)}%` }} /></button>;
           })}

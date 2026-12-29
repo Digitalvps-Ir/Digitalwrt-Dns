@@ -1,6 +1,16 @@
 # DigitalWRT DNS LuCI integration
 
-Release 1.1.4 updates the native LuCI settings beneath the embedded dashboard. It does not change DNS configuration, the resolver, or the static dashboard (1.1.3).
+## Independent X28 view
+
+The tested X28 DU uses `digitalwrt_engine_v131.js` with `digitalwrt-engine-v130.css` at `admin/services/digitalwrt-dns`. The view reads the independent DNS engine through the authenticated LuCI bridge. Its Vazirmatn font files live under `view/digitalwrt/fonts/`, with the SIL OFL license beside them. It keeps ASCII digits in its rendered metrics and labels. The active resolver and dnsmasq configuration are unaffected by this UI update. The v131 view also removes stale analytics rows safely during polling.
+
+Before changing the menu path, back up `digitalwrt-dns.json`, the previous view JavaScript and CSS. After copying the new files, verify the CSS and both fonts return HTTP 200, then change the menu path and clear LuCI's index cache. `x28-restore-ui-v129.sh` restores the previous view from `/root/digitalwrt-dns-cutover/ui-v129-backup` without restarting DNS.
+
+The older static dashboard source remains in `ui/`. It is not currently connected to the independent engine API. Its font and typography changes in this repository are source changes until that adapter is completed and deployed.
+
+## Legacy integrated settings view
+
+Release 1.1.4 updated the native LuCI settings beneath the embedded dashboard. It did not change DNS configuration, the resolver, or the static dashboard (1.1.3).
 
 Install the three files from the release after checking `SHA256SUMS` and backing up the current menu and view. Their destinations on the X28 DU are:
 
