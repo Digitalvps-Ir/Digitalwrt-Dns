@@ -1,14 +1,10 @@
 # DigitalWRT DNS
 
-DigitalWRT DNS is a Persian-first, RTL DNS dashboard for OpenWrt. English is available in the interface. The source preserves compatibility with the installed DNS engine and API while this project develops its own UI and backend. [Upstream sources and licenses](UPSTREAM.md) are documented separately.
+DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The X28 DU now uses its independent Rust resolver and a LuCI-authenticated, independent status view. [Upstream sources and licenses](UPSTREAM.md) remain documented for the older code retained for rollback.
 
-An [independent engine](engine/README.md) is now under development. It is a
-separate implementation with its own MIT license and no code dependency on the
-inherited resolver. It has passed local, ARM64/QEMU and isolated X28 sidecar
-checks, but is not yet a production replacement. The X28 continues to run its
-existing resolver on port 53.
+The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> **Release scope:** Version 1.1.0 includes the static dashboard and an X28 DU API plugin for an authenticated command terminal. The tested X28 keeps its existing DNS resolver. These files are **not a firmware image** and do not replace OpenWrt.
+> **Current release scope:** `v1.2.0-rc1` covers the tested X28 DU resolver cutover and a read-only LuCI dashboard. The independent settings editor, command terminal, full legacy API parity, long-running load test, and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
 
 ## Start here
 
@@ -25,9 +21,9 @@ existing resolver on port 53.
 | [سازگاری تنظیمات X28](docs/X28-CONFIG-COMPAT.fa.md) | Active directive inventory and remaining migration work |
 | [نقشهٔ راه](docs/ROADMAP.fa.md) | Milestones and acceptance criteria |
 
-## Downloads
+## Historical 1.1.x downloads
 
-The release provides two **UI-only** archives with identical web assets:
+The earlier UI release provided two archives with identical web assets:
 
 - `digitalwrt-dns-ui-<version>.tar.gz` for OpenWrt/Linux installation
 - `digitalwrt-dns-ui-<version>.zip` for inspection or extraction on desktop systems
@@ -36,7 +32,7 @@ The release provides two **UI-only** archives with identical web assets:
 - `digitalwrt-dns-x28-api-1.1.0.so` and `install-x28-terminal-plugin.sh` for the tested X28 DU only
 - `SHA256SUMS-X28` for the X28 plugin and installer
 
-The [UI installer](scripts/install-ui-openwrt.sh) backs up the current UI, preserves the X28 LuCI SSO helper if present, and switches the webroot without restarting DNS. The [X28 plugin installer](scripts/install-x28-terminal-plugin.sh) backs up the API plugin and config, restarts SmartDNS, checks DNS and HTTPS, and rolls back on failure. See the [installation guide](docs/INSTALL.fa.md). An experimental independent-engine IPK has been built and installed on the X28 as a **disabled loopback sidecar**; it is not part of the 1.1.0 release and is not a production resolver replacement.
+The older UI and plugin archives above are historical releases. The current X28 package and independent LuCI view are described in [v1.2.0-rc1 release notes](docs/releases/v1.2.0-rc1.md). Do not use the exact-device cutover script on a different router without adapting and testing its network and rollback paths.
 
 ## Source layout
 
@@ -52,11 +48,11 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
-The working X28 at `192.168.70.1` runs the DigitalWRT DNS 1.1.0 dashboard and the X28 API plugin with its existing DNS resolver. SSH and the web terminal were tested on that device. The terminal requires a dashboard session and a separate system login. No router credentials belong in this repository.
+The working X28 at `192.168.70.1` runs the independent `0.1.0-rc10` resolver and LuCI view. The previous browser terminal is unavailable while its legacy process is stopped; SSH remains the management path. No router credentials belong in this repository.
 
 ## Release status
 
-Version 1.1.0 adds a guarded command terminal at `/dashboard/term` and keeps logs on `/dashboard/log`. The release retains Persian RTL, English, mobile cards, compact charts, and LuCI embedded mode. The original resolver remains active; lower RAM, CPU use and DNS latency have **not** been established. See [PERFORMANCE.md](docs/PERFORMANCE.md), [LuCI integration](luci/README.fa.md), and [release notes](docs/releases/v1.1.0.md).
+The current LuCI view shows real status, upstreams, bounded query history, and metrics from the independent engine. The old feature-rich static dashboard and terminal belong to the historical 1.1.x release and are not active. The live engine measured 624 KiB RSS in one short sample; full workload performance and feature parity are still unproven. See [PERFORMANCE.md](docs/PERFORMANCE.md) and [release notes](docs/releases/v1.2.0-rc1.md).
 
 ## Contributing and support
 

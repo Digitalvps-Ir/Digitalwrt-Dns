@@ -2,8 +2,8 @@
 
 This directory is a new Rust DNS engine written for DigitalWRT DNS. It does not
 compile or link the inherited `core/` resolver or API plugin. The engine is an
-**experimental DNS service**, not a drop-in replacement for the X28's current
-port 53 service or dashboard API.
+**experimental DNS service**. It now handles nonlocal DNS on the tested X28 DU,
+but it is not a full replacement for the former dashboard API.
 
 ## Implemented
 
@@ -149,41 +149,40 @@ bash ../scripts/build-independent-engine-x28.sh /absolute/path/to/openwrt-sdk /p
 The cross-build script only produces an ELF binary. Test it as a loopback
 sidecar and compare active DNS before making any port 53 change.
 
-## X28 sidecar package
+## X28 package
 
 `scripts/package-independent-engine-x28.sh` builds an experimental
 `aarch64_generic` IPK from the cross-built ELF. Its init service is disabled
 by default and its bundled config listens only on `127.0.0.1:15353` with a
-loopback health endpoint at `127.0.0.1:16081`. Installation does not change
-dnsmasq, the installed resolver, port 53, or the dashboard API. The package
-uses the DigitalDNS DoT and DoH endpoints as test upstreams.
+loopback health endpoint at `127.0.0.1:16081`. A fresh installation does not
+change dnsmasq or port 53. On the tested X28 DU, a separately supervised
+cutover changed the active config and enabled rc10 on port 6053. The packaged
+default config uses DigitalDNS DoT and DoH as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc9_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc10_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
-After verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start
+For a new sidecar test, after verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start
 the isolated service only for a test with `uci set digitalwrt-dns.main.enabled=1`,
 `uci commit digitalwrt-dns`, and `/etc/init.d/digitalwrt-dns start`. Stop it
 with `/etc/init.d/digitalwrt-dns stop` and set `enabled=0` again. `opkg remove
 digitalwrt-dns-engine` removes the binary and init service; a modified UCI
-conffile may remain for operator review. Do not direct clients or dnsmasq to
-this sidecar until the acceptance gates below pass.
+conffile may remain for operator review. Do not direct another router's clients
+or dnsmasq to this package without its own migration and rollback checks.
 
-## Remaining before replacement
+## Remaining before full acceptance
 
-The active X28 uses dnsmasq on port 53 forwarding to the installed resolver
-on port 6053. dnsmasq owns local hosts and DHCP leases. The installed resolver
-also uses configuration includes, a domain set, a TTL floor, stale answers,
-cache persistence, and a dashboard API. This engine currently has no
-equivalent for all those features, no full configuration migration, and no
-production service package. EDNS queries with
-options or DNSSEC DO are forwarded without caching; basic EDNS is cached with a
-fresh OPT record per response. The existing
-dashboard still talks to the inherited API. A feature and security acceptance
-pass, matched workload benchmark, service package, and tested rollback are
-required before replacing the active resolver.
+The tested X28 uses dnsmasq on port 53 forwarding to this engine on port 6053.
+dnsmasq still owns local hosts and DHCP leases. The former resolver also had
+configuration includes, a domain set, a TTL floor, stale answers, cache
+persistence, and a dashboard API. This engine has only partial equivalents:
+the new LuCI view is read-only and the old command terminal is unavailable.
+EDNS queries with options or DNSSEC DO are forwarded without caching; basic
+EDNS is cached with a fresh OPT record per response. Feature and security
+acceptance, matched load, reboot and a complete settings migration remain
+necessary before a final public release.
 
 # Optional bounded stale refresh
 

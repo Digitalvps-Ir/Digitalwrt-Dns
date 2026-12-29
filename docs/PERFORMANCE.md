@@ -1,5 +1,26 @@
 # Performance budget
 
+## Independent resolver live cutover and rc10 (2026-12-29)
+
+On the tested X28 DU, dnsmasq kept port 53 and forwarded nonlocal DNS to the
+independent engine on port 6053. The old resolver process was stopped and its
+startup link removed; its packages and private backups remain for rollback.
+The engine answered live A, AAAA, TCP, EDNS/DNSSEC and NXDOMAIN checks. Its
+LuCI-authenticated read-only API supplied real status, six upstreams and bounded
+query history while anonymous access returned 403. The loopback control port
+was unreachable from the workstation LAN address.
+
+The rc10 ARM64 binary SHA-256 was
+`0636d3ea891324276595dd9475eeb17592d13f3612cfb28b8a6fd9d91d3a49bc`.
+The IPK SHA-256 was
+`de16ff31cc7856cf68686a362f725cf1d6dcf5ade3960a6129d8e65085ab5201`.
+The package upgrade preserved both active configuration files byte for byte.
+One short live sample of the rc9 independent process showed 624 KiB RSS and
+628 KiB peak RSS with 256 cache entries configured; available system memory
+was about 139 MiB. This is not a matched workload comparison with the old
+resolver. Router reboot, sustained latency/CPU/RAM comparisons and direct
+LAN client compatibility are still open.
+
 ## Upstream error categories and rc9 on X28 (2026-12-26)
 
 The release build now exposes a fixed `last_error` code in `/v1/upstreams`

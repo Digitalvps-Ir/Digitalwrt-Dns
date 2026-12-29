@@ -2,6 +2,18 @@
 
 All notable DigitalWRT DNS changes are recorded here. UI and X28 API plugin releases are separate from a complete resolver release.
 
+## 1.2.0-rc1 independent X28 DNS trial — 2026-12-29
+
+- Switched the tested X28 DU dnsmasq upstream on port 6053 to the independent
+  Rust engine. Kept dnsmasq on port 53 for DHCP and local names.
+- Stopped and disabled the inherited resolver process, retained its package and
+  private config backups for rollback, and installed the cross-built rc10 IPK.
+- Replaced the DigitalWRT DNS LuCI entry with an independent, Persian RTL
+  read-only status view. Its API is loopback-only behind LuCI authentication.
+- Verified A, AAAA, TCP, EDNS/DNSSEC bypass, NXDOMAIN, live browser data,
+  rejected anonymous API access, and package/config checksums. No reboot,
+  long-running load, full settings editor, or terminal acceptance yet.
+
 ## 1.1.4 LuCI settings UI — 2026-12-29
 
 - Redesigned the native LuCI settings below the dashboard with compact tabs,
