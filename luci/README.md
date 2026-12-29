@@ -1,12 +1,18 @@
 # DigitalWRT DNS LuCI integration
 
-## Independent X28 view
+## Restored X28 dashboard shell
 
-The tested X28 DU uses `digitalwrt_engine_v131.js` with `digitalwrt-engine-v130.css` at `admin/services/digitalwrt-dns`. The view reads the independent DNS engine through the authenticated LuCI bridge. Its Vazirmatn font files live under `view/digitalwrt/fonts/`, with the SIL OFL license beside them. It keeps ASCII digits in its rendered metrics and labels. The active resolver and dnsmasq configuration are unaffected by this UI update. The v131 view also removes stale analytics rows safely during polling.
+The tested X28 DU now serves the older dashboard layout from `/www/digitalwrt-dns-ui/engine/` inside the LuCI view `digitalwrt_shell.js`. The main menu file `digitalwrt-dns-menu.json` selects that view. It uses the authenticated LuCI bridge for the independent rc14 engine. The static build uses the local Vazirmatn font, compact RTL and ASCII digits. The resolver and dnsmasq configuration are unaffected by this UI switch. The native v131 view remains on the router as a rollback target.
+
+For a reproducible build, run `NEXT_PUBLIC_DW_LUCI_MODE=1 ./node_modules/.bin/next build` from `ui/`. Install `ui/out/` into `/www/digitalwrt-dns-ui/`, `digitalwrt_shell.js` and `digitalwrt-shell.css` into `/www/luci-static/resources/view/digitalwrt/`, and the main menu JSON into `/usr/share/luci/menu.d/`. The build includes `/fonts/` assets; make those files available at `/www/fonts/`. Back up the current menu and static directory before replacing them. Check the release SHA-256 sums, load the preview, switch the menu, clear `/tmp/luci-indexcache`, and check live DNS before removing any backup. To restore the native view, copy `digitalwrt-dns-menu-v131.rollback.json` over the main menu JSON and clear the index cache. No DNS restart is required.
+
+## Earlier independent X28 view
+
+Release rc8 used `digitalwrt_engine_v131.js` with `digitalwrt-engine-v130.css` at `admin/services/digitalwrt-dns`. The view reads the independent DNS engine through the authenticated LuCI bridge. Its Vazirmatn font files live under `view/digitalwrt/fonts/`, with the SIL OFL license beside them. The v131 view also removes stale analytics rows safely during polling.
 
 Before changing the menu path, back up `digitalwrt-dns.json`, the previous view JavaScript and CSS. After copying the new files, verify the CSS and both fonts return HTTP 200, then change the menu path and clear LuCI's index cache. `x28-restore-ui-v129.sh` restores the previous view from `/root/digitalwrt-dns-cutover/ui-v129-backup` without restarting DNS.
 
-The older static dashboard source remains in `ui/`. It is not currently connected to the independent engine API. Its font and typography changes in this repository are source changes until that adapter is completed and deployed.
+The older static dashboard source remains in `ui/`. Its new `/engine/` routes connect the old shell to the independent API. Historical `/dashboard/` routes still target the previous 6080 API and are not the active interface.
 
 ## Legacy integrated settings view
 

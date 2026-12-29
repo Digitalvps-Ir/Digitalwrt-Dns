@@ -4,7 +4,7 @@
     "order": 45,
     "action": {
       "type": "view",
-      "path": "digitalwrt/digitalwrt_engine_v131"
+      "path": "digitalwrt/digitalwrt_shell"
     }
   }
 }

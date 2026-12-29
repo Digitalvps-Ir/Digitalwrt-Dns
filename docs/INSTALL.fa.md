@@ -2,7 +2,7 @@
 
 ## به‌روزرسانی رابط X28 DU در v1.2.0-rc8
 
-هستهٔ فعال همان `0.1.0-rc14` است. برای رابط جدید، فایل‌های `digitalwrt_engine_v131.js`، `digitalwrt-engine-v130.css`، دو فایل `vazirmatn-*-wght-normal.woff2` و مجوز `OFL.txt` را از انتشار `v1.2.0-rc8` بگیرید. ابتدا `SHA256SUMS` را بررسی و از منوی LuCI و نمای قبلی بک‌آپ تهیه کنید. JavaScript و CSS را در `/www/luci-static/resources/view/digitalwrt/` و فونت‌ها را در زیرپوشهٔ `fonts/` قرار دهید. مسیر منو در `/usr/share/luci/menu.d/digitalwrt-dns.json` باید `digitalwrt/digitalwrt_engine_v131` باشد. سپس کش فهرست LuCI را پاک و صفحه را تازه‌سازی کنید. DNS برای این تغییر نیاز به راه‌اندازی دوباره ندارد. اسکریپت `x28-restore-ui-v129.sh` فقط با بک‌آپ همان دستگاه عمل می‌کند.
+هستهٔ فعال همان `0.1.0-rc14` است. برای پوستهٔ بازگردانده‌شده، فایل‌های `digitalwrt-dns-ui-engine-v1.2.0-rc9.tar.gz`، `digitalwrt_shell.js`، `digitalwrt-shell.css`، `digitalwrt-dns-menu.json` و `digitalwrt-dns-menu-v131.rollback.json` را از همان انتشار بگیرید و `SHA256SUMS` را بررسی کنید. از منوی فعلی و `/www/digitalwrt-dns-ui/` بک‌آپ بگیرید. آرشیو استاتیک را در `/www/digitalwrt-dns-ui/` استخراج کنید و فونت‌های داخل `fonts/` را در `/www/fonts/` در دسترس بگذارید. JavaScript و CSS را در `/www/luci-static/resources/view/digitalwrt/` و منوی اصلی را در `/usr/share/luci/menu.d/digitalwrt-dns.json` قرار دهید. کش فهرست LuCI را پاک و صفحه را تازه‌سازی کنید. DNS برای این تغییر نیاز به راه‌اندازی دوباره ندارد. برای بازگشت به نمای `v131`، منوی rollback را روی منوی اصلی کپی و کش فهرست را پاک کنید؛ فایل‌های نمای `v131` باید روی مودم موجود باشند.
 
 ## بستهٔ پیشین X28 DU
 

@@ -1,10 +1,10 @@
 # DigitalWRT DNS
 
-DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The X28 DU now uses its independent Rust resolver and a LuCI-authenticated, independent status view. [Upstream sources and licenses](UPSTREAM.md) remain documented for the older code retained for rollback.
+DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU uses its independent Rust resolver and the restored dashboard shell, authenticated through LuCI. [Upstream sources and licenses](UPSTREAM.md) remain documented for the older code retained for rollback.
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> **Current release scope:** `v1.2.0-rc8` keeps engine rc14 on the X28 DU and updates the active LuCI view with a local Vazirmatn font, compact RTL typography and an analytics polling fix. The existing DNS configuration is preserved. Interactive PTY, full legacy API and log parity, long-running load and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
+> **Current release scope:** `v1.2.0-rc9` restores the previous dashboard shell as the active X28 DU interface and connects its dashboard, query history, upstreams, clients, operational log, bounded terminal and engine settings to the independent rc14 engine. The existing DNS configuration is preserved. Interactive PTY, full legacy API and log parity, long-running load and reboot acceptance remain open. This is **not a firmware image** and does not replace OpenWrt.
 
 ## Start here
 
@@ -32,7 +32,7 @@ The earlier UI release provided two archives with identical web assets:
 - `digitalwrt-dns-x28-api-1.1.0.so` and `install-x28-terminal-plugin.sh` for the tested X28 DU only
 - `SHA256SUMS-X28` for the X28 plugin and installer
 
-The older UI and plugin archives above are historical releases. The current X28 package and independent LuCI view are described in [v1.2.0-rc8 release notes](docs/releases/v1.2.0-rc8.md). Do not use the exact-device cutover script on a different router without adapting and testing its network and rollback paths.
+The older UI and plugin archives above are historical releases. The restored dashboard shell and independent LuCI bridge are described in [v1.2.0-rc9 release notes](docs/releases/v1.2.0-rc9.md). Do not use the exact-device cutover script on a different router without adapting and testing its network and rollback paths.
 
 ## Source layout
 
@@ -52,7 +52,7 @@ The working X28 at `192.168.70.1` runs the independent `0.1.0-rc14` resolver and
 
 ## Release status
 
-The current LuCI view shows real status, upstreams, searchable bounded query history, top domains/clients, hourly/daily counts, metrics, a memory-only upstream event log, a guarded configuration editor, a CSRF-checked cache flush and a short-command console. The old feature-rich static dashboard and interactive terminal belong to the historical 1.1.x release and are not active. The live engine measured 624 KiB RSS in one earlier short sample; full workload performance and feature parity are still unproven. See the [complete SmartDNS inventory and parity matrix](docs/SMARTDNS-PARITY.fa.md), [PERFORMANCE.md](docs/PERFORMANCE.md) and [release notes](docs/releases/v1.2.0-rc8.md).
+The restored shell now shows real status, upstreams, searchable bounded query history, top domains/clients, hourly/daily counts, metrics, a memory-only upstream event log, a guarded configuration editor, a CSRF-checked cache flush and a short-command console. Its original layout, navigation and RTL styling are reused; the old 6080 API and interactive PTY are not active. The live engine measured 624 KiB RSS in one earlier short sample; full workload performance and feature parity are still unproven. See the [complete SmartDNS inventory and parity matrix](docs/SMARTDNS-PARITY.fa.md), [PERFORMANCE.md](docs/PERFORMANCE.md) and [release notes](docs/releases/v1.2.0-rc9.md).
 
 ## Contributing and support
 

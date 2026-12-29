@@ -35,6 +35,16 @@ export function UserProvider({ children }: UserProviderProps): React.JSX.Element
 
   const checkSession = React.useCallback(async (): Promise<void> => {
     try {
+      if (process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1') {
+        const response = await fetch('/cgi-bin/luci/admin/services/digitalwrt-dns-api/status', {
+          credentials: 'same-origin', cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('LuCI session unavailable');
+        const status = await response.json() as { version?: unknown };
+        if (typeof status.version !== 'string') throw new Error('LuCI session unavailable');
+        setState((prev) => ({ ...prev, user: { id: 'root', sideNavVisibility: new Map<string, boolean>() }, error: null, isLoading: false }));
+        return;
+      }
       const { data, error } = await authClient.getUser();
 
       if (error) {

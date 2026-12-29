@@ -1,0 +1,10 @@
+{
+  "admin/services/digitalwrt-dns": {
+    "title": "DigitalWRT DNS",
+    "order": 45,
+    "action": {
+      "type": "view",
+      "path": "digitalwrt/digitalwrt_engine_v131"
+    }
+  }
+}

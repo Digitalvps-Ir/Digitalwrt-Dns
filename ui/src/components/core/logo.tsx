@@ -21,7 +21,7 @@ export interface LogoProps {
 export function Logo({ color = 'dark', emblem, height = HEIGHT, width = WIDTH }: LogoProps): React.JSX.Element {
   void color;
   void emblem;
-  return <Box alt="DigitalWRT DNS" component="img" height={height} src="/assets/digitalwrt-mark.svg" width={width} />;
+  return <Box alt="DigitalWRT DNS" component="img" height={height} src={`${process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1' ? '/digitalwrt-dns-ui' : ''}/assets/digitalwrt-mark.svg`} width={width} />;
 }
 
 export interface FlagProps {

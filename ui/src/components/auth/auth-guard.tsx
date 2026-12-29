@@ -28,6 +28,10 @@ export function AuthGuard({ children }: AuthGuardProps): React.JSX.Element | nul
     }
 
     if (!user) {
+      if (process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1') {
+        setIsChecking(false);
+        return;
+      }
       logger.debug('[AuthGuard]: User is not logged in, redirecting to sign in');
       router.replace(paths.auth.signIn);
       return;
@@ -48,7 +52,11 @@ export function AuthGuard({ children }: AuthGuardProps): React.JSX.Element | nul
   }
 
   if (error) {
-    return <Alert severity="error">{error}</Alert>;
+    return <Alert severity="error">{process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1' ? <a href="/cgi-bin/luci/">نشست LuCI معتبر نیست؛ دوباره وارد پنل مودم شوید</a> : error}</Alert>;
+  }
+
+  if (!user && process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1') {
+    return <Alert severity="warning"><a href="/cgi-bin/luci/">ورود به پنل مودم</a></Alert>;
   }
 
   return <React.Fragment>{children}</React.Fragment>;

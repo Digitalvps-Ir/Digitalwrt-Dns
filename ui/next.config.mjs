@@ -12,6 +12,10 @@ const devConfig = {
 
 const prodConfig = {
     output: 'export',
+    ...(process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1' ? {
+        basePath: '/digitalwrt-dns-ui',
+        trailingSlash: true,
+    } : {}),
 };
 
 const config = process.env.NODE_ENV === 'production' ? prodConfig : devConfig;

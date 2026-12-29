@@ -1,0 +1,163 @@
+'use client';
+
+import * as React from 'react';
+import { latinDigitLocale } from '@/lib/latin-digit-locale';
+
+const apiBase = '/cgi-bin/luci/admin/services/digitalwrt-dns-api/';
+const number = new Intl.NumberFormat(latinDigitLocale('fa-IR'));
+
+type Tab = 'dashboard' | 'query-log' | 'upstream-servers' | 'clients' | 'log' | 'term' | 'settings';
+type Status = { version: string; uptime_seconds: number; queries: number; cache_hits: number; failures: number; cache_entries: number };
+type Metrics = { queries: number; completed: number; cache_hits: number; blocked: number; failures: number; average_duration_us: number; cache_hit_rate_basis_points: number };
+type Upstream = { transport: string; address: string; attempts: number; successes: number; failures: number; last_error: string; cooldown_ms: number };
+type Query = { timestamp: number; client: string; domain: string; qtype: number | string; rcode: number; duration_us: number };
+type Leader = { domain?: string; client?: string; queries: number; error: number };
+type Bucket = { period: string; queries: number };
+type Event = { timestamp: number; kind: string; upstream: number; reason: string };
+type Snapshot = {
+  status?: Status; metrics?: Metrics; upstreams?: Upstream[]; queries?: Query[];
+  domains?: Leader[]; clients?: Leader[]; hourly?: Bucket[]; daily?: Bucket[]; events?: Event[];
+};
+
+async function read<T>(kind: string): Promise<T> {
+  const response = await fetch(apiBase + kind, { credentials: 'same-origin', cache: 'no-store' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json() as Promise<T>;
+}
+
+async function post(kind: string, token: string, fields: Record<string, string> = {}): Promise<Record<string, unknown>> {
+  if (!token) throw new Error('نشست LuCI برای اعمال تغییر آماده نیست');
+  const response = await fetch(apiBase + kind, {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+    body: new URLSearchParams({ token, ...fields }).toString(),
+  });
+  const result = await response.json() as Record<string, unknown>;
+  if (!response.ok) throw new Error(String(result.error || `HTTP ${response.status}`));
+  return result;
+}
+
+function clock(timestamp: number): string {
+  return new Date(timestamp * 1000).toLocaleString('fa-IR-u-nu-latn', { hour12: false });
+}
+
+function queryType(value: number | string): string {
+  const names: Record<string, string> = { '1': 'A', '2': 'NS', '5': 'CNAME', '6': 'SOA', '12': 'PTR', '15': 'MX', '16': 'TXT', '28': 'AAAA', '33': 'SRV', '65': 'HTTPS' };
+  return names[String(value)] || String(value);
+}
+
+export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
+  const [snapshot, setSnapshot] = React.useState<Snapshot>({});
+  const [error, setError] = React.useState('');
+  const [filter, setFilter] = React.useState('');
+  const [paused, setPaused] = React.useState(false);
+  const [token, setToken] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [message, setMessage] = React.useState('');
+  const [command, setCommand] = React.useState('');
+  const [output, setOutput] = React.useState('خروجی فرمان اینجا نمایش داده می‌شود');
+  const [config, setConfig] = React.useState('');
+  const [configDirty, setConfigDirty] = React.useState(false);
+
+  React.useEffect(() => {
+    function onMessage(event: MessageEvent): void {
+      if (event.origin === window.location.origin && event.source === window.parent &&
+          event.data?.kind === 'digitalwrt-token' && typeof event.data.token === 'string') {
+        setToken(event.data.token);
+      }
+    }
+    window.addEventListener('message', onMessage);
+    if (window.parent !== window) window.parent.postMessage({ kind: 'digitalwrt-ready' }, window.location.origin);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  const refresh = React.useCallback(async (): Promise<void> => {
+    const kinds = tab === 'dashboard' ? ['status', 'metrics', 'domains', 'clients', 'hourly', 'daily']
+      : tab === 'query-log' ? ['queries']
+      : tab === 'upstream-servers' ? ['upstreams']
+      : tab === 'clients' ? ['clients']
+      : tab === 'log' ? ['log']
+      : tab === 'settings' ? ['config', 'status'] : [];
+    if (kinds.length === 0) return;
+    const results = await Promise.allSettled(kinds.map(kind => read<Record<string, unknown>>(kind)));
+    const next: Snapshot = {};
+    for (const [index, result] of results.entries()) {
+      if (result.status !== 'fulfilled') continue;
+      const data = result.value;
+      switch (kinds[index]) {
+        case 'status': { next.status = data as Status; break; }
+        case 'metrics': { next.metrics = data as Metrics; break; }
+        case 'domains': { next.domains = (data.domains || []) as Leader[]; break; }
+        case 'clients': { next.clients = (data.clients || []) as Leader[]; break; }
+        case 'hourly': { next.hourly = (data.hourly || []) as Bucket[]; break; }
+        case 'daily': { next.daily = (data.daily || []) as Bucket[]; break; }
+        case 'upstreams': { next.upstreams = (data.upstreams || []) as Upstream[]; break; }
+        case 'queries': { next.queries = (data.queries || []) as Query[]; break; }
+        case 'log': { next.events = (data.events || []) as Event[]; break; }
+        case 'config': { if (!configDirty) setConfig(String(data.config || '')); break; }
+      }
+    }
+    setSnapshot(previous => ({ ...previous, ...next }));
+    setError(results.every(result => result.status === 'rejected') ? 'دریافت داده از هسته ممکن نشد' : '');
+  }, [tab, configDirty]);
+
+  React.useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (!paused && !document.hidden && tab !== 'settings') void refresh();
+    }, tab === 'dashboard' ? 30000 : 10000);
+    return () => window.clearInterval(timer);
+  }, [refresh, paused, tab]);
+
+  const operate = async (kind: string, fields: Record<string, string> = {}): Promise<void> => {
+    setBusy(true); setMessage('در حال اجرا…');
+    try {
+      const result = await post(kind, token, fields);
+      setMessage(kind === 'config-save' ? 'پیکربندی ذخیره و سرویس بررسی شد' : 'عملیات انجام شد');
+      if (kind === 'terminal') setOutput(String(result.output || 'خروجی خالی است'));
+      if (kind === 'config-save') setConfigDirty(false);
+      await refresh();
+    } catch (error_) {
+      setMessage(error_ instanceof Error ? error_.message : 'عملیات ناموفق بود');
+    } finally { setBusy(false); }
+  };
+
+  const metrics = snapshot.metrics;
+  const status = snapshot.status;
+  const filtered = (snapshot.queries || []).filter(item => `${item.domain} ${item.client} ${item.qtype}`.toLowerCase().includes(filter.toLowerCase()));
+
+  return <div className="dw-engine-shell" dir="rtl">
+    {error ? <div className="dw-engine-notice" role="alert">{error}</div> : null}
+    {tab === 'dashboard' ? <div className="dw-dashboard">
+      <section className="dw-operations">
+        <div className="dw-operations-main">
+          <p className="dw-eyebrow">DIGITALWRT / DNS</p>
+          <h1>نمای کلی</h1>
+          <p className="dw-operations-subtitle">هستهٔ مستقل · {status?.version || 'در حال اتصال'}</p>
+          <div className="dw-operations-primary">
+            <div className="dw-primary-stat"><span className="dw-stat-label">کل درخواست‌ها</span><strong>{number.format(status?.queries || 0)}</strong><span className="dw-stat-caption">از آخرین راه‌اندازی</span></div>
+            <div className="dw-primary-stat"><span className="dw-stat-label">پاسخ از کش</span><strong>{number.format(status?.cache_hits || 0)}</strong><span className="dw-stat-caption">{number.format(status?.cache_entries || 0)} ورودی فعال</span></div>
+          </div>
+        </div>
+        <div className="dw-operations-details">
+          <div className="dw-detail"><span>میانگین زمان پاسخ</span><strong>{number.format(Math.round((metrics?.average_duration_us || 0) / 1000))} <em>ms</em></strong></div>
+          <div className="dw-detail"><span>خطاهای هسته</span><strong>{number.format(status?.failures || 0)}</strong></div>
+          <div className="dw-detail"><span>نرخ پاسخ از کش</span><strong>{((metrics?.cache_hit_rate_basis_points || 0) / 100).toFixed(1)}%</strong></div>
+        </div>
+      </section>
+      <div className="dw-engine-grid">
+        <section className="dw-engine-panel"><h2>دامنه‌های پرتکرار</h2><ol className="dw-engine-leaders">{(snapshot.domains || []).slice(0, 10).map(item => <li key={item.domain}><bdi dir="ltr">{item.domain}</bdi><strong>{number.format(item.queries)}</strong></li>)}</ol></section>
+        <section className="dw-engine-panel"><h2>کلاینت‌های پرتکرار</h2><ol className="dw-engine-leaders">{(snapshot.clients || []).slice(0, 10).map(item => <li key={item.client}><bdi dir="ltr">{item.client}</bdi><strong>{number.format(item.queries)}</strong></li>)}</ol></section>
+        <section className="dw-engine-panel"><h2>24 ساعت اخیر</h2><div className="dw-engine-bars">{(snapshot.hourly || []).slice(-24).map(item => <span key={item.period} title={`${item.period}: ${number.format(item.queries)}`} style={{ height: `${Math.max(3, item.queries / Math.max(1, ...(snapshot.hourly || []).map(x => x.queries)) * 100)}%` }} />)}</div></section>
+        <section className="dw-engine-panel"><h2>روزهای اخیر</h2><div className="dw-engine-bars">{(snapshot.daily || []).slice(-24).map(item => <span key={item.period} title={`${item.period}: ${number.format(item.queries)}`} style={{ height: `${Math.max(3, item.queries / Math.max(1, ...(snapshot.daily || []).map(x => x.queries)) * 100)}%` }} />)}</div></section>
+      </div>
+    </div> : null}
+    {tab === 'query-log' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>گزارش درخواست‌ها</h1><span>{number.format(filtered.length)} ردیف از حافظهٔ محدود هسته</span></div><div className="dw-engine-toolbar"><input aria-label="جست‌وجوی درخواست" placeholder="دامنه، کلاینت یا نوع درخواست" value={filter} onChange={event => setFilter(event.target.value)} /><button type="button" onClick={() => void refresh()}>تازه‌سازی</button></div><div className="dw-engine-table-scroll"><table><thead><tr><th>دامنه</th><th>نوع</th><th>کلاینت</th><th>زمان</th><th>پاسخ</th></tr></thead><tbody>{filtered.map((item, index) => <tr key={`${item.timestamp}-${item.domain}-${item.client}-${index}`}><td data-label="دامنه" dir="ltr">{item.domain}</td><td data-label="نوع" dir="ltr">{queryType(item.qtype)}</td><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="زمان" dir="ltr">{clock(item.timestamp)}</td><td data-label="پاسخ" dir="ltr">{number.format(Math.round(item.duration_us / 1000))} ms</td></tr>)}</tbody></table></div></section> : null}
+    {tab === 'upstream-servers' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>سرورهای بالادستی</h1><span>{number.format(snapshot.upstreams?.length || 0)} سرور</span></div><div className="dw-engine-grid">{(snapshot.upstreams || []).map((item, index) => <article className="dw-engine-upstream" key={`${item.transport}-${item.address}-${index}`}><div><bdi dir="ltr">{item.address}</bdi><span>{item.last_error && item.last_error !== 'none' ? 'دارای خطا' : 'پاسخ‌گو'}</span></div><small>{item.transport} · موفق {number.format(item.successes)} · خطا {number.format(item.failures)}</small></article>)}</div></section> : null}
+    {tab === 'clients' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>کلاینت‌ها</h1><span>شمار تقریبی درخواست‌ها</span></div><div className="dw-engine-table-scroll"><table><thead><tr><th>کلاینت</th><th>درخواست‌ها</th><th>خطای برآورد</th></tr></thead><tbody>{(snapshot.clients || []).map(item => <tr key={item.client}><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="درخواست‌ها">{number.format(item.queries)}</td><td data-label="خطای برآورد">{number.format(item.error)}</td></tr>)}</tbody></table></div></section> : null}
+    {tab === 'log' ? <section className="dw-console-shell"><div className="dw-console-header"><div><p className="dw-console-eyebrow">DIGITALWRT / DNS</p><h1>لاگ عملیاتی</h1></div><span className={`dw-console-status ${paused ? 'is-paused' : 'is-live'}`}><i />{paused ? 'متوقف' : 'زنده'}</span></div><div className="dw-console-controls"><div className="dw-console-actions"><button type="button" onClick={() => setPaused(!paused)}>{paused ? 'ادامه' : 'توقف'}</button><button type="button" onClick={() => void refresh()}>تازه‌سازی</button><button type="button" disabled={busy || !token} onClick={() => void operate('log-clear')}>پاک‌سازی</button></div><span>رویدادهای محدود و موقت هسته</span></div><div className="dw-engine-log" dir="ltr">{(snapshot.events || []).length > 0 ? (snapshot.events || []).map((item, index) => <div key={`${item.timestamp}-${item.upstream}-${index}`}><time>{clock(item.timestamp)}</time><strong>{item.kind === 'upstream_failed' ? 'UPSTREAM FAILED' : 'UPSTREAM RECOVERED'}</strong><span>#{number.format(item.upstream)} {item.reason}</span></div>) : <p>هنوز رویدادی ثبت نشده است</p>}</div></section> : null}
+    {tab === 'term' ? <section className="dw-terminal-page"><div className="dw-terminal-header"><div><p>DIGITALWRT / DNS</p><h1>ترمینال مودم</h1><span>فرمان کوتاه، غیرتعاملی؛ حداکثر 15 ثانیه و 16 KiB خروجی</span></div></div><pre className="dw-engine-terminal-output" dir="ltr">{output}</pre><form className="dw-engine-terminal-form" onSubmit={event => { event.preventDefault(); void operate('terminal', { command }); }}><span>$</span><input aria-label="فرمان شل" dir="ltr" value={command} onChange={event => setCommand(event.target.value)} placeholder="id -un" /><button disabled={busy || !token || !command.trim()} type="submit">اجرا</button></form></section> : null}
+    {tab === 'settings' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>تنظیمات هسته</h1><span>اعتبارسنجی و بازگشت خودکار</span></div><p>پیکربندی فعال هستهٔ مستقل را ویرایش کنید. هنگام ذخیره، اعتبارسنجی و آزمون راه‌اندازی انجام می‌شود.</p><textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => { setConfig(event.target.value); setConfigDirty(true); }} /><div className="dw-engine-toolbar"><button type="button" disabled={busy || !token || !configDirty} onClick={() => void operate('config-save', { config })}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy || !token} onClick={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }}>پاک‌سازی کش</button></div></section> : null}
+    {message ? <p className="dw-engine-notice" role="status">{message}</p> : null}
+  </div>;
+}

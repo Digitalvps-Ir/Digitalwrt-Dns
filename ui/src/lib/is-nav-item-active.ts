@@ -11,17 +11,20 @@ export function isNavItemActive({
     return false;
   }
 
+  const current = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const target = href.length > 1 ? href.replace(/\/+$/, '') : href;
+
   if (matcher) {
     if (matcher.type === 'startsWith') {
-      return pathname.startsWith(matcher.href);
+      return current.startsWith(matcher.href.replace(/\/+$/, ''));
     }
 
     if (matcher.type === 'equals') {
-      return pathname === matcher.href;
+      return current === matcher.href.replace(/\/+$/, '');
     }
 
     return false;
   }
 
-  return pathname === href;
+  return current === target;
 }

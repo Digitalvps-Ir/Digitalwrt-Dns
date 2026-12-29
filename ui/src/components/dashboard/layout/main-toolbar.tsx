@@ -15,6 +15,10 @@ export function MainToolBar(): React.JSX.Element {
   const router = useRouter();
 
   const handleSignOut = React.useCallback(async (): Promise<void> => {
+    if (process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1') {
+      window.top?.location.assign('/cgi-bin/luci/admin/logout');
+      return;
+    }
     try {
       const { error } = await authClient.signOut();
 

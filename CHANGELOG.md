@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-rc9 restored dashboard shell — 2026-12-29
+
+- Restored the previous DigitalWRT DNS navigation and dashboard shell on the tested X28 DU, with new independent-engine pages for status, queries, upstreams, clients, logs, terminal and settings.
+- Connected the shell to the authenticated LuCI bridge, with a session-scoped CSRF token for writes. Kept the native v131 view and menu backup for rollback.
+- Verified live data, a read-only terminal command, DNS resolution and responsive widths 320, 390, 768 and 1280 px. Full legacy API, log and PTY parity remain open.
+
 ## 1.2.0-rc7 bounded event log and English digits — 2026-12-29
 
 - Cross-built and installed independent engine rc14 on the tested X28 DU without changing the active DNS configuration; preserved rc13 IPK and configuration for rollback.
