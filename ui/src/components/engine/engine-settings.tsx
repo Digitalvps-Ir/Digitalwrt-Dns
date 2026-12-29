@@ -15,20 +15,22 @@ type Field = {
 const groups: { title: string; description: string; fields: Field[] }[] = [
   { title: 'عمومی و شنود', description: 'نشانی‌های شنود و ظرفیت پردازش هسته', fields: [
     { key: 'listen', label: 'نشانی اصلی DNS', hint: 'فرمت IP:port؛ روی X28 مسیر فعلی dnsmasq به این پورت وابسته است', placeholder: '127.0.0.1:6053' },
-    { key: 'listen-extra', label: 'نشانی‌های اضافی', hint: 'هر نشانی در یک خط؛ حداکثر 7 نشانی', kind: 'repeat', placeholder: '127.0.0.1:5353' },
+    { key: 'listen-extra', label: 'نشانی‌های شنود دیگر', hint: 'هر نشانی در یک خط؛ حداکثر 7 نشانی. اینها سرور مستقل با تنظیمات و گروه جدا نیستند', kind: 'repeat', placeholder: '127.0.0.1:5353' },
     { key: 'workers', label: 'کارگرها', hint: 'بازه 1 تا 32', kind: 'number', min: 1, max: 32 },
     { key: 'timeout-ms', label: 'مهلت پاسخ (ms)', hint: 'بازه 50 تا 30000', kind: 'number', min: 50, max: 30000 },
     { key: 'control-listen', label: 'رابط کنترل', hint: 'فقط نشانی loopback؛ تغییر پورت، اتصال پنل LuCI را هم نیازمند اصلاح می‌کند', placeholder: '127.0.0.1:16081' },
   ] },
-  { title: 'بالادستی و پروکسی', description: 'هر سرور در یک خط ثبت می‌شود؛ ترتیب سطرها در فایل حفظ می‌شود', fields: [
+  { title: 'سرورهای بالادستی', description: 'هر سرور در یک خط؛ ترتیب سطرها در فایل حفظ می‌شود', fields: [
     { key: 'upstream', label: 'UDP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'tcp-upstream', label: 'TCP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'dot', label: 'DoT', hint: 'host=IP:port', kind: 'repeat', placeholder: 'dns.example.com=1.1.1.1:853' },
     { key: 'doh', label: 'DoH', hint: 'host/path=IP:port', kind: 'repeat', placeholder: 'dns.example.com/dns-query=1.1.1.1:443' },
+    { key: 'retry-servfail', label: 'تلاش دوباره هنگام SERVFAIL', hint: 'روی سرور بالادستی بعدی تلاش می‌کند', kind: 'boolean' },
+  ] },
+  { title: 'پروکسی و TLS', description: 'مسیر خروج درخواست‌ها و گواهی سرورهای امن', fields: [
     { key: 'proxy-socks5', label: 'SOCKS5', hint: 'فقط TCP، DoT و DoH؛ با بالادستی UDP قابل ترکیب نیست', placeholder: '127.0.0.1:1080' },
     { key: 'proxy-http', label: 'HTTP proxy', hint: 'فقط یکی از دو نوع پروکسی مجاز است', placeholder: '127.0.0.1:8080' },
     { key: 'tls-ca-der', label: 'گواهی CA', hint: 'مسیر فایل DER روی خود مودم', placeholder: '/etc/digitalwrt-dns/ca.der' },
-    { key: 'retry-servfail', label: 'تلاش دوباره هنگام SERVFAIL', hint: 'روی سرور بالادستی بعدی تلاش می‌کند', kind: 'boolean' },
   ] },
   { title: 'کش و TTL', description: 'محدودیت حافظه و ماندگاری پاسخ‌ها', fields: [
     { key: 'cache-entries', label: 'ظرفیت کش', hint: 'بازه 0 تا 16384', kind: 'number', min: 0, max: 16384 },
@@ -52,7 +54,6 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
 ];
 
 const knownKeys = new Set(groups.flatMap(group => group.fields.map(field => field.key)));
-const icons = ['◈', '◎', '▧', '◇', '▤'];
 
 function readValues(config: string, key: string): string[] {
   return config.split(/\r?\n/).flatMap(line => {
@@ -114,14 +115,14 @@ export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSav
 
   return <section className="dw-engine-panel dw-settings-panel">
     <div className="dw-engine-panel-head"><h1>تنظیمات DNS</h1><span>هستهٔ فعال · اعتبارسنجی پیش از ذخیره</span></div>
-    <p className="dw-settings-intro">شبکه، مسیرهای پاسخ، کش، قوانین و گزارش‌ها را از همین‌جا مدیریت کنید. مقدارها از پیکربندی فعال خوانده می‌شوند.</p>
+    <p className="dw-settings-intro">تنظیمات هستهٔ فعال از فایل پیکربندی مودم خوانده می‌شود. تغییرها پس از اعتبارسنجی ذخیره می‌شوند.</p>
     <div className="dw-settings-mode" role="group" aria-label="نمای تنظیمات">
       <button type="button" className={mode === 'form' ? 'active' : ''} onClick={() => setMode('form')}>فرم</button>
       <button type="button" className={mode === 'raw' ? 'active' : ''} onClick={() => setMode('raw')}>فایل کامل</button>
     </div>
     {mode === 'form' ? <>
-      <nav className="dw-settings-tabs" aria-label="بخش‌های تنظیمات">{groups.map((group, index) => <button key={group.title} type="button" className={selected === index ? 'active' : ''} onClick={() => setSelected(index)}><span aria-hidden="true">{icons[index]}</span>{group.title}</button>)}</nav>
-      <div className="dw-settings-section"><div className="dw-settings-section-head"><span className="dw-settings-section-icon" aria-hidden="true">{icons[selected]}</span><div><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p></div></div>
+      <nav className="dw-settings-tabs" aria-label="بخش‌های تنظیمات">{groups.map((group, index) => <button key={group.title} type="button" aria-current={selected === index ? 'page' : undefined} className={selected === index ? 'active' : ''} onClick={() => setSelected(index)}>{group.title}</button>)}</nav>
+      <div className="dw-settings-section"><div className="dw-settings-section-head"><div><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p></div><span className="dw-settings-count">{groups[selected].fields.length} گزینه</span></div>
         <div className="dw-settings-grid">{groups[selected].fields.map(field => {
           const values = readValues(config, field.key);
           const value = field.kind === 'repeat' ? drafts[field.key] ?? values.join('\n') : values.at(-1) || '';
@@ -137,6 +138,6 @@ export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSav
     {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
     <div className="dw-engine-toolbar"><button type="button" disabled={busy || !canSave || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy} onClick={onFlush}>پاک‌سازی کش</button></div>
     {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
-    <p className="dw-settings-boundary">قابلیت‌های فرم قدیمی مانند قوانین کلاینت و گروه‌ها، DNS64، ipset/nftset، DoQ و سرور ورودی DoT/DoH هنوز در این هسته پیاده نشده‌اند؛ فرم آنها عمداً ذخیرهٔ نمایشی ندارد.</p>
+    <details className="dw-settings-boundary"><summary>قابلیت‌های نسخهٔ قبلی که هنوز در هستهٔ جدید موجود نیستند</summary><p>قوانین کلاینت و گروه‌ها، DNS64، ipset/nftset، DoQ و سرور ورودی DoT/DoH هنوز پیاده نشده‌اند. برای این قابلیت‌ها فرم ذخیرهٔ نمایشی نشان داده نمی‌شود.</p></details>
   </section>;
 }
