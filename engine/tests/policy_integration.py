@@ -128,5 +128,43 @@ def run(command):
     print('PASS: client and suffix routing, cache isolation, block scope, mDNS address and TTL, persistent redacted audit')
 
 
+def run_retention(command):
+    with tempfile.TemporaryDirectory(prefix='dwrt-audit-retention-') as tmp:
+        audit = Path(tmp) / 'audit.ndjson'
+        port, control = free_port(), free_port()
+        arguments = [
+            '--listen', f'127.0.0.1:{port}', '--control-listen', f'127.0.0.1:{control}',
+            '--upstream', '127.0.0.1:9', '--address', 'audit.example=192.0.2.42',
+            '--audit-file', str(audit), '--audit-names', 'yes',
+            '--audit-file-limit-kib', '16', '--audit-archives', '2',
+        ]
+        conflict = subprocess.run(command + ['--check-config'] + arguments + [
+            '--cache-file', str(audit.with_suffix('.ndjson.2')),
+        ], capture_output=True, timeout=3)
+        assert conflict.returncode == 1 and b'audit and resolver cache' in conflict.stderr
+        process = subprocess.Popen(command + arguments, stderr=subprocess.PIPE)
+        try:
+            assert b'listening' in process.stderr.readline()
+            for _ in range(550):
+                assert ask(port, '127.0.0.1', 'audit.example')[-1] == 42
+            deadline = time.monotonic() + 3
+            first, second = (Path(f'{audit}.{index}') for index in (1, 2))
+            while not second.is_file() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert first.is_file() and second.is_file()
+            stats = get(control, '/v1/audit')
+            assert stats['file_limit_kib'] == 16 and stats['archives'] == 2
+            assert stats['errors'] == 0 and stats['entries'][0]['domain'] == 'audit.example'
+            assert not Path(f'{audit}.3').exists()
+            for path in (audit, first, second):
+                assert 0 < path.stat().st_size <= 16 * 1024
+                assert path.stat().st_mode & 0o777 == 0o600
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+    print('PASS: configurable audit cap, two private archives and configuration collision validation')
+
+
 if __name__ == '__main__':
     run(sys.argv[1:])
+    run_retention(sys.argv[1:])

@@ -24,7 +24,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -67,6 +67,8 @@ struct Config {
     ip_policy: ip_policy::Policy,
     audit_file: Option<PathBuf>,
     audit_names: bool,
+    audit_file_limit_kib: u64,
+    audit_archives: u8,
     inbound: inbound::Settings,
 }
 
@@ -336,6 +338,8 @@ impl Config {
             ip_policy: ip_policy::Policy::default(),
             audit_file: None,
             audit_names: false,
+            audit_file_limit_kib: audit::DEFAULT_LIMIT_KIB,
+            audit_archives: audit::DEFAULT_ARCHIVES,
             inbound: inbound::Settings::default(),
         };
         let mut args = args.into_iter();
@@ -363,9 +367,10 @@ impl Config {
             return Err("MAC rules require the ip utility".into());
         }
         if let (Some(audit), Some(cache)) = (&config.audit_file, &config.cache_file) {
-            let mut rotated = audit.as_os_str().to_os_string();
-            rotated.push(".1");
-            if audit == cache || rotated == cache.as_os_str() {
+            if audit == cache
+                || (1..=crate::audit::MAX_ARCHIVES)
+                    .any(|index| crate::audit::archive_path(audit, index) == *cache)
+            {
                 return Err("audit and resolver cache require separate files".into());
             }
         }
@@ -582,6 +587,20 @@ impl Config {
                     _ => return Err("audit-names must be yes or no".into()),
                 }
             }
+            "--audit-file-limit-kib" => {
+                self.audit_file_limit_kib = value
+                    .parse()
+                    .ok()
+                    .filter(|size| (16..=1024).contains(size))
+                    .ok_or("audit-file-limit-kib must be 16..1024")?;
+            }
+            "--audit-archives" => {
+                self.audit_archives = value
+                    .parse()
+                    .ok()
+                    .filter(|count| *count <= audit::MAX_ARCHIVES)
+                    .ok_or("audit-archives must be 0..4")?;
+            }
             "--mdns-interface" => {
                 let (interface, subnet) = value
                     .split_once(',')
@@ -779,10 +798,9 @@ struct Entry {
     response: Vec<u8>,
     ttl_offsets: wire::TtlOffsets,
     inserted: Instant,
-    expires: Instant,
+    lifetime: u32,
     name_error: bool,
     negative: bool,
-    stale_until: Instant,
 }
 
 struct Cache {
@@ -831,13 +849,19 @@ impl Cache {
 
     fn lookup_key(&mut self, key: &[u8], query: &[u8], stale: bool) -> Option<Vec<u8>> {
         let entry = self.items.get(key)?;
-        let now = Instant::now();
-        if now >= entry.stale_until {
+        let age = entry.inserted.elapsed().as_secs();
+        let lifetime = u64::from(entry.lifetime);
+        let stale_window = if entry.negative {
+            0
+        } else {
+            u64::from(self.stale_seconds)
+        };
+        if age >= lifetime + stale_window {
             self.items.remove(key);
             self.order.retain(|entry_key| entry_key.as_ref() != key);
             return None;
         }
-        if stale != (now >= entry.expires) || (stale && entry.negative) {
+        if stale != (age >= lifetime) {
             return None;
         }
         let mut reply = entry.response.clone();
@@ -845,7 +869,7 @@ impl Cache {
         if entry.name_error {
             wire::replace_question_type(&mut reply, query);
         }
-        let elapsed = entry.inserted.elapsed().as_secs().min(u32::MAX as u64) as u32;
+        let elapsed = age.min(u64::from(u32::MAX)) as u32;
         for offset in entry.ttl_offsets.iter() {
             let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
             let remaining = if stale {
@@ -881,12 +905,18 @@ impl Cache {
         } else {
             positive_key
         };
+        let mut stored = Vec::new();
         let key = if let Some((previous, _)) = self.items.get_key_value(key) {
             Arc::clone(previous)
         } else {
             while self.items.len() >= self.capacity {
                 if let Some(old) = self.order.pop_front() {
-                    self.items.remove(&old);
+                    if let Some(entry) = self.items.remove(&old) {
+                        if (plan.end..=2 * plan.end).contains(&entry.response.capacity()) {
+                            stored = entry.response;
+                            stored.clear();
+                        }
+                    }
                 } else {
                     break;
                 }
@@ -895,7 +925,7 @@ impl Cache {
             self.order.push_back(Arc::clone(&key));
             key
         };
-        let mut stored = reply[..plan.end].to_vec();
+        stored.extend_from_slice(&reply[..plan.end]);
         stored[10..12].copy_from_slice(&0u16.to_be_bytes());
         if plan.negative {
             for offset in plan.ttl_offsets.iter() {
@@ -917,22 +947,15 @@ impl Cache {
                 stored[offset..offset + 4].copy_from_slice(&initial.max(floor).to_be_bytes());
             }
         }
-        let now = Instant::now();
-        let expires = now + Duration::from_secs(lifetime as u64);
         self.items.insert(
             key,
             Entry {
                 response: stored,
                 ttl_offsets: plan.ttl_offsets,
-                inserted: now,
-                expires,
+                inserted: Instant::now(),
+                lifetime,
                 name_error: plan.name_error,
                 negative: plan.negative,
-                stale_until: expires + Duration::from_secs(if plan.negative {
-                    0
-                } else {
-                    self.stale_seconds
-                } as u64),
             },
         );
     }
@@ -950,14 +973,18 @@ impl Cache {
             let Some(entry) = self.items.get(key) else {
                 continue;
             };
-            if Instant::now() >= entry.expires || key.len() > 4096 || entry.response.len() > 4096 {
+            let elapsed = entry.inserted.elapsed().as_secs();
+            if elapsed >= u64::from(entry.lifetime)
+                || key.len() > 4096
+                || entry.response.len() > 4096
+            {
                 continue;
             }
             if data.len() + 4 + key.len() + entry.response.len() > MAX_CACHE_FILE {
                 continue;
             }
             let mut reply = entry.response.clone();
-            let elapsed = entry.inserted.elapsed().as_secs().min(u32::MAX as u64) as u32;
+            let elapsed = elapsed as u32;
             for offset in entry.ttl_offsets.iter() {
                 let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
                 reply[offset..offset + 4]
@@ -1093,12 +1120,34 @@ struct State {
     analytics: Mutex<Analytics>,
     buckets: Mutex<TimeBuckets>,
     refreshing: Mutex<HashSet<Vec<u8>>>,
+    udp_pending: AtomicUsize,
+    udp_handoff: Mutex<Option<udp::Channel>>,
 }
 
 #[derive(Default)]
 struct UpstreamGroup {
     indices: Vec<usize>,
     next: AtomicUsize,
+}
+
+enum Candidates {
+    One([usize; 1]),
+    Many(Vec<usize>),
+}
+
+impl Candidates {
+    fn as_slice(&self) -> &[usize] {
+        match self {
+            Self::One(index) => index,
+            Self::Many(indices) => indices,
+        }
+    }
+}
+
+struct ForwardPlan {
+    candidates: Candidates,
+    cacheable_route: bool,
+    pending: Option<udp::Pending>,
 }
 
 struct QueryEvent {
@@ -1455,28 +1504,17 @@ impl State {
         peer: IpAddr,
         mac: Option<neighbors::Mac>,
     ) -> Vec<u8> {
-        if let Some((network, interface)) = self.config.mdns {
-            if mdns::is_local(query) {
-                if !peer.is_loopback() && !network.contains(peer) {
-                    return wire::ensure_opt(query, wire::error_reply(query, 5));
-                }
-                let reply = mdns::resolve(query, network, interface, self.config.timeout)
-                    .unwrap_or_else(|| wire::error_reply(query, 2));
-                let reply = wire::ensure_opt(query, reply);
-                return if !tcp && reply.len() > wire::udp_limit(query) {
-                    wire::truncated_reply(query)
-                } else {
-                    reply
-                };
-            }
-        }
+        self.resolve_planned(query, tcp, peer, mac, None)
+    }
+
+    fn forward_plan(&self, query: &[u8], peer: IpAddr, mac: Option<neighbors::Mac>) -> ForwardPlan {
         let name = self.config.routes.group(query, peer, mac);
         let cacheable_route = name == "default" && self.config.ecs.iter().all(Option::is_none);
         let group = &self.upstream_groups[name];
         let count = group.indices.len();
-        let candidates: Cow<'_, [usize]> = if count == 1 {
+        let candidates = if count == 1 {
             // A sole upstream is always tried, even during its retry window.
-            Cow::Borrowed(&group.indices)
+            Candidates::One([group.indices[0]])
         } else {
             let offset = group.next.fetch_add(1, Ordering::Relaxed);
             let now = Instant::now();
@@ -1493,15 +1531,77 @@ impl State {
                     .unwrap();
                 choices.push(earliest);
             }
-            Cow::Owned(choices)
+            Candidates::Many(choices)
         };
+        ForwardPlan {
+            candidates,
+            cacheable_route,
+            pending: None,
+        }
+    }
+
+    fn start_udp(
+        &self,
+        query: &[u8],
+        peer: IpAddr,
+        mac: Option<neighbors::Mac>,
+    ) -> Option<ForwardPlan> {
+        if self.config.mdns.is_some() && mdns::is_local(query) {
+            return None;
+        }
+        let mut plan = self.forward_plan(query, peer, mac);
+        if let Upstream::Udp(address) = self.config.upstreams[plan.candidates.as_slice()[0]] {
+            // Queries that need an ECS rewrite take the ordinary worker path.
+            if matches!(
+                wire::prepare_ecs(query, self.config.ecs),
+                Some(Cow::Borrowed(_))
+            ) {
+                let idle = self.udp_handoff.lock().unwrap().take();
+                plan.pending = udp::start(query, address, self.config.timeout, idle, false).ok();
+            }
+        }
+        Some(plan)
+    }
+
+    fn resolve_planned(
+        &self,
+        query: &[u8],
+        tcp: bool,
+        peer: IpAddr,
+        mac: Option<neighbors::Mac>,
+        plan: Option<ForwardPlan>,
+    ) -> Vec<u8> {
+        if let Some((network, interface)) = self.config.mdns {
+            if mdns::is_local(query) {
+                if !peer.is_loopback() && !network.contains(peer) {
+                    return wire::ensure_opt(query, wire::error_reply(query, 5));
+                }
+                let reply = mdns::resolve(query, network, interface, self.config.timeout)
+                    .unwrap_or_else(|| wire::error_reply(query, 2));
+                let reply = wire::ensure_opt(query, reply);
+                return if !tcp && reply.len() > wire::udp_limit(query) {
+                    wire::truncated_reply(query)
+                } else {
+                    reply
+                };
+            }
+        }
+        let ForwardPlan {
+            candidates,
+            cacheable_route,
+            mut pending,
+        } = plan.unwrap_or_else(|| self.forward_plan(query, peer, mac));
+        let candidates = candidates.as_slice();
         let udp_limit = if tcp {
             usize::MAX
         } else {
             wire::udp_limit(query)
         };
         for (attempt, &index) in candidates.iter().enumerate() {
-            let result = self.forward(query, index, tcp);
+            let result = match pending.take() {
+                Some(pending) => self.complete_udp(query, index, pending),
+                None => self.forward(query, index, tcp),
+            };
             #[cfg(debug_assertions)]
             if let Err(error) = &result {
                 eprintln!("upstream error: {error}");
@@ -1599,6 +1699,21 @@ impl State {
             .ok_or_else(|| io::Error::other("invalid EDNS client subnet"))?;
         let reply = self.exchange(&forwarded, index, tcp)?;
         wire::clean_ecs_reply(query, &forwarded, reply)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "malformed upstream EDNS"))
+    }
+
+    fn complete_udp(
+        &self,
+        query: &[u8],
+        index: usize,
+        pending: udp::Pending,
+    ) -> io::Result<Vec<u8>> {
+        let (mut reply, idle) = pending.receive(query)?;
+        *self.udp_handoff.lock().unwrap() = idle;
+        if reply.len() >= 4 && reply[2] & 2 != 0 {
+            reply = self.forward_tcp(query, self.config.upstreams[index].address())?;
+        }
+        wire::clean_ecs_reply(query, query, reply)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "malformed upstream EDNS"))
     }
 
@@ -1965,21 +2080,22 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
     stream.write_all(body.as_bytes())
 }
 
-type UdpJob = (
-    Vec<u8>,
-    SocketAddr,
-    Option<neighbors::Mac>,
-    Instant,
-    Arc<UdpSocket>,
-);
+struct UdpJob {
+    query: Vec<u8>,
+    client: SocketAddr,
+    mac: Option<neighbors::Mac>,
+    started: Instant,
+    socket: Arc<UdpSocket>,
+    plan: Option<Box<ForwardPlan>>,
+}
 
 fn serve_udp(
     socket: Arc<UdpSocket>,
     state: Arc<State>,
     sender: mpsc::SyncSender<UdpJob>,
 ) -> io::Result<()> {
+    let mut buffer = [0; 4096];
     loop {
-        let mut buffer = [0; 4096];
         let (size, client) = socket.recv_from(&mut buffer)?;
         let started = Instant::now();
         state.queries.fetch_add(1, Ordering::Relaxed);
@@ -1989,21 +2105,82 @@ fn serve_udp(
             let _ = socket.send_to(&reply, client);
             continue;
         }
-        let job = (
-            buffer[..size].to_vec(),
+        let queued = state.udp_pending.fetch_add(1, Ordering::Relaxed);
+        let query = &buffer[..size];
+        // Start an eligible upstream before waking its worker when capacity is available.
+        let plan = if queued < state.config.workers {
+            state.start_udp(query, client.ip(), mac).map(Box::new)
+        } else {
+            None
+        };
+        let job = UdpJob {
+            query: query.to_vec(),
             client,
             mac,
             started,
-            Arc::clone(&socket),
-        );
-        if let Err(mpsc::TrySendError::Full((query, client, _, started, socket))) =
-            sender.try_send(job)
-        {
-            let reply = wire::ensure_opt(&query, wire::error_reply(&query, 2));
-            state.record_query(&query, &reply, client, started);
-            let _ = socket.send_to(&reply, client);
+            socket: Arc::clone(&socket),
+            plan,
+        };
+        match sender.try_send(job) {
+            Ok(()) => {}
+            Err(mpsc::TrySendError::Full(_)) => {
+                state.udp_pending.fetch_sub(1, Ordering::Relaxed);
+                let reply = wire::ensure_opt(query, wire::error_reply(query, 2));
+                state.record_query(query, &reply, client, started);
+                let _ = socket.send_to(&reply, client);
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => {
+                state.udp_pending.fetch_sub(1, Ordering::Relaxed);
+                return Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "DNS workers stopped",
+                ));
+            }
         }
     }
+}
+
+fn tcp_workers(state: &Arc<State>) -> mpsc::SyncSender<TcpStream> {
+    let (sender, receiver) = mpsc::sync_channel::<TcpStream>(64);
+    let receiver = Arc::new(Mutex::new(receiver));
+    for _ in 0..state.config.workers {
+        let state = Arc::clone(state);
+        let receiver = Arc::clone(&receiver);
+        thread::spawn(move || loop {
+            let socket = receiver.lock().unwrap().recv();
+            let Ok(mut socket) = socket else { break };
+            let Ok(client) = socket.peer_addr() else {
+                continue;
+            };
+            let _ = socket.set_read_timeout(Some(state.config.timeout));
+            let _ = socket.set_write_timeout(Some(state.config.timeout));
+            loop {
+                let mut length = [0; 2];
+                if socket.read_exact(&mut length).is_err() {
+                    break;
+                }
+                let size = u16::from_be_bytes(length) as usize;
+                if size < 12 {
+                    break;
+                }
+                let mut query = vec![0; size];
+                if socket.read_exact(&mut query).is_err() {
+                    break;
+                }
+                let started = Instant::now();
+                let reply = state.resolve(&query, true, client.ip());
+                state.record_query(&query, &reply, client, started);
+                if socket
+                    .write_all(&(reply.len() as u16).to_be_bytes())
+                    .is_err()
+                    || socket.write_all(&reply).is_err()
+                {
+                    break;
+                }
+            }
+        });
+    }
+    sender
 }
 
 fn main() -> io::Result<()> {
@@ -2094,7 +2271,7 @@ fn main() -> io::Result<()> {
     let audit = config
         .audit_file
         .clone()
-        .map(audit::Audit::start)
+        .map(|path| audit::Audit::start(path, config.audit_file_limit_kib, config.audit_archives))
         .transpose()?;
     let firewall = firewall::Writer::start(
         std::mem::take(&mut config.firewall),
@@ -2132,6 +2309,8 @@ fn main() -> io::Result<()> {
         analytics: Mutex::new(Analytics::default()),
         buckets: Mutex::new(TimeBuckets::default()),
         refreshing: Mutex::new(HashSet::new()),
+        udp_pending: AtomicUsize::new(0),
+        udp_handoff: Mutex::new(None),
     });
     let _inbound = inbound_config
         .map(|config| inbound::start(&state.config.inbound, config, Arc::clone(&state)))
@@ -2169,64 +2348,36 @@ fn main() -> io::Result<()> {
         let receiver = Arc::clone(&receiver);
         thread::spawn(move || loop {
             let job = receiver.lock().unwrap().recv();
-            let Ok((query, client, mac, started, socket)) = job else {
+            let Ok(UdpJob {
+                query,
+                client,
+                mac,
+                started,
+                socket,
+                plan,
+            }) = job
+            else {
                 break;
             };
-            let reply = state.resolve_slow(&query, false, client.ip(), mac);
-            state.record_query(&query, &reply, client, started);
+            let reply =
+                state.resolve_planned(&query, false, client.ip(), mac, plan.map(|plan| *plan));
             let _ = socket.send_to(&reply, client);
+            state.record_query(&query, &reply, client, started);
+            state.udp_pending.fetch_sub(1, Ordering::Relaxed);
         });
     }
-    let tcp_state = Arc::clone(&state);
-    thread::spawn(move || {
-        let (sender, receiver) = mpsc::sync_channel::<TcpStream>(64);
-        let receiver = Arc::new(Mutex::new(receiver));
-        for _ in 0..tcp_state.config.workers {
-            let state = Arc::clone(&tcp_state);
-            let receiver = Arc::clone(&receiver);
-            thread::spawn(move || loop {
-                let socket = receiver.lock().unwrap().recv();
-                let Ok(mut socket) = socket else { break };
-                let Ok(client) = socket.peer_addr() else {
-                    continue;
-                };
-                let _ = socket.set_read_timeout(Some(state.config.timeout));
-                let _ = socket.set_write_timeout(Some(state.config.timeout));
-                loop {
-                    let mut length = [0; 2];
-                    if socket.read_exact(&mut length).is_err() {
-                        break;
-                    }
-                    let size = u16::from_be_bytes(length) as usize;
-                    if size < 12 {
-                        break;
-                    }
-                    let mut query = vec![0; size];
-                    if socket.read_exact(&mut query).is_err() {
-                        break;
-                    }
-                    let started = Instant::now();
-                    let reply = state.resolve(&query, true, client.ip());
-                    state.record_query(&query, &reply, client, started);
-                    if socket
-                        .write_all(&(reply.len() as u16).to_be_bytes())
-                        .is_err()
-                        || socket.write_all(&reply).is_err()
-                    {
-                        break;
-                    }
-                }
-            });
-        }
-        for listener in tcp_listeners {
-            let sender = sender.clone();
-            thread::spawn(move || {
-                for socket in listener.incoming().flatten() {
-                    let _ = sender.try_send(socket);
-                }
-            });
-        }
-    });
+    let tcp_pool = Arc::new(OnceLock::new());
+    for listener in tcp_listeners {
+        let tcp_pool = Arc::clone(&tcp_pool);
+        let state = Arc::clone(&state);
+        thread::spawn(move || {
+            for socket in listener.incoming().flatten() {
+                // Start one shared pool when the first inbound TCP client arrives.
+                let sender = tcp_pool.get_or_init(|| tcp_workers(&state));
+                let _ = sender.try_send(socket);
+            }
+        });
+    }
     let primary = udp_sockets.remove(0);
     for socket in udp_sockets {
         let state = Arc::clone(&state);
@@ -2361,8 +2512,7 @@ mod tests {
         let mut cache = Cache::new(1, 0, 0);
         cache.put(&query, &reply);
         let key = wire::cache_key(&query).unwrap();
-        cache.items.get_mut(key).unwrap().expires = Instant::now() - Duration::from_secs(1);
-        cache.items.get_mut(key).unwrap().stale_until = Instant::now() - Duration::from_secs(1);
+        cache.items.get_mut(key).unwrap().inserted = Instant::now() - Duration::from_secs(61);
         assert!(cache.get(&query).is_none());
         assert!(cache.order.is_empty());
         assert!(cache.items.is_empty());

@@ -178,7 +178,9 @@ python3 tests/proxy_integration.py /path/on/spacious/disk/release/digitalwrt-dns
 bash ../scripts/build-independent-engine-x28.sh /absolute/path/to/openwrt-sdk /path/on/spacious/disk/target
 ```
 
-For the tested X28 DU, use the [scoped stable upgrade guide](../docs/releases/v1.2.1-x28-du.md).
+For the tested X28 DU, use the [scoped stable upgrade guide](../docs/releases/v1.2.2-x28-du.md).
+
+The audit log is optional. Supply an absolute `audit-file` path to enable it. The default cap is 256 KiB per file with one archive. Set `audit-file-limit-kib` between 16 and 1024 and `audit-archives` between 0 and 4. Archive counts take effect at the next rotation. A count of 0 retains only the active log. Audit files require private regular files, and archive names are reserved beside the configured log.
 The upgrade checks both the resolver and dnsmasq paths and keeps the rc19 package for rollback.
 
 The cross-build script only produces an ELF binary. Test it as a loopback

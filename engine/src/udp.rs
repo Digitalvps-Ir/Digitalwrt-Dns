@@ -11,7 +11,7 @@ thread_local! {
     static IDS: Cell<(u64, u8)> = const { Cell::new((0, 0)) };
 }
 
-struct Channel {
+pub struct Channel {
     socket: Socket,
     ipv4: bool,
     timeout: Duration,
@@ -74,8 +74,19 @@ impl Channel {
     }
 }
 
-pub fn exchange(query: &[u8], upstream: SocketAddr, timeout: Duration) -> io::Result<Vec<u8>> {
-    let mut channel = match IDLE.take() {
+pub struct Pending {
+    channel: Channel,
+    transaction: [u8; 2],
+}
+
+pub fn start(
+    query: &[u8],
+    upstream: SocketAddr,
+    timeout: Duration,
+    idle: Option<Channel>,
+    wait_for_send: bool,
+) -> io::Result<Pending> {
+    let channel = match idle {
         Some(channel) if channel.ipv4 == upstream.is_ipv4() && channel.timeout == timeout => {
             channel
         }
@@ -86,34 +97,55 @@ pub fn exchange(query: &[u8], upstream: SocketAddr, timeout: Duration) -> io::Re
     // The kernel selects the ephemeral source port on implicit bind.
     socket.connect(&upstream.into())?;
     let transaction = transaction_id()?;
-    let mut request = query.to_vec();
+    let mut storage = [MaybeUninit::<u8>::uninit(); 4096];
+    let request = storage
+        .get_mut(..query.len())
+        .filter(|request| request.len() >= 2)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid DNS request length"))?;
+    for (byte, &value) in request.iter_mut().zip(query) {
+        byte.write(value);
+    }
+    // The loop initialized every byte of this bounded slice.
+    let request =
+        unsafe { std::slice::from_raw_parts_mut(request.as_mut_ptr().cast::<u8>(), query.len()) };
     request[..2].copy_from_slice(&transaction);
-    match socket.send_with_flags(&request, libc::MSG_DONTWAIT) {
+    match socket.send_with_flags(request, libc::MSG_DONTWAIT) {
         Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+        Err(error) if wait_for_send && error.kind() == io::ErrorKind::WouldBlock => {
             socket.set_write_timeout(Some(timeout))?;
-            socket.send(&request)?;
+            socket.send(request)?;
         }
         Err(error) => return Err(error),
     }
+    Ok(Pending {
+        channel,
+        transaction,
+    })
+}
 
-    let mut storage = [MaybeUninit::uninit(); crate::MAX_PACKET];
-    let size = socket.recv(&mut storage)?;
-    // recv initialized exactly the returned prefix.
-    let received = unsafe { std::slice::from_raw_parts(storage.as_ptr().cast::<u8>(), size) };
-    if received.get(..2) != Some(&transaction) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "upstream DNS ID differs",
-        ));
+impl Pending {
+    pub fn receive(mut self, query: &[u8]) -> io::Result<(Vec<u8>, Option<Channel>)> {
+        let mut storage = [MaybeUninit::uninit(); crate::MAX_PACKET];
+        let size = self.channel.socket.recv(&mut storage)?;
+        // recv initialized exactly the returned prefix.
+        let received = unsafe { std::slice::from_raw_parts(storage.as_ptr().cast::<u8>(), size) };
+        if received.get(..2) != Some(&self.transaction) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "upstream DNS ID differs",
+            ));
+        }
+        let mut reply = received.to_vec();
+        reply[..2].copy_from_slice(&query[..2]);
+        // Closing the socket after any I/O error prevents reuse after timeouts.
+        let idle = self.channel.reset().then_some(self.channel);
+        Ok((reply, idle))
     }
-    let mut reply = received.to_vec();
-    reply[..2].copy_from_slice(&query[..2]);
-    // I/O failures always drop the socket, so a later datagram cannot be read
-    // through a channel returned to the pool after a timed-out request.
-    if channel.reset() {
-        IDLE.set(Some(channel));
-    }
+}
+
+pub fn exchange(query: &[u8], upstream: SocketAddr, timeout: Duration) -> io::Result<Vec<u8>> {
+    let (reply, idle) = start(query, upstream, timeout, IDLE.take(), true)?.receive(query)?;
+    IDLE.set(idle);
     Ok(reply)
 }
 
