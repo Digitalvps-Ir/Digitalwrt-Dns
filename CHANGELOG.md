@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0-rc23.1-rules
+
+- Build the static dashboard in LuCI mode in CI, matching the distributed archive.
+- Verify HTTP 415 and 413 on independent DoH connections so connection closure does not invalidate the next check.
+- Refresh the Persian download and installation pages. Retain the same router-tested engine and UI binaries.
+
+## 1.2.0-rc23-rules
+
+- Add MAC rules, named domain lists, IP-answer filters, optional ECS and an explicit nftset-to-ipset mapping.
+- Verify the X28 DU reboot, native LuCI settings and LAN load. Native nftables on the deployed DU awaits a compatible vendor kernel build.
+
 ## Unreleased — settings validation and layout
 
 - Show the independent engine's bounded validation reason in the LuCI response and translate common DoH/bootstrap and proxy/UDP conflicts in the settings UI.

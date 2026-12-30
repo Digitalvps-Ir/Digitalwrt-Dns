@@ -68,16 +68,25 @@ def tcp_tests(dot, doh, ca, host='localhost'):
         reply = connection.getresponse()
         assert reply.status == 200 and reply.getheader('Content-Type') == 'application/dns-message'
         verify(reply.read(), 44)
-        connection.request('POST', '/dns-query', body=query(44), headers={'Content-Type': 'text/plain'})
-        reply = connection.getresponse()
-        assert reply.status == 415
-        reply.read()
-        connection.request('POST', '/dns-query', body=b'x' * 4097, headers={'Content-Type': 'application/dns-message'})
-        reply = connection.getresponse()
-        assert reply.status == 413
-        reply.read()
     finally:
         connection.close()
+
+    # Error responses may close the connection with an unread request body.
+    # Check each case independently from the other requests.
+    for content_type, payload, expected in (
+        ('text/plain', query(44), 415),
+        ('application/dns-message', b'x' * 4097, 413),
+    ):
+        connection = http.client.HTTPSConnection(host, doh, context=context, timeout=5)
+        try:
+            connection.request(
+                'POST', '/dns-query', body=payload, headers={'Content-Type': content_type},
+            )
+            reply = connection.getresponse()
+            assert reply.status == expected, (reply.status, expected)
+            reply.read()
+        finally:
+            connection.close()
 
 
 async def udp_tests(doq, doh3, ca, host='127.0.0.1'):

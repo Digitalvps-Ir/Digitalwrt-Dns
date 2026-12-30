@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU use
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> [Release `v1.2.0-rc23-rules`](docs/releases/v1.2.0-rc23-rules.md) adds MAC policies, named domain lists, ECS, and IP-answer filters to engine `0.1.0-rc19` and LuCI. See [native nftables on the X28 DU](docs/X28-NFTABLES.md) for the kernel build inputs and fw3 set mapping.
+> [Download `v1.2.0-rc23.1-rules`](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.0-rc23.1-rules) for the tested X28 DU. This public release candidate includes the verified rc19 ARM64 resolver, LuCI dashboard, checksums and rollback package. See the [release notes](docs/releases/v1.2.0-rc23-rules.md) and [native nftables build notes](docs/X28-NFTABLES.md).
 
 ## Start here
 
@@ -46,7 +46,7 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 ## Development
 
-Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
+Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `NEXT_PUBLIC_DW_LUCI_MODE=1 npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
 On the tested X28 at `192.168.70.1`, dnsmasq serves port 53 and forwards to the independent resolver on port 6053. The release notes record live sidecar checks and the target's kernel limits. Use SSH for interactive administration. No router credentials belong in this repository.
 

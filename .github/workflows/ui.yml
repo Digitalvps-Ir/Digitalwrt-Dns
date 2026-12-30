@@ -36,8 +36,10 @@ jobs:
       - name: Check types
         working-directory: ui
         run: npm run typecheck
-      - name: Lint and build static UI
+      - name: Lint and build static UI for LuCI
         working-directory: ui
+        env:
+          NEXT_PUBLIC_DW_LUCI_MODE: '1'
         run: npm run build
       - name: Package and verify
         run: |
