@@ -76,6 +76,7 @@ def convert(files: dict[str, str]) -> tuple[str, dict[str, int]]:
     binds = set()
     ttl = None
     stale = False
+    dns64 = None
     include_paths = set()
     domain_set = False
     domain_rule = False
@@ -98,6 +99,12 @@ def convert(files: dict[str, str]) -> tuple[str, dict[str, int]]:
             if args not in (['yes'], ['no']):
                 raise ValueError(f'Invalid serve-expired at line {number}')
             stale = args == ['yes']
+        elif key == 'dns64':
+            if dns64 is not None or len(args) != 1 or '/' not in args[0]:
+                raise ValueError(f'Expected one explicit DNS64 prefix at line {number}')
+            dns64 = ipaddress.IPv6Network(args[0], strict=True)
+            if dns64.prefixlen not in (32, 40, 48, 56, 64, 96) or dns64.network_address.packed[8]:
+                raise ValueError(f'Unsupported DNS64 prefix at line {number}')
         elif key == 'conf-file':
             if len(args) != 1:
                 raise ValueError(f'Unsupported include at line {number}')
@@ -142,6 +149,8 @@ def convert(files: dict[str, str]) -> tuple[str, dict[str, int]]:
         lines.append(f'ttl-min {ttl}')
     if stale:
         lines.append('serve-stale-seconds 3600')
+    if dns64 is not None:
+        lines.append(f'dns64 {dns64}')
     report = {'upstreams': len(upstreams), 'ttl_min': ttl or 0,
               'stale_approximation': int(stale), 'active_local_rules': 0,
               'api_migrated': 0}

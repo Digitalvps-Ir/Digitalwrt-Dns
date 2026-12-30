@@ -25,12 +25,17 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'tcp-upstream', label: 'TCP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'dot', label: 'DoT', hint: 'host=IP:port', kind: 'repeat', placeholder: 'dns.example.com=1.1.1.1:853' },
     { key: 'doh', label: 'DoH', hint: 'host/path=IP:port', kind: 'repeat', placeholder: 'dns.example.com/dns-query=1.1.1.1:443' },
+    { key: 'doq', label: 'DoQ', hint: 'host=IP:port؛ درگاه QUIC معمولاً 853 است', kind: 'repeat', placeholder: 'dns.example.com=192.0.2.1:853' },
+    { key: 'doh3', label: 'DoH3', hint: 'host/path=IP:port؛ درگاه HTTP/3 معمولاً 443 است', kind: 'repeat', placeholder: 'dns.example.com/dns-query=192.0.2.1:443' },
     { key: 'retry-servfail', label: 'تلاش دوباره هنگام SERVFAIL', hint: 'روی سرور بالادستی بعدی تلاش می‌کند', kind: 'boolean' },
   ] },
   { title: 'پروکسی و TLS', description: 'مسیر خروج درخواست‌ها و گواهی سرورهای امن', fields: [
-    { key: 'proxy-socks5', label: 'SOCKS5', hint: 'فقط TCP، DoT و DoH؛ با بالادستی UDP قابل ترکیب نیست', placeholder: '127.0.0.1:1080' },
+    { key: 'proxy-socks5', label: 'SOCKS5', hint: 'فقط TCP، DoT و DoH؛ پیکربندی هم‌زمان با UDP، DoQ یا DoH3 رد می‌شود', placeholder: '127.0.0.1:1080' },
     { key: 'proxy-http', label: 'HTTP proxy', hint: 'فقط یکی از دو نوع پروکسی مجاز است', placeholder: '127.0.0.1:8080' },
     { key: 'tls-ca-der', label: 'گواهی CA', hint: 'مسیر فایل DER روی خود مودم', placeholder: '/etc/digitalwrt-dns/ca.der' },
+  ] },
+  { title: 'DNS64', description: 'برای شبکه‌ای که مترجم NAT64 دارد', fields: [
+    { key: 'dns64', label: 'پیشوند NAT64', hint: 'همان پیشوند مترجم را وارد کنید. طول مجاز: 32، 40، 48، 56، 64 یا 96. مقدار خالی DNS64 را غیرفعال می‌کند.', placeholder: '64:ff9b::/96' },
   ] },
   { title: 'کش و TTL', description: 'محدودیت حافظه و ماندگاری پاسخ‌ها', fields: [
     { key: 'cache-entries', label: 'ظرفیت کش', hint: 'بازه 0 تا 16384', kind: 'number', min: 0, max: 16384 },
@@ -82,16 +87,18 @@ function validationIssues(config: string): string[] {
       issues.push(`${field.label}: مقدار باید بین ${field.min ?? 0} و ${field.max ?? Number.MAX_SAFE_INTEGER} باشد`);
     }
     if (field.kind === 'boolean' && value !== 'yes' && value !== 'no') issues.push(`${field.label}: فقط yes یا no مجاز است`);
-    if (field.key === 'doh' && !/^[^/=\s]+\/[^=\s]+=[^\s]+:\d+$/.test(value)) issues.push('DoH: نشانی کامل HTTPS پذیرفته نمی‌شود؛ نمونه: dns.example.com/dns-query=1.1.1.1:443');
-    if (field.key === 'dot' && !/^[^/=\s]+=[^\s]+:\d+$/.test(value)) issues.push('DoT: قالب باید host=IP:port باشد');
+    if (['doh', 'doh3'].includes(field.key) && !/^[^/=\s]+\/[^=\s]+=[^\s]+:\d+$/.test(value)) issues.push(`${field.label}: قالب باید host/path=IP:port باشد`);
+    if (['dot', 'doq'].includes(field.key) && !/^[^/=\s]+=[^\s]+:\d+$/.test(value)) issues.push(`${field.label}: قالب باید host=IP:port باشد`);
+    if (field.key === 'dns64' && !/^[0-9a-f]*:[0-9a-f:]+\/(32|40|48|56|64|96)$/i.test(value)) issues.push('DNS64: پیشوند IPv6 را به شکل CIDR بنویسید');
     if (field.key === 'cname') {
       const parts = value.split('=');
       if (parts.length !== 2 || !parts[0] || !parts[1] || parts[0].startsWith('.') || parts[1].startsWith('.') || parts[0].replace(/\.$/, '').toLowerCase() === parts[1].replace(/\.$/, '').toLowerCase()) issues.push('CNAME: قالب باید domain=target با دو نام متفاوت باشد');
     }
   }
-  if (!['upstream', 'tcp-upstream', 'dot', 'doh'].some(key => readValues(config, key).length)) issues.push('حداقل یک سرور بالادستی لازم است');
+  if (!['upstream', 'tcp-upstream', 'dot', 'doh', 'doq', 'doh3'].some(key => readValues(config, key).length)) issues.push('حداقل یک سرور بالادستی لازم است');
   if (readValues(config, 'proxy-socks5').length > 0 && readValues(config, 'proxy-http').length > 0) issues.push('فقط یک نوع پروکسی قابل استفاده است');
-  if ((readValues(config, 'proxy-socks5').length > 0 || readValues(config, 'proxy-http').length > 0) && readValues(config, 'upstream').length > 0) issues.push('پروکسی فعلی با UDP سازگار نیست؛ TCP، DoT یا DoH انتخاب کنید');
+  if ((readValues(config, 'proxy-socks5').length > 0 || readValues(config, 'proxy-http').length > 0)
+    && ['upstream', 'doq', 'doh3'].some(key => readValues(config, key).length > 0)) issues.push('پروکسی فعلی با UDP، DoQ و DoH3 سازگار نیست. TCP، DoT یا DoH انتخاب کنید');
   if (readValues(config, 'stale-refresh').includes('yes') && !readValues(config, 'serve-stale-seconds').some(value => Number(value) > 0)) issues.push('برای تازه‌سازی پاسخ منقضی، مدت پاسخ منقضی باید بیشتر از 0 باشد');
   return [...new Set(issues)];
 }
@@ -144,6 +151,6 @@ export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSav
     {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
     <div className="dw-engine-toolbar"><button type="button" disabled={busy || !canSave || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy} onClick={onFlush}>پاک‌سازی کش</button></div>
     {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
-    <details className="dw-settings-boundary"><summary>قابلیت‌های نسخهٔ قبلی که هنوز در هستهٔ جدید موجود نیستند</summary><p>قوانین کلاینت و گروه‌ها، DNS64، ipset/nftset، DoQ و سرور ورودی DoT/DoH هنوز پیاده نشده‌اند. برای این قابلیت‌ها فرم ذخیرهٔ نمایشی نشان داده نمی‌شود.</p></details>
+    <details className="dw-settings-boundary"><summary>قابلیت‌های نسخهٔ قبلی در دست توسعه</summary><p>قوانین کلاینت و گروه‌ها، ipset/nftset و شنود ورودی DNS رمزنگاری‌شده هنوز در هستهٔ مستقل آماده نیستند.</p></details>
   </section>;
 }

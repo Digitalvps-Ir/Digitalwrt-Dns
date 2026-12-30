@@ -74,10 +74,23 @@ certificate verification; the IP is only the bootstrap address. For example,
 `--dot dns.digitalvps.ir=185.118.15.14:853` or
 `--doh dns.digitalvps.ir/dns-query=185.118.15.14:443`.
 `--tls-ca-der` adds a DER-encoded CA for controlled test deployments.
+The QUIC transports use `--doq hostname=IP:853` and
+`--doh3 hostname/path=IP:443`. They share the TLS trust store, validate the
+hostname, reuse a QUIC connection per upstream and report distinct transports
+in `/v1/upstreams`. These options select outbound transports. Each needs UDP
+reachability to the configured endpoint.
+
+`--dns64 PREFIX/LENGTH` enables AAAA synthesis for a network with a NAT64
+translator using the same prefix. Supported RFC 6052 lengths are 32, 40, 48,
+56, 64 and 96. A native AAAA answer takes precedence. The forwarder preserves
+NXDOMAIN, authenticated responses and queries carrying DNSSEC flags. A lookup
+with eligible AAAA NODATA uses A records from the same upstream and can follow
+a CNAME chain. DNS64 does not configure NAT64 or implement DNAME synthesis.
+
 Use `--tcp-upstream IP:53` for a DNS-over-TCP upstream. A single
 `--proxy-socks5 IP:port` or `--proxy-http IP:port` tunnels all configured
 TCP, DoT and DoH upstreams. The proxy uses no credentials; a DNS-over-UDP
-upstream cannot coexist with it. Both endpoints must be numeric addresses.
+upstream or QUIC transport cannot coexist with it. Both endpoints must be numeric addresses.
 Encrypted connections are reused across cache misses up to the configured
 worker count. A matched router benchmark remains necessary before replacement.
 The stale fallback is used only after all upstream attempts fail; it is not
@@ -175,12 +188,12 @@ sidecar and compare active DNS before making any port 53 change.
 by default and its bundled config listens only on `127.0.0.1:15353` with a
 loopback health endpoint at `127.0.0.1:16081`. A fresh installation does not
 change dnsmasq or port 53. On the tested X28 DU, a separately supervised
-cutover changed the active config and now runs rc14 on port 6053. The packaged
+cutover changed the active config and runs the resolver on port 6053. The packaged
 default config uses DigitalDNS DoT and DoH as test upstreams.
 
 ```sh
 bash ../scripts/package-independent-engine-x28.sh /absolute/path/to/engine /path/to/output
-bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc16_aarch64_generic.ipk /absolute/path/to/engine
+bash ../scripts/test-independent-engine-package.sh /path/to/output/digitalwrt-dns-engine_0.1.0-rc17_aarch64_generic.ipk /absolute/path/to/engine
 ```
 
 For a new sidecar test, after verifying `SHA256SUMS-engine-x28` and installing the IPK on X28, start

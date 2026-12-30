@@ -1,4 +1,5 @@
 mod proxy;
+mod quic;
 mod tls;
 mod wire;
 
@@ -43,34 +44,41 @@ struct Config {
     analytics_entries: usize,
     time_buckets: bool,
     event_log_entries: usize,
+    dns64: Option<wire::Dns64Prefix>,
 }
 
 #[derive(Clone)]
 enum Upstream {
     Udp(SocketAddr),
     Tcp(SocketAddr),
-    Dot {
-        address: SocketAddr,
-        host: String,
-    },
-    Doh {
-        address: SocketAddr,
-        host: String,
-        path: String,
-    },
+    Dot(SecureUpstream),
+    Doh(SecureUpstream),
+    Doq(SecureUpstream),
+    Doh3(SecureUpstream),
+}
+
+#[derive(Clone)]
+struct SecureUpstream {
+    address: SocketAddr,
+    host: String,
+    path: String,
 }
 
 impl Upstream {
     fn address(&self) -> SocketAddr {
         match self {
-            Self::Udp(address)
-            | Self::Tcp(address)
-            | Self::Dot { address, .. }
-            | Self::Doh { address, .. } => *address,
+            Self::Udp(address) | Self::Tcp(address) => *address,
+            Self::Dot(route) | Self::Doh(route) | Self::Doq(route) | Self::Doh3(route) => {
+                route.address
+            }
         }
     }
 
-    fn secure(value: &str, doh: bool) -> Result<Self, String> {
+    fn is_quic(&self) -> bool {
+        matches!(self, Self::Doq(_) | Self::Doh3(_))
+    }
+
+    fn secure(value: &str, doh: bool) -> Result<SecureUpstream, String> {
         let (identity, address) = value
             .split_once('=')
             .ok_or("secure upstream must be host=IP:port or host/path=IP:port")?;
@@ -103,14 +111,10 @@ impl Upstream {
         {
             return Err("invalid TLS hostname or DoH path".into());
         }
-        let host = host.to_ascii_lowercase();
-        Ok(match path {
-            Some(path) => Self::Doh {
-                address,
-                host,
-                path,
-            },
-            None => Self::Dot { address, host },
+        Ok(SecureUpstream {
+            address,
+            host: host.to_ascii_lowercase(),
+            path: path.unwrap_or_default(),
         })
     }
 }
@@ -295,6 +299,7 @@ impl Config {
             analytics_entries: 0,
             time_buckets: false,
             event_log_entries: 64,
+            dns64: None,
         };
         let mut args = args.into_iter();
         while let Some(flag) = args.next() {
@@ -337,7 +342,7 @@ impl Config {
                     || config
                         .upstreams
                         .iter()
-                        .any(|upstream| matches!(upstream, Upstream::Udp(_)))
+                        .any(|upstream| matches!(upstream, Upstream::Udp(_)) || upstream.is_quic())
             })
             || config.ttl_min > 3_600
             || config.stale_seconds > 3_600
@@ -416,8 +421,27 @@ impl Config {
                     value.parse().map_err(|_| "invalid HTTP proxy address")?,
                 ));
             }
-            "--dot" => self.upstreams.push(Upstream::secure(value, false)?),
-            "--doh" => self.upstreams.push(Upstream::secure(value, true)?),
+            "--dot" => self
+                .upstreams
+                .push(Upstream::Dot(Upstream::secure(value, false)?)),
+            "--doh" => self
+                .upstreams
+                .push(Upstream::Doh(Upstream::secure(value, true)?)),
+            "--doq" => self
+                .upstreams
+                .push(Upstream::Doq(Upstream::secure(value, false)?)),
+            "--doh3" => {
+                let route = Upstream::secure(value, true)?;
+                quic::uri(route.address, &route.host, &route.path)
+                    .map_err(|_| "invalid DoH3 URI")?;
+                self.upstreams.push(Upstream::Doh3(route));
+            }
+            "--dns64" => {
+                if self.dns64.is_some() {
+                    return Err("configure only one DNS64 prefix".into());
+                }
+                self.dns64 = Some(value.parse()?);
+            }
             "--tls-ca-der" => self.tls_ca_der = Some(base.join(value)),
             "--workers" => self.workers = value.parse().map_err(|_| "invalid worker count")?,
             "--cache-entries" => {
@@ -815,6 +839,8 @@ struct State {
     upstream_health: Vec<Mutex<UpstreamHealth>>,
     tls_config: Option<Arc<ClientConfig>>,
     tls_pools: Vec<tls::Pool>,
+    quic: Option<quic::Quic>,
+    quic_pools: Vec<quic::Pool>,
     queries: AtomicU64,
     completed: AtomicU64,
     hits: AtomicU64,
@@ -1063,16 +1089,14 @@ impl State {
                             self.blocked.fetch_add(1, Ordering::Relaxed);
                             wire::ensure_opt(query, wire::error_reply(query, 3))
                         }
-                        RuleAction::Address(address) => {
-                            wire::ensure_opt(query, wire::address_reply(query, *address))
-                        }
+                        RuleAction::Address(address) => self.local_address_reply(query, *address),
                         RuleAction::Hosts { ipv4, ipv6 } => {
                             let address = if wire::question_type(query) == Some(28) {
                                 (*ipv6).or(*ipv4)
                             } else {
                                 (*ipv4).or(*ipv6)
                             };
-                            wire::ensure_opt(query, wire::address_reply(query, address.unwrap()))
+                            self.local_address_reply(query, address.unwrap())
                         }
                         RuleAction::Cname(target) => {
                             wire::ensure_opt(query, wire::cname_reply(query, target))
@@ -1081,14 +1105,18 @@ impl State {
                 }
             }
         }
-        if let Some(reply) = self.cache.lock().unwrap().get(query) {
+        if let Some(reply) = self.cache.lock().unwrap().get(query).filter(|reply| {
+            self.config.dns64.is_none() || wire::dns64_a_query(query, reply).is_none()
+        }) {
             if tcp || reply.len() <= wire::udp_limit(query) {
                 self.hits.fetch_add(1, Ordering::Relaxed);
                 return Some(reply);
             }
         }
         if self.config.stale_refresh {
-            if let Some(reply) = self.cache.lock().unwrap().get_stale(query) {
+            if let Some(reply) = self.cache.lock().unwrap().get_stale(query).filter(|reply| {
+                self.config.dns64.is_none() || wire::dns64_a_query(query, reply).is_none()
+            }) {
                 if tcp || reply.len() <= wire::udp_limit(query) {
                     if let Some(key) = wire::cache_key(query) {
                         let mut refreshing = self.refreshing.lock().unwrap();
@@ -1109,6 +1137,16 @@ impl State {
         None
     }
 
+    fn local_address_reply(&self, query: &[u8], address: IpAddr) -> Vec<u8> {
+        let address = match (self.config.dns64, address) {
+            (Some(prefix), IpAddr::V4(ip)) if wire::dns64_eligible(query) => {
+                prefix.embed(ip).map(IpAddr::V6).unwrap_or(address)
+            }
+            _ => address,
+        };
+        wire::ensure_opt(query, wire::address_reply(query, address))
+    }
+
     fn resolve_slow(&self, query: &[u8], tcp: bool) -> Vec<u8> {
         let offset = self.next_upstream.fetch_add(1, Ordering::Relaxed);
         let count = self.config.upstreams.len();
@@ -1124,36 +1162,10 @@ impl State {
             candidates.push(earliest);
         }
         for (attempt, &index) in candidates.iter().enumerate() {
-            let upstream = &self.config.upstreams[index];
             let mut health = self.upstream_health[index].lock().unwrap();
             health.attempts = health.attempts.saturating_add(1);
             drop(health);
-            let result = match upstream {
-                Upstream::Udp(address) if tcp => self.forward_tcp(query, *address),
-                Upstream::Udp(address) => self.forward_udp(query, *address),
-                Upstream::Tcp(address) => self.forward_tcp(query, *address),
-                Upstream::Dot { address, host } => tls::dot(
-                    query,
-                    (*address, self.config.proxy),
-                    host,
-                    self.config.timeout,
-                    Arc::clone(self.tls_config.as_ref().unwrap()),
-                    &self.tls_pools[index],
-                ),
-                Upstream::Doh {
-                    address,
-                    host,
-                    path,
-                } => tls::doh(
-                    query,
-                    (*address, self.config.proxy),
-                    host,
-                    path,
-                    self.config.timeout,
-                    Arc::clone(self.tls_config.as_ref().unwrap()),
-                    &self.tls_pools[index],
-                ),
-            };
+            let result = self.forward(query, index, tcp);
             #[cfg(debug_assertions)]
             if let Err(error) = &result {
                 eprintln!("upstream error: {error}");
@@ -1183,7 +1195,21 @@ impl State {
                 if !tcp && reply.len() > wire::udp_limit(query) {
                     return wire::truncated_reply(query);
                 }
-                self.cache.lock().unwrap().put(query, &reply);
+                let a_query = self
+                    .config
+                    .dns64
+                    .and_then(|_| wire::dns64_a_query(query, &reply));
+                let reply = if let (Some(prefix), Some(a_query)) = (self.config.dns64, a_query) {
+                    self.forward(&a_query, index, tcp)
+                        .ok()
+                        .and_then(|a_reply| {
+                            wire::dns64_answer(query, &reply, &a_query, &a_reply, prefix)
+                        })
+                        .unwrap_or(reply)
+                } else {
+                    self.cache.lock().unwrap().put(query, &reply);
+                    reply
+                };
                 let reply = wire::ensure_opt(query, reply);
                 if !tcp && reply.len() > wire::udp_limit(query) {
                     return wire::truncated_reply(query);
@@ -1199,6 +1225,44 @@ impl State {
             }
         }
         wire::ensure_opt(query, wire::error_reply(query, 2))
+    }
+
+    fn forward(&self, query: &[u8], index: usize, tcp: bool) -> io::Result<Vec<u8>> {
+        let timeout = self.config.timeout;
+        match &self.config.upstreams[index] {
+            Upstream::Udp(address) if !tcp => self.forward_udp(query, *address),
+            Upstream::Udp(address) | Upstream::Tcp(address) => self.forward_tcp(query, *address),
+            Upstream::Dot(route) => tls::dot(
+                query,
+                (route.address, self.config.proxy),
+                &route.host,
+                timeout,
+                Arc::clone(self.tls_config.as_ref().unwrap()),
+                &self.tls_pools[index],
+            ),
+            Upstream::Doh(route) => tls::doh(
+                query,
+                (route.address, self.config.proxy),
+                &route.host,
+                &route.path,
+                timeout,
+                Arc::clone(self.tls_config.as_ref().unwrap()),
+                &self.tls_pools[index],
+            ),
+            upstream @ (Upstream::Doq(route) | Upstream::Doh3(route)) => {
+                self.quic.as_ref().unwrap().exchange(
+                    query,
+                    route,
+                    if matches!(upstream, Upstream::Doq(_)) {
+                        quic::Protocol::Doq
+                    } else {
+                        quic::Protocol::Doh3
+                    },
+                    timeout,
+                    &self.quic_pools[index],
+                )
+            }
+        }
     }
 
     fn fail_upstream(&self, index: usize, reason: &'static str) {
@@ -1455,8 +1519,10 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
                 let kind = match upstream {
                     Upstream::Udp(_) => "plain",
                     Upstream::Tcp(_) => "tcp",
-                    Upstream::Dot { .. } => "dot",
-                    Upstream::Doh { .. } => "doh",
+                    Upstream::Dot(_) => "dot",
+                    Upstream::Doh(_) => "doh",
+                    Upstream::Doq(_) => "doq",
+                    Upstream::Doh3(_) => "doh3",
                 };
                 let health = state.upstream_health[index].lock().unwrap();
                 let _ = write!(
@@ -1586,7 +1652,7 @@ fn main() -> io::Result<()> {
     let tls_config = if config
         .upstreams
         .iter()
-        .any(|upstream| matches!(upstream, Upstream::Dot { .. } | Upstream::Doh { .. }))
+        .any(|upstream| !matches!(upstream, Upstream::Udp(_) | Upstream::Tcp(_)))
     {
         Some(tls::config(config.tls_ca_der.as_deref())?)
     } else {
@@ -1594,6 +1660,26 @@ fn main() -> io::Result<()> {
     };
     let tls_pools = (0..config.upstreams.len())
         .map(|_| tls::Pool::new(config.workers))
+        .collect();
+    let quic_ipv4 = config
+        .upstreams
+        .iter()
+        .any(|u| u.is_quic() && u.address().is_ipv4());
+    let quic_ipv6 = config
+        .upstreams
+        .iter()
+        .any(|u| u.is_quic() && u.address().is_ipv6());
+    let quic = if quic_ipv4 || quic_ipv6 {
+        Some(quic::Quic::new(
+            tls_config.as_ref().unwrap(),
+            quic_ipv4,
+            quic_ipv6,
+        )?)
+    } else {
+        None
+    };
+    let quic_pools = (0..config.upstreams.len())
+        .map(|_| quic::Pool::default())
         .collect();
     let mut cache = Cache::new(config.cache_entries, config.ttl_min, config.stale_seconds);
     if let Some(path) = &config.cache_file {
@@ -1618,6 +1704,8 @@ fn main() -> io::Result<()> {
         upstream_health,
         tls_config,
         tls_pools,
+        quic,
+        quic_pools,
         queries: AtomicU64::new(0),
         completed: AtomicU64::new(0),
         hits: AtomicU64::new(0),

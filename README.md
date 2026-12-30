@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU use
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> [Release `v1.2.0-rc20-status`](docs/releases/v1.2.0-rc20-status.md) improves dashboard dates, upstream status and the client list in LuCI. Engine `0.1.0-rc16` adds bounded hosts-file and local CNAME support. Both versions were installed on the X28 DU and checked with live DNS and LuCI. Full legacy settings, API and audit parity, long-running load and reboot acceptance remain open.
+> [Release `v1.2.0-rc21-protocols`](docs/releases/v1.2.0-rc21-protocols.md) adds outbound DoQ and DoH3, and opt-in DNS64 to engine `0.1.0-rc17` and LuCI. Both versions were installed on the X28 DU and checked with live DNS and LuCI. Full legacy settings, API and audit parity, long-running load and reboot acceptance remain open.
 
 ## Start here
 
@@ -48,7 +48,7 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
-The tested X28 at `192.168.70.1` runs independent resolver `0.1.0-rc16` and the rc20 LuCI UI. A bounded command console returned the expected output in a live LuCI session. Use SSH for interactive administration. The router passed short A/AAAA DNS checks and hosts-file/CNAME checks on a sidecar port. No router credentials belong in this repository.
+The tested X28 at `192.168.70.1` runs independent resolver `0.1.0-rc17` and the rc21 LuCI UI. Short DNS checks passed on ports 53 and 6053. DNS64 synthesis passed on a sidecar port. The production resolver continues to use its existing upstream configuration. Use SSH for interactive administration. No router credentials belong in this repository.
 
 ## Release status
 

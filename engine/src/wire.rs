@@ -1,4 +1,8 @@
-//! Minimal DNS wire validation. No DNS records are synthesized or rewritten except TTLs.
+//! Bounded DNS wire validation, local responses and optional DNS64 synthesis.
+mod dns64;
+pub use dns64::{
+    a_query as dns64_a_query, answer as dns64_answer, eligible as dns64_eligible, Dns64Prefix,
+};
 use std::net::IpAddr;
 
 fn number(packet: &[u8], at: usize) -> Option<u16> {
@@ -275,6 +279,27 @@ fn simple_edns_payload(query: &[u8]) -> Option<u16> {
         return None;
     }
     Some(payload)
+}
+
+pub fn without_keepalive(query: &[u8]) -> Option<Vec<u8>> {
+    if number(query, 10)? == 0 {
+        return Some(query.to_vec());
+    }
+    let opt = skip_name(query, question_end(query)?)?;
+    let mut at = opt + 10;
+    let mut result = query.get(..at)?.to_vec();
+    while at < query.len() {
+        let code = number(query, at)?;
+        let end = at + 4 + usize::from(number(query, at + 2)?);
+        let option = query.get(at..end)?;
+        if code != 11 {
+            result.extend_from_slice(option);
+        }
+        at = end;
+    }
+    let size = (result.len() - opt - 10) as u16;
+    result[opt + 8..opt + 10].copy_from_slice(&size.to_be_bytes());
+    Some(result)
 }
 
 pub fn ensure_opt(query: &[u8], mut reply: Vec<u8>) -> Vec<u8> {

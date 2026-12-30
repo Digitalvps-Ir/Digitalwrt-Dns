@@ -57,6 +57,8 @@ assert candidate.count('upstream ') == 6
 assert 'ttl-min 600' in candidate
 assert report['api_migrated'] == 0
 assert report['stale_approximation'] == 1
+with_dns64 = dict(loaded, **{module.MAIN: loaded[module.MAIN] + 'dns64 64:ff9b::/96\n'})
+assert 'dns64 64:ff9b::/96\n' in module.convert(with_dns64)[0]
 loaded[module.ADDRESS] = 'address /private.example/192.0.2.1\n'
 try:
     module.convert(loaded)

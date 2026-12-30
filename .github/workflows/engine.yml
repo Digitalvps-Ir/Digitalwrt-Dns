@@ -65,6 +65,13 @@ jobs:
           cargo build --locked --release
           python3 tests/integration.py target/release/digitalwrt-dns-engine
           python3 tests/tls_integration.py target/release/digitalwrt-dns-engine
+          python3 tests/dns64_integration.py target/release/digitalwrt-dns-engine
+      - name: Independent QUIC interoperability fixture
+        working-directory: engine
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dwrt-quic"
+          "$RUNNER_TEMP/dwrt-quic/bin/pip" install 'aioquic==1.10.0'
+          "$RUNNER_TEMP/dwrt-quic/bin/python" tests/quic_integration.py target/release/digitalwrt-dns-engine
       - name: Concurrent local DNS fixture
         run: |
           cc -O2 -Wall -Wextra -Werror -pthread scripts/bench-x28-udp-parallel.c -o /tmp/dwrt-dns-concurrent
