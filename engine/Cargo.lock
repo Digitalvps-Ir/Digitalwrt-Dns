@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "digitalwrt-dns-engine"
-version = "0.1.0-rc19"
+version = "0.1.1"
 dependencies = [
  "base64",
  "bytes",

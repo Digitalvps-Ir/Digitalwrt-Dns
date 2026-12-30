@@ -178,6 +178,9 @@ python3 tests/proxy_integration.py /path/on/spacious/disk/release/digitalwrt-dns
 bash ../scripts/build-independent-engine-x28.sh /absolute/path/to/openwrt-sdk /path/on/spacious/disk/target
 ```
 
+For the tested X28 DU, use the [scoped stable upgrade guide](../docs/releases/v1.2.0-x28-du.md).
+The upgrade checks both the resolver and dnsmasq paths and keeps the rc19 package for rollback.
+
 The cross-build script only produces an ELF binary. Test it as a loopback
 sidecar and compare active DNS before making any port 53 change.
 

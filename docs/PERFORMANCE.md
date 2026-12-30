@@ -391,3 +391,7 @@ JSON through the exact loopback `wget` command for all eight paths, and an
 unauthenticated HTTPS request to the LuCI route returned 403. The browser
 session was on the LuCI login page, so an authenticated HTTP request remains
 untested. No port 53, dnsmasq, resolver, or UCI setting was changed.
+
+## Matched X28 DU stable comparison
+
+The v1.2.0 release records 20,000 verified DNS answers with equal cache limits, an identical local upstream, and repeated warm and cold rounds. DigitalWRT DNS 0.1.1 used less RSS and had lower warm-cache p95. SmartDNS Release48.5 had lower cold-cache p95. See the [matched benchmark and raw results](releases/v1.2.0-x28-du.md#matched-x28-du-performance).
