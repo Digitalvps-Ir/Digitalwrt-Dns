@@ -179,8 +179,9 @@ pub fn matching_reply(query: &[u8], reply: &[u8]) -> bool {
         && number(reply, 4) == Some(1)
         && reply.get(..2) == query.get(..2)
         && q_end == r_end
-        && question_name(query)
-            .zip(question_name(reply))
+        && query
+            .get(12..q_end - 4)
+            .zip(reply.get(12..r_end - 4))
             .is_some_and(|(requested, returned)| requested.eq_ignore_ascii_case(returned))
         && query.get(q_end - 4..q_end) == reply.get(r_end - 4..r_end)
         && valid_reply_records(reply, r_end)
@@ -217,10 +218,13 @@ fn valid_reply_records(reply: &[u8], mut at: usize) -> bool {
 }
 
 pub fn udp_limit(query: &[u8]) -> usize {
+    if number(query, 10) != Some(1) {
+        return 512;
+    }
     let Some(at) = question_end(query) else {
         return 512;
     };
-    if number(query, 10) == Some(1) && number(query, at + 1) == Some(41) {
+    if number(query, at + 1) == Some(41) {
         number(query, at + 3).unwrap_or(512).clamp(512, 4096) as usize
     } else {
         512
@@ -250,18 +254,28 @@ pub fn truncated_reply(query: &[u8]) -> Vec<u8> {
     ensure_opt(query, reply)
 }
 
-pub fn cache_key(query: &[u8]) -> Option<Vec<u8>> {
-    if !valid_query(query) || (number(query, 10) != Some(0) && simple_edns_payload(query).is_none())
-    {
+pub fn cache_key(query: &[u8]) -> Option<&[u8]> {
+    if if number(query, 10) == Some(0) {
+        !valid_query(query)
+    } else {
+        simple_edns_payload(query).is_none()
+    } {
         return None;
     }
-    Some(query[2..].to_vec())
+    Some(&query[2..])
 }
 
-pub fn negative_name_key(query: &[u8]) -> Option<Vec<u8>> {
-    let mut key = Vec::with_capacity(query.len().saturating_sub(1));
-    key.push(0xff);
-    key.extend_from_slice(&cache_key(query)?);
+// Header, longest wire name, question type/class and an empty EDNS record.
+pub const MAX_NAME_KEY: usize = 1 + 10 + 255 + 4 + 11;
+
+pub fn negative_name_key<'a>(
+    query: &[u8],
+    positive_key: &[u8],
+    buffer: &'a mut [u8],
+) -> Option<&'a [u8]> {
+    let key = buffer.get_mut(..1 + positive_key.len())?;
+    key[0] = 0xff;
+    key[1..].copy_from_slice(positive_key);
     let end = question_end(query)?;
     key.get_mut(end - 5..end - 3)?.copy_from_slice(&[0, 0]);
     Some(key)
@@ -279,7 +293,7 @@ pub fn replace_question_type(reply: &mut [u8], query: &[u8]) {
 }
 
 fn edns_meta(query: &[u8]) -> Option<(u16, bool)> {
-    if !valid_query(query) || number(query, 10) != Some(1) {
+    if number(query, 10) != Some(1) || !valid_query(query) {
         return None;
     }
     let at = question_end(query)?;
@@ -343,27 +357,49 @@ pub fn ensure_opt(query: &[u8], mut reply: Vec<u8>) -> Vec<u8> {
 
 pub struct CachePlan {
     pub ttl: u32,
-    pub ttl_offsets: Vec<usize>,
+    pub ttl_offsets: TtlOffsets,
     pub end: usize,
     pub negative: bool,
     pub name_error: bool,
 }
 
+#[derive(Default)]
+pub struct TtlOffsets {
+    first: Option<usize>,
+    rest: Vec<usize>,
+}
+
+impl TtlOffsets {
+    fn push(&mut self, offset: usize) {
+        if self.first.is_none() {
+            self.first = Some(offset);
+        } else {
+            self.rest.push(offset);
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        self.first.into_iter().chain(self.rest.iter().copied())
+    }
+}
+
 pub fn cacheable_reply(query: &[u8], reply: &[u8]) -> Option<CachePlan> {
+    matching_reply(query, reply).then_some(())?;
+    cache_plan(query, reply)
+}
+
+// Called only after matching_reply has verified the question and record framing.
+pub fn cache_plan(query: &[u8], reply: &[u8]) -> Option<CachePlan> {
     let answer_count = number(reply, 6)? as usize;
     let authority_count = number(reply, 8)? as usize;
     let rcode = reply.get(3)? & 0x0f;
-    if !matching_reply(query, reply)
-        || reply[2] & 0x02 != 0
-        || (rcode != 0 && rcode != 3)
-        || (rcode == 3 && answer_count != 0)
-    {
+    if reply[2] & 0x02 != 0 || (rcode != 0 && rcode != 3) || (rcode == 3 && answer_count != 0) {
         return None;
     }
     let mut at = question_end(reply)?;
     let mut ttl = u32::MAX;
     let mut soa_ttl = None;
-    let mut offsets = Vec::new();
+    let mut offsets = TtlOffsets::default();
     let records = answer_count + authority_count;
     if records > 128 {
         return None;
@@ -522,7 +558,14 @@ mod tests {
         let mut other_type = q.clone();
         let index = other_type.len() - 3;
         other_type[index] = 28;
-        assert_eq!(negative_name_key(&q), negative_name_key(&other_type));
+        assert_eq!(
+            negative_name_key(&q, cache_key(&q).unwrap(), &mut [0; MAX_NAME_KEY]),
+            negative_name_key(
+                &other_type,
+                cache_key(&other_type).unwrap(),
+                &mut [0; MAX_NAME_KEY],
+            ),
+        );
     }
 
     #[test]

@@ -36,7 +36,7 @@ Maintainer: DigitalVPS
 Section: net
 Priority: optional
 Depends: libc, libgcc1
-Description: Experimental independent DigitalWRT DNS loopback sidecar for X28 DU; disabled by default
+Description: Independent DigitalWRT DNS engine for X28 DU; disabled on fresh installs
 EOF
 printf '/etc/config/digitalwrt-dns\n/etc/digitalwrt-dns/engine.conf\n' > "$tmp/control/conffiles"
 printf '2.0\n' > "$tmp/debian-binary"

@@ -3,8 +3,11 @@ set -eu
 engine="$1"
 samples="${2:-2500}"
 rate="${3:-100}"
+baseline="${4:-}"
 test -x "$engine" && test -x ./bench
-pid= upstream=
+test -z "$baseline" || test -x "$baseline"
+pid=''
+upstream=''
 stop_resolver() {
     if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || :; wait "$pid" 2>/dev/null || :; fi
     pid=
@@ -38,8 +41,10 @@ ticks() { awk '{print $14+$15}' "/proc/$pid/stat"; }
 stats() { awk '/^(VmRSS|VmHWM|Threads):/ {printf "%s%s ",$1,$2} END{print ""}' "/proc/$pid/status"; }
 run() {
     name="$1" mode="$2"
-    if [ "$name" = digitalwrt ]; then
-        "$engine" --listen 127.0.0.1:55360 --control-listen 127.0.0.1:15681 --upstream 127.0.0.1:55351 --cache-entries 256 --workers 2 --query-log-entries 0 --analytics-entries 0 --event-log-entries 0 --time-buckets no > digitalwrt-lab.log 2>&1 &
+    if [ "$name" != smartdns ]; then
+        binary="$engine"
+        if [ "$name" = digitalwrt-baseline ]; then binary="$baseline"; fi
+        "$binary" --listen 127.0.0.1:55360 --control-listen 127.0.0.1:15681 --upstream 127.0.0.1:55351 --cache-entries 256 --workers 2 --query-log-entries 0 --analytics-entries 0 --event-log-entries 0 --time-buckets no > digitalwrt-lab.log 2>&1 &
     else
         /usr/sbin/smartdns -f -p - -c "$PWD/smartdns-lab.conf" > smartdns-stdout.log 2>&1 &
     fi
@@ -57,6 +62,17 @@ run() {
     printf 'resources %s %s user_system_jiffies=%s idle=[%s] end=[%s]\n' "$name" "$mode" "$((after-before))" "$idle" "$(stats)"
     stop_resolver
 }
-for spec in digitalwrt:warm smartdns:warm smartdns:cold digitalwrt:cold smartdns:warm digitalwrt:warm digitalwrt:cold smartdns:cold; do
-    run "${spec%:*}" "${spec#*:}"
-done
+if [ "${5:-}" = cold ]; then
+    test -n "$baseline"
+    set -- digitalwrt:cold smartdns:cold digitalwrt-baseline:cold \
+        digitalwrt-baseline:cold smartdns:cold digitalwrt:cold
+elif [ -z "$baseline" ]; then
+    set -- digitalwrt:warm smartdns:warm smartdns:cold digitalwrt:cold \
+        smartdns:warm digitalwrt:warm digitalwrt:cold smartdns:cold
+else
+    set -- digitalwrt-baseline:warm digitalwrt:warm smartdns:warm \
+        smartdns:cold digitalwrt:cold digitalwrt-baseline:cold \
+        smartdns:warm digitalwrt:warm digitalwrt-baseline:warm \
+        digitalwrt-baseline:cold digitalwrt:cold smartdns:cold
+fi
+for spec do run "${spec%:*}" "${spec#*:}"; done

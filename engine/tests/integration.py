@@ -158,6 +158,53 @@ def run(command: list[str]) -> None:
         thread.join(timeout=1)
 
 
+def run_pending_datagrams(command: list[str]) -> None:
+    listen = ('127.0.0.1', free_port())
+    with (socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as upstream,
+          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp_upstream,
+          socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client):
+        upstream.bind(('127.0.0.1', 0))
+        tcp_upstream.bind(upstream.getsockname())
+        tcp_upstream.listen()
+        for sock in (upstream, tcp_upstream, client):
+            sock.settimeout(2)
+        process = subprocess.Popen(command + [
+            '--listen', f'{listen[0]}:{listen[1]}',
+            '--upstream', f'127.0.0.1:{upstream.getsockname()[1]}',
+            '--workers', '1', '--timeout-ms', '3000',
+        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.15)
+            assert process.poll() is None
+            client.sendto(query(101, 'cached.example'), listen)
+            request, resolver = upstream.recvfrom(4096)
+            upstream.sendto(response(request), resolver)
+            assert client.recv(4096)[:2] == struct.pack('!H', 101)
+
+            client.sendto(query(102, 'pending.example'), listen)
+            pending, resolver = upstream.recvfrom(4096)
+            client.sendto(query(103, 'cached.example'), listen)
+            cached = client.recv(4096)
+            assert cached[:2] == struct.pack('!H', 103) and cached[-4:] == b'\xc0\x00\x02\x01'
+
+            truncated = bytearray(pending)
+            truncated[2:4] = b'\x83\x80'
+            upstream.sendto(truncated, resolver)
+            connection, _ = tcp_upstream.accept()
+            with connection, connection.makefile('rb') as incoming:
+                size = struct.unpack('!H', incoming.read(2))[0]
+                frame = incoming.read(size)
+                assert frame[2:] == pending[2:]
+                reply = response(frame)
+                connection.sendall(struct.pack('!H', len(reply)) + reply)
+            result = client.recv(4096)
+            assert result[:2] == struct.pack('!H', 102) and result[-4:] == b'\xc0\x00\x02\x01'
+        finally:
+            process.terminate()
+            process.wait(timeout=2)
+    print('PASS: UDP cache hits while the only upstream slot is busy and TCP fallback on TC')
+
+
 def run_servfail_retry(command: list[str]) -> None:
     failing = free_port()
     healthy = free_port()
@@ -717,6 +764,7 @@ if __name__ == '__main__':
     if len(sys.argv) < 2:
         raise SystemExit('usage: integration.py COMMAND [ARGUMENTS...]')
     run(sys.argv[1:])
+    run_pending_datagrams(sys.argv[1:])
     run_servfail_retry(sys.argv[1:])
     run_stale_fallback(sys.argv[1:])
     run_stale_refresh(sys.argv[1:])

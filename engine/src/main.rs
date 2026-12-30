@@ -8,10 +8,12 @@ mod policy;
 mod proxy;
 mod quic;
 mod tls;
+mod udp;
 mod wire;
 
 use proxy::Proxy;
 use rustls::ClientConfig;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
 use std::fmt::Write as FmtWrite;
@@ -775,7 +777,7 @@ impl Config {
 
 struct Entry {
     response: Vec<u8>,
-    ttl_offsets: Vec<usize>,
+    ttl_offsets: wire::TtlOffsets,
     inserted: Instant,
     expires: Instant,
     name_error: bool,
@@ -784,8 +786,8 @@ struct Entry {
 }
 
 struct Cache {
-    items: HashMap<Vec<u8>, Entry>,
-    order: VecDeque<Vec<u8>>,
+    items: HashMap<Arc<[u8]>, Entry>,
+    order: VecDeque<Arc<[u8]>>,
     capacity: usize,
     ttl_min: u32,
     stale_seconds: u32,
@@ -811,15 +813,20 @@ impl Cache {
 
     fn get(&mut self, query: &[u8]) -> Option<Vec<u8>> {
         let positive_key = wire::cache_key(query)?;
-        if let Some(reply) = self.lookup_key(&positive_key, query, false) {
+        if let Some(reply) = self.lookup_key(positive_key, query, false) {
             return Some(reply);
         }
-        self.lookup_key(&wire::negative_name_key(query)?, query, false)
+        let mut key = [0; wire::MAX_NAME_KEY];
+        self.lookup_key(
+            wire::negative_name_key(query, positive_key, &mut key)?,
+            query,
+            false,
+        )
     }
 
     fn get_stale(&mut self, query: &[u8]) -> Option<Vec<u8>> {
         let key = wire::cache_key(query)?;
-        self.lookup_key(&key, query, true)
+        self.lookup_key(key, query, true)
     }
 
     fn lookup_key(&mut self, key: &[u8], query: &[u8], stale: bool) -> Option<Vec<u8>> {
@@ -827,7 +834,7 @@ impl Cache {
         let now = Instant::now();
         if now >= entry.stale_until {
             self.items.remove(key);
-            self.order.retain(|entry_key| entry_key != key);
+            self.order.retain(|entry_key| entry_key.as_ref() != key);
             return None;
         }
         if stale != (now >= entry.expires) || (stale && entry.negative) {
@@ -839,7 +846,7 @@ impl Cache {
             wire::replace_question_type(&mut reply, query);
         }
         let elapsed = entry.inserted.elapsed().as_secs().min(u32::MAX as u64) as u32;
-        for &offset in &entry.ttl_offsets {
+        for offset in entry.ttl_offsets.iter() {
             let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
             let remaining = if stale {
                 3
@@ -852,24 +859,31 @@ impl Cache {
     }
 
     fn put(&mut self, query: &[u8], reply: &[u8]) {
-        self.put_with_floor(query, reply, self.ttl_min);
+        self.put_matched_with_floor(query, reply, self.ttl_min);
     }
 
-    fn put_with_floor(&mut self, query: &[u8], reply: &[u8], floor: u32) {
+    fn put_matched_with_floor(&mut self, query: &[u8], reply: &[u8], floor: u32) {
         if self.capacity == 0 || reply.len() > 4096 {
             return;
         }
-        let Some(plan) = wire::cacheable_reply(query, reply) else {
+        let Some(plan) = wire::cache_plan(query, reply) else {
             return;
         };
-        let Some(key) = (if plan.name_error {
-            wire::negative_name_key(query)
+        let Some(positive_key) = wire::cache_key(query) else {
+            return;
+        };
+        let mut key_buffer = [0; wire::MAX_NAME_KEY];
+        let key = if plan.name_error {
+            let Some(key) = wire::negative_name_key(query, positive_key, &mut key_buffer) else {
+                return;
+            };
+            key
         } else {
-            wire::cache_key(query)
-        }) else {
-            return;
+            positive_key
         };
-        if !self.items.contains_key(&key) {
+        let key = if let Some((previous, _)) = self.items.get_key_value(key) {
+            Arc::clone(previous)
+        } else {
             while self.items.len() >= self.capacity {
                 if let Some(old) = self.order.pop_front() {
                     self.items.remove(&old);
@@ -877,12 +891,14 @@ impl Cache {
                     break;
                 }
             }
-            self.order.push_back(key.clone());
-        }
+            let key = Arc::<[u8]>::from(key);
+            self.order.push_back(Arc::clone(&key));
+            key
+        };
         let mut stored = reply[..plan.end].to_vec();
         stored[10..12].copy_from_slice(&0u16.to_be_bytes());
         if plan.negative {
-            for &offset in &plan.ttl_offsets {
+            for offset in plan.ttl_offsets.iter() {
                 let initial = u32::from_be_bytes(stored[offset..offset + 4].try_into().unwrap());
                 stored[offset..offset + 4].copy_from_slice(&initial.min(plan.ttl).to_be_bytes());
             }
@@ -896,7 +912,7 @@ impl Cache {
             return;
         }
         if !plan.negative {
-            for &offset in &plan.ttl_offsets {
+            for offset in plan.ttl_offsets.iter() {
                 let initial = u32::from_be_bytes(stored[offset..offset + 4].try_into().unwrap());
                 stored[offset..offset + 4].copy_from_slice(&initial.max(floor).to_be_bytes());
             }
@@ -942,7 +958,7 @@ impl Cache {
             }
             let mut reply = entry.response.clone();
             let elapsed = entry.inserted.elapsed().as_secs().min(u32::MAX as u64) as u32;
-            for &offset in &entry.ttl_offsets {
+            for offset in entry.ttl_offsets.iter() {
                 let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
                 reply[offset..offset + 4]
                     .copy_from_slice(&initial.saturating_sub(elapsed).to_be_bytes());
@@ -1002,24 +1018,28 @@ impl Cache {
             if negative_name {
                 wire::replace_question_type(&mut query, &reply);
             }
-            let expected = if negative_name {
-                wire::negative_name_key(&query)
-            } else {
-                wire::cache_key(&query)
+            let Some(positive_key) = wire::cache_key(&query) else {
+                continue;
             };
-            if expected.as_deref() != Some(key) {
+            let mut key_buffer = [0; wire::MAX_NAME_KEY];
+            let expected = if negative_name {
+                wire::negative_name_key(&query, positive_key, &mut key_buffer)
+            } else {
+                Some(positive_key)
+            };
+            if expected != Some(key) {
                 continue;
             }
             let Some(plan) = wire::cacheable_reply(&query, &reply) else {
                 continue;
             };
-            for offset in plan.ttl_offsets {
+            for offset in plan.ttl_offsets.iter() {
                 let initial = u32::from_be_bytes(reply[offset..offset + 4].try_into().unwrap());
                 reply[offset..offset + 4]
                     .copy_from_slice(&initial.saturating_sub(offline).to_be_bytes());
             }
             let before = self.items.len();
-            self.put_with_floor(&query, &reply, 0);
+            self.put_matched_with_floor(&query, &reply, 0);
             if self.items.len() > before {
                 loaded += 1;
             }
@@ -1168,6 +1188,7 @@ impl UpstreamHealth {
     }
 
     fn failed(&mut self, reason: &'static str) {
+        self.attempted();
         self.failures = self.failures.saturating_add(1);
         self.total_failures = self.total_failures.saturating_add(1);
         self.last_error = reason;
@@ -1175,11 +1196,20 @@ impl UpstreamHealth {
         self.retry_after = Instant::now() + Duration::from_secs(delay);
     }
 
-    fn succeeded(&mut self) {
+    fn succeeded(&mut self) -> bool {
+        self.attempted();
+        let recovered = self.failures != 0;
+        if recovered {
+            self.retry_after = Instant::now();
+        }
         self.failures = 0;
         self.successes = self.successes.saturating_add(1);
-        self.retry_after = Instant::now();
         self.last_error = "none";
+        recovered
+    }
+
+    fn attempted(&mut self) {
+        self.attempts = self.attempts.saturating_add(1);
     }
 }
 
@@ -1389,7 +1419,7 @@ impl State {
                 self.config.dns64.is_none() || wire::dns64_a_query(query, reply).is_none()
             }) {
                 if tcp || reply.len() <= wire::udp_limit(query) {
-                    if let Some(key) = wire::cache_key(query) {
+                    if let Some(key) = wire::cache_key(query).map(<[u8]>::to_vec) {
                         let mut refreshing = self.refreshing.lock().unwrap();
                         if refreshing.len() < 32 && refreshing.insert(key.clone()) {
                             let state = Arc::clone(self);
@@ -1443,26 +1473,34 @@ impl State {
         let name = self.config.routes.group(query, peer, mac);
         let cacheable_route = name == "default" && self.config.ecs.iter().all(Option::is_none);
         let group = &self.upstream_groups[name];
-        let offset = group.next.fetch_add(1, Ordering::Relaxed);
         let count = group.indices.len();
-        let now = Instant::now();
-        let mut candidates: Vec<usize> = (0..count)
-            .map(|index| group.indices[(offset.wrapping_add(index)) % count])
-            .filter(|&index| self.upstream_health[index].lock().unwrap().retry_after <= now)
-            .collect();
-        if candidates.is_empty() {
-            let earliest = group
-                .indices
-                .iter()
-                .copied()
-                .min_by_key(|&index| self.upstream_health[index].lock().unwrap().retry_after)
-                .unwrap();
-            candidates.push(earliest);
-        }
+        let candidates: Cow<'_, [usize]> = if count == 1 {
+            // A sole upstream is always tried, even during its retry window.
+            Cow::Borrowed(&group.indices)
+        } else {
+            let offset = group.next.fetch_add(1, Ordering::Relaxed);
+            let now = Instant::now();
+            let mut choices: Vec<usize> = (0..count)
+                .map(|index| group.indices[(offset.wrapping_add(index)) % count])
+                .filter(|&index| self.upstream_health[index].lock().unwrap().retry_after <= now)
+                .collect();
+            if choices.is_empty() {
+                let earliest = group
+                    .indices
+                    .iter()
+                    .copied()
+                    .min_by_key(|&index| self.upstream_health[index].lock().unwrap().retry_after)
+                    .unwrap();
+                choices.push(earliest);
+            }
+            Cow::Owned(choices)
+        };
+        let udp_limit = if tcp {
+            usize::MAX
+        } else {
+            wire::udp_limit(query)
+        };
         for (attempt, &index) in candidates.iter().enumerate() {
-            let mut health = self.upstream_health[index].lock().unwrap();
-            health.attempts = health.attempts.saturating_add(1);
-            drop(health);
             let result = self.forward(query, index, tcp);
             #[cfg(debug_assertions)]
             if let Err(error) = &result {
@@ -1476,8 +1514,12 @@ impl State {
                 }
                 match self.config.ip_policy.filter(query, &mut reply) {
                     ip_policy::Decision::Accept => {}
-                    ip_policy::Decision::Retry => continue,
+                    ip_policy::Decision::Retry => {
+                        self.upstream_health[index].lock().unwrap().attempted();
+                        continue;
+                    }
                     ip_policy::Decision::NxDomain => {
+                        self.upstream_health[index].lock().unwrap().attempted();
                         self.blocked.fetch_add(1, Ordering::Relaxed);
                         return wire::ensure_opt(query, wire::error_reply(query, 3));
                     }
@@ -1488,17 +1530,12 @@ impl State {
                         continue;
                     }
                 } else {
-                    let recovered = {
-                        let mut health = self.upstream_health[index].lock().unwrap();
-                        let recovered = health.failures > 0;
-                        health.succeeded();
-                        recovered
-                    };
+                    let recovered = self.upstream_health[index].lock().unwrap().succeeded();
                     if recovered {
                         self.record_event(index, "upstream_recovered", "none");
                     }
                 }
-                if !tcp && reply.len() > wire::udp_limit(query) {
+                if reply.len() > udp_limit {
                     return wire::truncated_reply(query);
                 }
                 let a_query = self
@@ -1541,7 +1578,7 @@ impl State {
                     reply
                 };
                 let reply = wire::ensure_opt(query, reply);
-                if !tcp && reply.len() > wire::udp_limit(query) {
+                if reply.len() > udp_limit {
                     return wire::truncated_reply(query);
                 }
                 return reply;
@@ -1637,23 +1674,11 @@ impl State {
     }
 
     fn forward_udp(&self, query: &[u8], upstream: SocketAddr) -> io::Result<Vec<u8>> {
-        let bind = if upstream.is_ipv4() {
-            "0.0.0.0:0"
-        } else {
-            "[::]:0"
-        };
-        let socket = UdpSocket::bind(bind)?;
-        socket.connect(upstream)?;
-        socket.set_read_timeout(Some(self.config.timeout))?;
-        socket.set_write_timeout(Some(self.config.timeout))?;
-        socket.send(query)?;
-        let mut buffer = vec![0; MAX_PACKET];
-        let size = socket.recv(&mut buffer)?;
-        buffer.truncate(size);
-        if buffer.len() >= 4 && buffer[2] & 2 != 0 {
+        let reply = udp::exchange(query, upstream, self.config.timeout)?;
+        if reply.len() >= 4 && reply[2] & 2 != 0 {
             return self.forward_tcp(query, upstream);
         }
-        Ok(buffer)
+        Ok(reply)
     }
 
     fn forward_tcp(&self, query: &[u8], upstream: SocketAddr) -> io::Result<Vec<u8>> {
@@ -2336,8 +2361,8 @@ mod tests {
         let mut cache = Cache::new(1, 0, 0);
         cache.put(&query, &reply);
         let key = wire::cache_key(&query).unwrap();
-        cache.items.get_mut(&key).unwrap().expires = Instant::now() - Duration::from_secs(1);
-        cache.items.get_mut(&key).unwrap().stale_until = Instant::now() - Duration::from_secs(1);
+        cache.items.get_mut(key).unwrap().expires = Instant::now() - Duration::from_secs(1);
+        cache.items.get_mut(key).unwrap().stale_until = Instant::now() - Duration::from_secs(1);
         assert!(cache.get(&query).is_none());
         assert!(cache.order.is_empty());
         assert!(cache.items.is_empty());

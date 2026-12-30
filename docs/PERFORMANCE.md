@@ -394,4 +394,6 @@ untested. No port 53, dnsmasq, resolver, or UCI setting was changed.
 
 ## Matched X28 DU stable comparison
 
-The v1.2.0 release records 20,000 verified DNS answers with equal cache limits, an identical local upstream, and repeated warm and cold rounds. DigitalWRT DNS 0.1.1 used less RSS and had lower warm-cache p95. SmartDNS Release48.5 had lower cold-cache p95. See the [matched benchmark and raw results](releases/v1.2.0-x28-du.md#matched-x28-du-performance).
+The v1.2.0 release records 20,000 verified DNS answers with equal cache limits, an identical local upstream, and repeated warm and cold rounds. DigitalWRT DNS 0.1.1 used less RSS and had lower warm-cache p95. SmartDNS Release48.5 had lower cold-cache p95. See the [matched benchmark and raw results](releases/v1.2.0-x28-du.md#matched-x28-performance).
+
+The v1.2.1 comparison repeated the same workload with the new engine, the preceding engine and SmartDNS. All 30,000 requests returned the expected address. In cold rounds, engine 0.1.2 reached a median p50 of 1.166 ms and 180.5 CPU ticks per 2,500 requests. SmartDNS recorded 1.224 ms and 214.5 ticks. SmartDNS retained a cold p95 advantage of 0.042 ms. [Matched rounds, methodology and raw results](releases/v1.2.1-x28-du.md#matched-x28-du-performance)

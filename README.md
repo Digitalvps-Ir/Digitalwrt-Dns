@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU use
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> [Download v1.2.0](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.0) for the tested X28 DU. This scoped stable release includes engine 0.1.1, the verified LuCI dashboard and rollback package. The [release notes](docs/releases/v1.2.0-x28-du.md) describe the MAC fix and matched SmartDNS comparison.
+> [Download v1.2.1](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.1) for the tested X28 DU. The update includes engine 0.1.2, the preceding engine for rollback, and a matched benchmark against SmartDNS. See the [upgrade guide and results](docs/releases/v1.2.1-x28-du.md).
 
 ## Start here
 
