@@ -5,49 +5,64 @@ return view.extend({
 	load: function () { return Promise.resolve(); },
 	render: function () {
 		var tabs = [
-			{ key: 'dashboard', title: 'Dashboard' },
-			{ key: 'query-log', title: 'Query Log' },
-			{ key: 'upstream-servers', title: 'Upstream Servers' },
-			{ key: 'clients', title: 'Clients' },
-			{ key: 'log', title: 'Log' },
-			{ key: 'term', title: 'Terminal' },
-			{ key: 'settings', title: 'Settings' }
+			{ key: 'dashboard', title: 'داشبورد' },
+			{ key: 'management', title: 'مدیریت DNS', path: 'dashboard#dns-management' },
+			{ key: 'query-log', title: 'درخواست‌ها' },
+			{ key: 'upstream-servers', title: 'بالادستی‌ها' },
+			{ key: 'clients', title: 'دستگاه‌ها' },
+			{ key: 'log', title: 'لاگ' },
+			{ key: 'term', title: 'ترمینال' }
 		];
 		var segment = window.location.pathname.split('/').filter(Boolean).pop();
-		var tab = tabs.some(function (item) { return item.key === segment; }) ? segment : 'dashboard';
+		var tab = segment === 'settings' || tabs.some(function (item) { return !item.path && item.key === segment; }) ? segment : 'dashboard';
 		var scriptname = L.env.scriptname || '/cgi-bin/luci';
 		var tabmenu = document.getElementById('tabmenu');
+		function managementSelected() {
+			return tab === 'dashboard' && window.location.hash === '#dns-management';
+		}
+		function showManagement() {
+			if (!managementSelected() || !frame.contentDocument) return;
+			var target = frame.contentDocument.getElementById('dns-management');
+			if (target) target.scrollIntoView({ block: 'start' });
+		}
+		function updateActive() {
+			if (!tabmenu) return;
+			var selected = managementSelected() ? 'management' : tab;
+			tabmenu.querySelectorAll('[data-dw-tab]').forEach(function (link) {
+				var active = link.dataset.dwTab === selected;
+				link.parentElement.classList.toggle('active', active);
+				if (active) link.setAttribute('aria-current', 'page');
+				else link.removeAttribute('aria-current');
+			});
+		}
 		if (tabmenu) {
 			var list = E('ul', { class: 'tabs', role: 'list' }, tabs.map(function (item) {
-				return E('li', { class: 'tabmenu-item-' + item.key + (item.key === tab ? ' active' : '') }, [
+				return E('li', { class: 'tabmenu-item-' + item.key }, [
 					E('a', {
-						href: scriptname + '/admin/services/digitalwrt-dns/' + item.key,
-						'aria-current': item.key === tab ? 'page' : null
+						href: scriptname + '/admin/services/digitalwrt-dns/' + (item.path || item.key),
+						'data-dw-tab': item.key
 					}, item.title)
 				]);
 			}));
-			var previous = E('button', { type: 'button', class: 'dw-tab-arrow', 'aria-label': 'Previous tab' }, '‹');
-			var next = E('button', { type: 'button', class: 'dw-tab-arrow', 'aria-label': 'Next tab' }, '›');
-			previous.addEventListener('click', function () { list.scrollBy({ left: -Math.round(list.clientWidth * .75), behavior: 'smooth' }); });
-			next.addEventListener('click', function () { list.scrollBy({ left: Math.round(list.clientWidth * .75), behavior: 'smooth' }); });
-			tabmenu.replaceChildren(previous, list, next);
+			tabmenu.replaceChildren(list);
 			tabmenu.classList.add('dw-luci-nav');
 			tabmenu.style.display = '';
-			window.setTimeout(function () {
-				var active = list.querySelector('[aria-current="page"]');
-				if (active) active.scrollIntoView({ block: 'nearest', inline: 'center' });
-			}, 0);
+			updateActive();
+			list.addEventListener('click', function (event) {
+				if (event.target.closest('[data-dw-tab="management"]')) window.requestAnimationFrame(showManagement);
+			});
+			window.addEventListener('hashchange', function () { updateActive(); showManagement(); });
 		}
 		var frame = E('iframe', {
 			id: 'digitalwrt-shell-frame',
 			// The HTML route is stable while Next.js assets are content hashed.
 			// Bump this with each deployed UI build so the iframe cannot reuse stale HTML.
-			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.2.0-rc23-rules',
+			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.2.0-rc26-dns-verify',
 			title: 'DigitalWRT DNS',
 			referrerpolicy: 'same-origin'
 		});
 		var root = E('main', { id: 'digitalwrt-shell' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-shell.css' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-shell.css?v=26' }),
 			frame
 		]);
 		function sendToken() {
@@ -61,15 +76,21 @@ return view.extend({
 			var brightness = channels.length >= 3 && !(background.startsWith('rgba') && Number(channels[3]) === 0) ? Number(channels[0]) * .2126 + Number(channels[1]) * .7152 + Number(channels[2]) * .0722 : 255;
 			frame.contentWindow.postMessage({ kind: 'digitalwrt-appearance', mode: brightness < 128 ? 'dark' : 'light' }, window.location.origin);
 		}
+		var initialManagementScroll = managementSelected();
 		function onMessage(event) {
 			if (event.origin !== window.location.origin || event.source !== frame.contentWindow || !event.data) return;
 			if (event.data.kind === 'digitalwrt-ready') {
 				sendToken();
 				sendAppearance();
+				showManagement();
 			} else if (event.data.kind === 'digitalwrt-height') {
 				var height = Number(event.data.height);
 				if (Number.isFinite(height) && height >= 260 && height <= 20000 && Math.abs(frame.offsetHeight - height) > 4)
 					frame.style.height = Math.ceil(height) + 'px';
+				if (initialManagementScroll && height >= 260) {
+					initialManagementScroll = false;
+					showManagement();
+				}
 			}
 		}
 		frame.addEventListener('load', function () { sendToken(); sendAppearance(); });

@@ -113,7 +113,7 @@ assert(response.body:find('"config"', 1, true))
 assert(command == nil)
 response, command = {}, nil
 controller.read("config-save")
-assert(response.code == nil and command == nil)
+assert(response.code == 405 and command == nil)
 response, command = {}, nil
 controller.read("cache-flush")
 assert(response.code == 405 and command == nil)
@@ -121,6 +121,12 @@ response, command = {}, nil
 controller.read("log-clear")
 assert(response.code == 405 and command == nil)
 method, response, command = "POST", {}, nil
+controller.read("config-save")
+assert(response.code == nil and command == nil)
+response, command = {}, nil
+controller.read("dns-check")
+assert(response.code == 405 and command == nil)
+response, command = {}, nil
 controller.read("cache-flush")
 assert(response.code == nil and command == nil)
 response, command = {}, nil
@@ -134,21 +140,12 @@ response, command = {}, nil
 controller.read("log-clear")
 assert(response.code == 200 and response.body == '{"cleared":3}')
 assert(command == "/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 --post-data='' http://127.0.0.1:16081/v1/log/clear 2>/dev/null")
-allow_post = false
 method, response, command = "GET", {}, nil
 controller.read("terminal")
-assert(response.code == 405 and command == nil)
+assert(response.code == 404 and command == nil)
 method, response, command = "POST", {}, nil
 controller.read("terminal")
-assert(response.code == nil and command == nil)
-allow_post, response, submitted_command = true, {}, ""
-controller.read("terminal")
-assert(response.code == 400 and response.body == '{"error":"invalid_command_size"}')
-response, command, submitted_command = {}, nil, "id -un"
-controller.read("terminal")
-assert(response.code == 200 and response.body == '{"output":"mock command output","truncated":false}')
-assert(command == "/usr/bin/timeout 15 /bin/sh /tmp/.digitalwrt-command.MOCKTEST 2>&1 | /usr/bin/timeout 17 /usr/bin/head -c 16384")
-assert(io.open("/tmp/.digitalwrt-command.MOCKTEST", "rb") == nil)
+assert(response.code == 405 and command == nil)
 allow_post = false
 method, response, command = "POST", {}, nil
 controller.read("status")
@@ -159,4 +156,4 @@ assert(response.code == 503 and response.body == '{"error":"engine_offline"}')
 response, upstream_body = {}, string.rep("x", 65537)
 controller.read("status")
 assert(response.code == 503)
-print("luci-engine-api: 10 data routes, config read, cache/log controls and bounded terminal CSRF/method checks passed")
+print("luci-engine-api: 10 data routes, config read, cache/log controls and retired command route checks passed")

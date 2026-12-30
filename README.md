@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU use
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> [Download `v1.2.0-rc23.1-rules`](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.0-rc23.1-rules) for the tested X28 DU. This public release candidate includes the verified rc19 ARM64 resolver, LuCI dashboard, checksums and rollback package. See the [release notes](docs/releases/v1.2.0-rc23-rules.md) and [native nftables build notes](docs/X28-NFTABLES.md).
+> [Download v1.2.0-rc26-dns-verify](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.0-rc26-dns-verify) for the tested X28 DU. This release candidate includes the restored dashboard, interactive terminal and DNS-verified settings rollback. It reuses the previously verified rc19 ARM64 resolver. See the [release notes](docs/releases/v1.2.0-rc26-dns-verify.md) and [native nftables build notes](docs/X28-NFTABLES.md).
 
 ## Start here
 
@@ -48,11 +48,11 @@ The exact imported commits and source URLs are recorded in [UPSTREAM.md](UPSTREA
 
 Use Ubuntu-Dev as user `star`. From `ui/`, run `npm ci`, `npm run typecheck`, `npm run lint`, and `NEXT_PUBLIC_DW_LUCI_MODE=1 npm run build`. The production build is a static export in `ui/out/`. The Rust API plugin is in `core/plugin/smartdns-ui/`; the resolver is in `core/src/`. Run `make test` from the plugin directory to build its C test library and execute Rust integration tests.
 
-On the tested X28 at `192.168.70.1`, dnsmasq serves port 53 and forwards to the independent resolver on port 6053. The release notes record live sidecar checks and the target's kernel limits. Use SSH for interactive administration. No router credentials belong in this repository.
+On the tested X28 at `192.168.70.1`, dnsmasq serves port 53 and forwards to the independent resolver on port 6053. The release notes record live sidecar checks and the target's kernel limits. Use the LuCI terminal or SSH for interactive administration. No router credentials belong in this repository.
 
 ## Release status
 
-The adapted shell shows real status, upstreams, searchable bounded query history, top domains/clients, hourly/daily counts, metrics, a memory-only upstream event log, a structured settings form plus raw editor, a CSRF-checked cache flush and a short-command console. The original WebTerminal component remains; navigation now uses LuCI tabs and browser history. The old 6080 API, original query/settings components and interactive PTY are not active. The live engine measured 624 KiB RSS in one earlier short sample; full workload performance and feature parity are still unproven. See the [complete SmartDNS inventory and parity matrix](docs/SMARTDNS-PARITY.fa.md), [PERFORMANCE.md](docs/PERFORMANCE.md) and [release notes](docs/releases/v1.2.0-rc13.md).
+The dashboard includes DNS settings and health checks alongside live metrics, upstream status, and bounded query history. LuCI provides an interactive system login through ttyd on the management LAN. Configuration changes require a valid LuCI session and DNS verification on the managed X28 path. Full workload performance and feature parity remain open. See the [SmartDNS inventory and parity matrix](docs/SMARTDNS-PARITY.fa.md) and the [performance notes](docs/PERFORMANCE.md).
 
 ## Contributing and support
 

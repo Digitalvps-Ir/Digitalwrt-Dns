@@ -4,7 +4,7 @@ import * as React from 'react';
 import { latinDigitLocale } from '@/lib/latin-digit-locale';
 import { EngineLog } from './engine-log';
 import { EngineSettings } from './engine-settings';
-import { WebTerminal } from '@/components/dashboard/term/terminal';
+import { EngineTerminal } from './engine-terminal';
 
 const apiBase = '/cgi-bin/luci/admin/services/digitalwrt-dns-api/';
 const number = new Intl.NumberFormat(latinDigitLocale('fa-IR'));
@@ -31,6 +31,22 @@ async function read<T>(kind: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+const upstreamErrors: Record<string, string> = {
+  timeout: 'مهلت پاسخ تمام شد',
+  connection_closed: 'اتصال پیش از دریافت پاسخ بسته شد',
+  refused: 'اتصال از مقصد رد شد',
+  invalid_response: 'پاسخ دریافتی معتبر نبود',
+  network: 'ارتباط شبکه برقرار نشد',
+  servfail: 'بالادستی SERVFAIL برگرداند',
+};
+
+const dnsCheckErrors: Record<string, string> = {
+  engine_offline: 'رابط کنترل هسته پاسخ نداد',
+  restart_failed: 'راه‌اندازی هسته ناموفق بود',
+  engine_dns_failed: 'هسته روی پورت 6053 پاسخ DNS معتبر نداد',
+  client_dns_failed: 'مسیر dnsmasq روی پورت 53 پاسخ DNS معتبر نداد',
+};
+
 async function post(kind: string, token: string, fields: Record<string, string> = {}): Promise<Record<string, unknown>> {
   if (!token) throw new Error('نشست LuCI برای اعمال تغییر آماده نیست');
   const response = await fetch(apiBase + kind, {
@@ -46,6 +62,12 @@ async function post(kind: string, token: string, fields: Record<string, string> 
         : detail.includes('proxy requires TCP/DoT/DoH only') ? 'پروکسی با سرور UDP قابل ترکیب نیست؛ سرور TCP، DoT یا DoH انتخاب کنید'
           : detail || 'پیکربندی معتبر نیست؛ قالب و مقادیر سرورها را بررسی کنید';
       throw new Error(cause);
+    }
+    if (result.error === 'dns_apply_rolled_back') {
+      throw new Error((dnsCheckErrors[detail] || 'آزمون DNS ناموفق بود') + '؛ تنظیمات قبلی بازگردانده شد');
+    }
+    if (result.error === 'rollback_failed') {
+      throw new Error('وضعیت DNS پس از بازگشت تأیید نشد؛ لاگ سرویس را بررسی کنید');
     }
     throw new Error(String(result.error || `HTTP ${response.status}`));
   }
@@ -106,7 +128,9 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
   const [token, setToken] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState('');
-  const [config, setConfig] = React.useState('');
+  const [config, setConfig] = React.useState<string>();
+  const [configError, setConfigError] = React.useState(false);
+  const hasEditor = tab === 'dashboard' || tab === 'settings';
   const [configDirty, setConfigDirty] = React.useState(false);
   const [qps, setQps] = React.useState(0);
   const [samples, setSamples] = React.useState<number[]>(() => Array(48).fill(0) as number[]);
@@ -124,13 +148,27 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  const loadConfig = React.useCallback(async (): Promise<void> => {
+    setConfigError(false);
+    try {
+      const data = await read<{ config: string }>('config');
+      setConfig(data.config);
+    } catch {
+      setConfigError(true);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (hasEditor) void loadConfig();
+  }, [hasEditor, loadConfig]);
+
   const refresh = React.useCallback(async (): Promise<void> => {
     const kinds = tab === 'dashboard' ? ['status', 'metrics', 'domains', 'clients', 'hourly', 'daily']
       : tab === 'query-log' ? ['queries']
       : tab === 'upstream-servers' ? ['upstreams']
       : tab === 'clients' ? ['clients']
       : tab === 'log' ? ['log', 'audit']
-      : tab === 'settings' ? ['config', 'status'] : [];
+      : tab === 'settings' ? ['status'] : [];
     if (kinds.length === 0) return;
     const results = await Promise.allSettled(kinds.map(kind => read<Record<string, unknown>>(kind)));
     const next: Snapshot = {};
@@ -162,17 +200,17 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
         case 'queries': { next.queries = (data.queries || []) as Query[]; break; }
         case 'log': { next.events = (data.events || []) as Event[]; break; }
         case 'audit': { next.audit = data as Audit; break; }
-        case 'config': { if (!configDirty) setConfig(String(data.config || '')); break; }
       }
     }
     setSnapshot(previous => ({ ...previous, ...next }));
     setError(results.every(result => result.status === 'rejected') ? 'دریافت داده از هسته ممکن نشد' : '');
-  }, [tab, configDirty]);
+  }, [tab]);
 
   React.useEffect(() => {
     void refresh();
+    if (tab === 'settings' || tab === 'term') return;
     const timer = window.setInterval(() => {
-      if (!paused && !document.hidden && tab !== 'settings') void refresh();
+      if (!paused && !document.hidden) void refresh();
     }, tab === 'dashboard' ? 30000 : 10000);
     return () => window.clearInterval(timer);
   }, [refresh, paused, tab]);
@@ -180,8 +218,12 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
   const operate = async (kind: string, fields: Record<string, string> = {}): Promise<void> => {
     setBusy(true); setMessage('در حال اجرا…');
     try {
-      await post(kind, token, fields);
-      setMessage(kind === 'config-save' ? 'پیکربندی ذخیره و سرویس بررسی شد' : 'عملیات انجام شد');
+      const result = await post(kind, token, fields);
+      if (kind === 'config-save') {
+        setMessage(result.unchanged ? 'پیکربندی از قبل همین مقدار را دارد' : 'ذخیره شد و پاسخ DNS هسته و مسیر کلاینت تأیید شد');
+      } else {
+        setMessage('عملیات انجام شد');
+      }
       if (kind === 'config-save') setConfigDirty(false);
       await refresh();
     } catch (error_) {
@@ -189,11 +231,19 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
     } finally { setBusy(false); }
   };
 
-  const execute = React.useCallback(async (command: string): Promise<string> => {
-    const result = await post('terminal', token, { command });
-    const output = String(result.output || '');
-    return result.truncated ? `${output}\n[Output limited to 16 KiB]\n` : output;
-  }, [token]);
+  const checkDns = async (): Promise<void> => {
+    setBusy(true);
+    setMessage('در حال آزمون DNS…');
+    try {
+      const response = await fetch(apiBase + 'dns-check', { credentials: 'same-origin', cache: 'no-store' });
+      const result = await response.json() as { dns_verified?: boolean; error?: string };
+      setMessage(response.ok && result.dns_verified
+        ? 'هسته و dnsmasq هر دو پاسخ DNS معتبر دادند'
+        : dnsCheckErrors[result.error || ''] || 'بررسی DNS ناموفق بود');
+    } catch {
+      setMessage('ارتباط با سرویس بررسی DNS برقرار نشد');
+    } finally { setBusy(false); }
+  };
 
   const metrics = snapshot.metrics;
   const status = snapshot.status;
@@ -203,24 +253,44 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
   const currentPage = Math.min(queryPage, pageCount - 1);
   const visibleQueries = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
+  const editor = config === undefined ? (
+    <section id="dns-management" className="dw-engine-panel dw-settings-panel" aria-labelledby="dns-settings-title">
+      <h2 id="dns-settings-title">مدیریت DNS</h2>
+      {configError ? <div className="dw-engine-toolbar" role="alert">
+        <span>خواندن تنظیمات ممکن نشد</span>
+        <button type="button" onClick={() => void loadConfig()}>تلاش دوباره</button>
+      </div> : <p role="status">در حال خواندن تنظیمات مودم…</p>}
+    </section>
+  ) : (
+    <EngineSettings config={config} onChange={value => { setConfig(value); setConfigDirty(true); }}
+      onSave={() => void operate('config-save', { config })}
+      onCheck={() => void checkDns()}
+      onFlush={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }}
+      busy={busy} ready={!!token} dirty={configDirty} feedback={message} />
+  );
+
   return <div className="dw-engine-shell" dir="rtl">
     {error ? <div className="dw-engine-notice" role="alert">{error}</div> : null}
-    {message && tab !== 'settings' ? <p className="dw-engine-notice" role="status">{message}</p> : null}
+    {message && !hasEditor ? <p className="dw-engine-notice" role="status">{message}</p> : null}
     {tab === 'dashboard' ? <div className="dw-dashboard">
-      <section className="dw-operations">
-        <div className="dw-operations-main">
-          <div className="dw-operations-heading"><div><p className="dw-eyebrow">DIGITALWRT / DNS</p><h1>نمای کلی</h1><p className="dw-operations-subtitle">هستهٔ مستقل · {status?.version || 'در حال اتصال'}</p></div><span className={`dw-live-badge${status ? ' is-connected' : ''}`} role="status"><span className="dw-live-dot" />{status ? 'در حال پایش' : 'در حال اتصال'}</span></div>
-          <div className="dw-operations-primary">
-            <div className="dw-primary-stat"><span className="dw-stat-label">کل درخواست‌ها</span><strong>{number.format(status?.queries || 0)}</strong><span className="dw-stat-caption">از آخرین راه‌اندازی</span></div>
-            <div className="dw-primary-stat dw-qps-stat"><span className="dw-stat-label">درخواست در ثانیه</span><strong>{qps.toFixed(1)}</strong><Sparkline values={samples} /></div>
-          </div>
+      <section className="dw-overview" aria-labelledby="dns-overview-title">
+        <div className="dw-overview-heading">
+          <h1 id="dns-overview-title">داشبورد DNS</h1>
+          <span className="dw-overview-status" data-online={!!status} role="status">
+            {status ? 'فعال' : 'در انتظار پاسخ هسته'}
+          </span>
         </div>
-        <div className="dw-operations-details">
-          <div className="dw-detail"><span>خطاهای هسته</span><strong>{number.format(status?.failures || 0)}</strong><small>از آخرین راه‌اندازی</small></div>
-          <div className="dw-detail"><span>نرخ پاسخ از کش</span><strong>{((metrics?.cache_hit_rate_basis_points || 0) / 100).toFixed(1)}%</strong><span className="dw-meter dw-meter-success"><i style={{ width: `${Math.min(100, (metrics?.cache_hit_rate_basis_points || 0) / 100)}%` }} /></span><small>{number.format(status?.cache_hits || 0)} پاسخ · {number.format(status?.cache_entries || 0)} ورودی کش</small></div>
-          <div className="dw-detail dw-detail-last"><span>میانگین زمان پاسخ</span><strong dir="ltr">{number.format(Math.round((metrics?.average_duration_us || 0) / 1000))} <em>ms</em></strong></div>
-        </div>
+        <dl className="dw-overview-metrics">
+          <div data-tone="green"><dt>کل درخواست‌ها</dt><dd>{status ? number.format(status.queries) : '—'}</dd></div>
+          <div data-tone="amber"><dt>درخواست مسدود</dt><dd>{metrics ? number.format(metrics.blocked) : '—'}</dd></div>
+          <div data-tone="blue"><dt>درخواست در ثانیه</dt><dd>{status ? qps.toFixed(1) : '—'}</dd><Sparkline values={samples} /></div>
+          <div data-tone="violet"><dt>نرخ پاسخ از کش</dt><dd>{metrics ? ((metrics.cache_hit_rate_basis_points || 0) / 100).toFixed(1) + '%' : '—'}</dd></div>
+          <div data-tone="teal"><dt>ورودی‌های کش</dt><dd>{status ? number.format(status.cache_entries) : '—'}</dd></div>
+          <div data-tone="rose"><dt>میانگین زمان پاسخ</dt><dd>{metrics ? number.format(Math.round(metrics.average_duration_us / 1000)) : '—'} {metrics ? <small>ms</small> : null}</dd></div>
+        </dl>
+        {status ? <p className="dw-overview-note">خطا از آخرین راه‌اندازی <strong>{number.format(status.failures)}</strong></p> : null}
       </section>
+      {editor}
       <div className="dw-engine-grid">
         <section className="dw-engine-panel"><h2>دامنه‌های پرتکرار</h2><ol className="dw-engine-leaders">{(snapshot.domains || []).slice(0, 10).map(item => <li key={item.domain}><bdi dir="ltr">{item.domain}</bdi><strong>{number.format(item.queries)}</strong></li>)}</ol></section>
         <section className="dw-engine-panel"><h2>کلاینت‌های پرتکرار</h2><ol className="dw-engine-leaders">{(snapshot.clients || []).slice(0, 10).map(item => <li key={item.client}><bdi dir="ltr">{item.client}</bdi><strong>{number.format(item.queries)}</strong></li>)}</ol></section>
@@ -229,10 +299,10 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
       </div>
     </div> : null}
     {tab === 'query-log' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>گزارش درخواست‌ها</h1><span>{number.format(filtered.length)} ردیف از حافظهٔ محدود هسته</span></div><div className="dw-engine-toolbar"><input aria-label="جست‌وجوی درخواست" placeholder="دامنه، کلاینت یا نوع درخواست" value={filter} onChange={event => { setFilter(event.target.value); setQueryPage(0); }} /><button type="button" onClick={() => void refresh()}>تازه‌سازی</button></div><div className="dw-engine-table-scroll"><table><thead><tr><th>دامنه</th><th>نوع</th><th>کلاینت</th><th>زمان</th><th>پاسخ</th></tr></thead><tbody>{visibleQueries.map((item, index) => <tr key={`${item.timestamp}-${item.domain}-${item.client}-${currentPage * pageSize + index}`}><td data-label="دامنه" dir="ltr">{item.domain}</td><td data-label="نوع" dir="ltr">{queryType(item.qtype)}</td><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="زمان" dir="ltr">{clock(item.timestamp)}</td><td data-label="پاسخ" dir="ltr">{number.format(Math.round(item.duration_us / 1000))} ms</td></tr>)}</tbody></table></div><div className="dw-engine-pagination"><span>{number.format(filtered.length > 0 ? currentPage * pageSize + 1 : 0)}–{number.format(Math.min(filtered.length, (currentPage + 1) * pageSize))} / {number.format(filtered.length)}</span><div><button type="button" disabled={currentPage === 0} onClick={() => setQueryPage(currentPage - 1)}>قبلی</button><button type="button" disabled={currentPage >= pageCount - 1} onClick={() => setQueryPage(currentPage + 1)}>بعدی</button></div></div></section> : null}
-    {tab === 'upstream-servers' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>سرورهای بالادستی</h1><span>{number.format(snapshot.upstreams?.length || 0)} سرور</span></div><div className="dw-engine-grid">{(snapshot.upstreams || []).map((item, index) => <article className="dw-engine-upstream" key={`${item.transport}-${item.address}-${index}`}><div><bdi dir="ltr">{item.address}</bdi><span data-health={item.attempts === 0 ? 'unknown' : item.last_error && item.last_error !== 'none' ? 'error' : 'healthy'}>{item.attempts === 0 ? 'آزمایش‌نشده' : item.last_error && item.last_error !== 'none' ? 'دارای خطا' : 'پاسخ‌گو'}</span></div><small>{item.transport} · {item.group || 'default'} · موفق {number.format(item.successes)} · خطا {number.format(item.failures)}</small></article>)}</div></section> : null}
+    {tab === 'upstream-servers' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>سرورهای بالادستی</h1><span>{number.format(snapshot.upstreams?.length || 0)} سرور</span></div><div className="dw-engine-grid">{(snapshot.upstreams || []).map((item, index) => <article className="dw-engine-upstream" key={`${item.transport}-${item.address}-${index}`}><div><bdi dir="ltr">{item.address}</bdi><span data-health={item.attempts === 0 ? 'unknown' : item.last_error && item.last_error !== 'none' ? 'error' : 'healthy'}>{item.attempts === 0 ? 'آزمایش‌نشده' : item.last_error && item.last_error !== 'none' ? 'دارای خطا' : 'پاسخ‌گو'}</span></div><small>{item.transport} · {item.group || 'default'} · موفق {number.format(item.successes)} · خطا {number.format(item.failures)}</small>{item.last_error && item.last_error !== 'none' ? <small>آخرین خطا · {upstreamErrors[item.last_error] || <bdi dir="ltr">{item.last_error}</bdi>}{item.cooldown_ms > 0 ? <> · تلاش دوباره بعد از {number.format(Math.ceil(item.cooldown_ms / 1000))} ثانیه</> : null}</small> : null}</article>)}</div></section> : null}
     {tab === 'clients' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>کلاینت‌ها</h1><span>شمار تقریبی درخواست‌ها</span></div>{(snapshot.clients || []).some(item => item.client === '127.0.0.1') ? <p className="dw-engine-context">درخواست‌های عبوری از dnsmasq با نشانی خود مودم دیده می‌شوند؛ نشانی دستگاه اصلی به این هسته منتقل نمی‌شود.</p> : null}<div className="dw-engine-table-scroll"><table><thead><tr><th>کلاینت</th><th>درخواست‌ها</th><th>خطای برآورد</th></tr></thead><tbody>{(snapshot.clients || []).map(item => <tr key={item.client}><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="درخواست‌ها">{number.format(item.queries)}</td><td data-label="خطای برآورد">{number.format(item.error)}</td></tr>)}</tbody></table></div></section> : null}
     {tab === 'log' ? <><EngineLog events={snapshot.events || []} paused={paused} busy={busy || !token} onPause={() => setPaused(!paused)} onRefresh={() => void refresh()} onClear={() => void operate('log-clear')} /><AuditPanel audit={snapshot.audit} /></> : null}
-    {tab === 'term' ? <WebTerminal execute={execute} /> : null}
-    {tab === 'settings' ? <EngineSettings config={config} onChange={value => { setConfig(value); setConfigDirty(true); }} onSave={() => void operate('config-save', { config })} onFlush={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }} busy={busy} canSave={!!token && configDirty} feedback={message} /> : null}
+    {tab === 'term' ? <EngineTerminal /> : null}
+    {tab === 'settings' ? editor : null}
   </div>;
 }

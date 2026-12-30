@@ -1,0 +1,69 @@
+#!/bin/sh /etc/rc.common
+# Serve the system login over HTTPS on LAN. The PTY relay stays on loopback.
+
+START=99
+STOP=50
+USE_PROCD=1
+
+start_service() {
+    local address cert key writable runtime
+    . /lib/functions/network.sh
+    network_get_ipaddr address lan || return 1
+    [ -n "$address" ] && [ -x /usr/bin/ttyd ] && [ -x /bin/login ] &&
+        [ -x /usr/sbin/haproxy ] || return 1
+    cert=$(uci -q get uhttpd.main.cert) || return 1
+    key=$(uci -q get uhttpd.main.key) || return 1
+    [ -r "$cert" ] && [ -r "$key" ] || return 1
+
+    # Reuse the LuCI certificate and verify that it covers the LAN address.
+    openssl x509 -in "$cert" -noout -checkip "$address" >/dev/null 2>&1 || return 1
+    openssl x509 -in "$cert" -noout -checkend 0 >/dev/null 2>&1 || return 1
+
+    runtime=/var/run/digitalwrt-terminal
+    (
+        umask 077
+        mkdir -p "$runtime" || exit 1
+        cat "$cert" "$key" > "$runtime/tls.pem" || exit 1
+        cat > "$runtime/haproxy.cfg" <<EOF
+global
+    nbthread 1
+    maxconn 8
+
+defaults
+    mode tcp
+    timeout connect 3s
+    timeout client 30m
+    timeout server 30m
+
+listen digitalwrt_terminal
+    bind $address:7681 ssl crt $runtime/tls.pem alpn http/1.1 ssl-min-ver TLSv1.2
+    server ttyd 127.0.0.1:7682
+EOF
+    ) || return 1
+    /usr/sbin/haproxy -c -q -f "$runtime/haproxy.cfg" || return 1
+
+    writable=
+    if /usr/bin/ttyd --help 2>&1 | grep -q -- '--writable'; then
+        writable=-W
+    fi
+
+    procd_open_instance relay
+    procd_set_param command /usr/bin/ttyd -p 7682 -i 127.0.0.1 -O -m 2 -d 3
+    [ -z "$writable" ] || procd_append_param command "$writable"
+    procd_append_param command /bin/login
+    procd_set_param respawn 3600 5 5
+    procd_set_param stderr 1
+    procd_close_instance
+
+    # This instance does not use or modify the system HAProxy configuration.
+    procd_open_instance tls
+    procd_set_param command /usr/sbin/haproxy -db -f "$runtime/haproxy.cfg"
+    procd_set_param respawn 3600 5 5
+    procd_set_param stderr 1
+    procd_close_instance
+}
+
+service_triggers() {
+    procd_add_interface_trigger 'interface.*' lan /etc/init.d/digitalwrt-terminal restart
+    procd_add_reload_trigger uhttpd network
+}

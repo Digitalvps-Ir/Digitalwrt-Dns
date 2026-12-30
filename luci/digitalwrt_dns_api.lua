@@ -8,7 +8,6 @@ local json = require "luci.jsonc"
 local config_path = "/etc/digitalwrt-dns/engine.conf"
 local backup_path = "/root/digitalwrt-dns-cutover/engine-pre-ui-save.conf"
 local lock_path = "/var/run/digitalwrt-dns-config-save.lock"
-local terminal_lock = "/var/run/digitalwrt-dns-command.lock"
 
 local routes = {
     status = "/v1/status",
@@ -47,6 +46,85 @@ local function file_write(path, data)
     return ok and closed
 end
 
+-- X28's managed DNS route is dnsmasq :53 -> engine :6053.
+-- Both checks require a positive A reply. A restart or /health alone cannot
+-- establish that the resolver is serving DNS.
+local function dns_answer(port, question)
+    local nixio = require "nixio"
+    local socket = nixio.socket("inet", "dgram")
+    if not socket then return false end
+    local random = nixio.open("/dev/urandom", "r")
+    local id = random and random:read(2)
+    if random then random:close() end
+    if not id or #id ~= 2 or not socket:setsockopt("socket", "sndtimeo", 1)
+        or not socket:setsockopt("socket", "rcvtimeo", 2)
+        or not socket:connect("127.0.0.1", port) then
+        socket:close()
+        return false
+    end
+
+    local packet = id .. string.char(1, 0, 0, 1, 0, 0, 0, 0, 0, 0) .. question
+    local reply
+    if socket:send(packet) == #packet then reply = socket:recv(4096) end
+    socket:close()
+
+    if type(reply) ~= "string" or #reply < 12 + #question or reply:sub(1, 2) ~= id then return false end
+    local flags, result, qd_hi, qd_lo, an_hi, an_lo = reply:byte(3, 8)
+    local answer_count = an_hi * 256 + an_lo
+    if flags < 128 or flags % 128 >= 8 or math.floor(flags / 2) % 2 == 1 or result % 16 ~= 0 or qd_hi ~= 0 or qd_lo ~= 1
+        or answer_count == 0 or reply:sub(13, 12 + #question):lower() ~= question then
+        return false
+    end
+
+    local offset = 13 + #question
+    for _ = 1, answer_count do
+        local name_end = offset
+        while true do
+            local length = reply:byte(name_end)
+            if not length then return false end
+            if length == 0 then
+                name_end = name_end + 1
+                break
+            elseif length >= 192 then
+                name_end = name_end + 2
+                break
+            elseif length > 63 then
+                return false
+            end
+            name_end = name_end + 1 + length
+        end
+        if #reply < name_end + 9 then return false end
+        local type_hi, type_lo, class_hi, class_lo = reply:byte(name_end, name_end + 3)
+        local size_hi, size_lo = reply:byte(name_end + 8, name_end + 9)
+        local size = size_hi * 256 + size_lo
+        offset = name_end + 10 + size
+        if offset > #reply + 1 then return false end
+        if type_hi == 0 and type_lo == 1 and class_hi == 0 and class_lo == 1 and size == 4 then return true end
+    end
+    return false
+end
+
+local function dns_route(port)
+    local a_record = string.char(0, 0, 1, 0, 1)
+    return dns_answer(port, string.char(7) .. "example" .. string.char(3) .. "com" .. a_record)
+        or dns_answer(port, string.char(4) .. "iana" .. string.char(3) .. "org" .. a_record)
+end
+
+local function runtime_status()
+    local running = os.execute("/etc/init.d/digitalwrt-dns status >/dev/null 2>&1") == 0
+        and os.execute("/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 http://127.0.0.1:16081/health >/dev/null 2>&1") == 0
+    if not running then return "engine_offline" end
+    if not dns_route(6053) then return "engine_dns_failed" end
+    if not dns_route(53) then return "client_dns_failed" end
+    return nil
+end
+
+local function restart_and_verify()
+    if os.execute("/etc/init.d/digitalwrt-dns restart >/dev/null 2>&1") ~= 0 then return "restart_failed" end
+    os.execute("/bin/sleep 1")
+    return runtime_status()
+end
+
 local function config_read()
     if http.getenv("REQUEST_METHOD") ~= "GET" then
         return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
@@ -59,6 +137,9 @@ local function config_read()
 end
 
 local function config_save()
+    if http.getenv("REQUEST_METHOD") ~= "POST" then
+        return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
+    end
     -- LuCI's session token is required in addition to the authenticated admin route.
     if not require("luci.dispatcher").test_post_security() then return end
     local contents = http.formvalue("config")
@@ -73,10 +154,12 @@ local function config_save()
         return respond(code, reason, body)
     end
     local previous = file_read(config_path)
-    if not previous or not file_write(backup_path, previous) then
+    if not previous or #previous > 65536 then
         return finish(503, "Service Unavailable", '{"error":"backup_failed"}')
     end
-    os.execute("/bin/chmod 600 " .. backup_path)
+    if previous == contents then
+        return finish(200, "OK", '{"saved":true,"unchanged":true}')
+    end
     local temp = util.exec("/bin/mktemp /etc/digitalwrt-dns/.engine.XXXXXX 2>/dev/null")
     temp = temp and temp:match("^(/etc/digitalwrt%-dns/%.engine%.[%w]+)%s*$")
     if not temp or not file_write(temp, contents) then
@@ -90,22 +173,22 @@ local function config_save()
         local detail = (check_output or "validation command failed"):gsub("[%z\1-\31]", " "):sub(1, 512)
         return finish(422, "Unprocessable Entity", json.stringify({ error = "config_validation_failed", detail = detail }))
     end
+    if not file_write(backup_path, previous) or os.execute("/bin/chmod 600 " .. backup_path) ~= 0 then
+        os.remove(temp)
+        return finish(503, "Service Unavailable", '{"error":"backup_failed"}')
+    end
     if not os.rename(temp, config_path) then
         os.remove(temp)
         return finish(503, "Service Unavailable", '{"error":"config_install_failed"}')
     end
-    os.execute("/etc/init.d/digitalwrt-dns restart >/dev/null 2>&1")
-    os.execute("/bin/sleep 1")
-    local healthy = os.execute("/etc/init.d/digitalwrt-dns status >/dev/null 2>&1") == 0
-        and os.execute("/usr/bin/timeout 3 /usr/sbin/wget -qO- -T 2 http://127.0.0.1:16081/health >/dev/null 2>&1") == 0
-    if not healthy then
-        if not os.rename(backup_path, config_path) then
-            return finish(503, "Service Unavailable", '{"error":"rollback_failed"}')
+    local failure = restart_and_verify()
+    if failure then
+        if not os.rename(backup_path, config_path) or restart_and_verify() then
+            return finish(503, "Service Unavailable", json.stringify({ error = "rollback_failed", detail = failure }))
         end
-        os.execute("/etc/init.d/digitalwrt-dns restart >/dev/null 2>&1")
-        return finish(503, "Service Unavailable", '{"error":"restart_failed_rolled_back"}')
+        return finish(503, "Service Unavailable", json.stringify({ error = "dns_apply_rolled_back", detail = failure }))
     end
-    return finish(200, "OK", '{"saved":true}')
+    return finish(200, "OK", '{"saved":true,"dns_verified":true}')
 end
 
 local function cache_flush()
@@ -140,49 +223,21 @@ local function log_clear()
     return respond(200, "OK", json.stringify({ cleared = result.cleared }))
 end
 
-local function terminal_run()
-    if http.getenv("REQUEST_METHOD") ~= "POST" then
-        return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
-    end
-    if not require("luci.dispatcher").test_post_security() then return end
-    local command = http.formvalue("command")
-    if type(command) ~= "string" or #command < 1 or #command > 2048 or command:find("%z") then
-        return respond(400, "Bad Request", '{"error":"invalid_command_size"}')
-    end
-    if os.execute("/bin/mkdir " .. terminal_lock .. " 2>/dev/null") ~= 0 then
-        return respond(409, "Conflict", '{"error":"command_in_progress"}')
-    end
-    local function finish(code, reason, body)
-        os.execute("/bin/rmdir " .. terminal_lock .. " 2>/dev/null")
-        return respond(code, reason, body)
-    end
-    local temp = util.exec("/bin/mktemp /tmp/.digitalwrt-command.XXXXXX 2>/dev/null")
-    temp = temp and temp:match("^(/tmp/%.digitalwrt%-command%.[%w]+)%s*$")
-    if not temp or not file_write(temp, command .. "\n") then
-        if temp then os.remove(temp) end
-        return finish(503, "Service Unavailable", '{"error":"command_staging_failed"}')
-    end
-    os.execute("/bin/chmod 600 " .. temp)
-    local output = util.exec("/usr/bin/timeout 15 /bin/sh " .. temp .. " 2>&1 | /usr/bin/timeout 17 /usr/bin/head -c 16384")
-    os.remove(temp)
-    if type(output) ~= "string" then
-        return finish(503, "Service Unavailable", '{"error":"command_failed"}')
-    end
-    local truncated = #output >= 16384
-    output = output:gsub("[%z\1-\8\11\12\14-\31]", "")
-    local ok, body = pcall(json.stringify, { output = output, truncated = truncated })
-    if not ok or not body then
-        return finish(503, "Service Unavailable", '{"error":"command_output_invalid"}')
-    end
-    return finish(200, "OK", body)
-end
-
 function read(kind)
+    if kind == "dns-check" then
+        if http.getenv("REQUEST_METHOD") ~= "GET" then
+            return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
+        end
+        local failure = runtime_status()
+        if failure then
+            return respond(503, "Service Unavailable", json.stringify({ error = failure }))
+        end
+        return respond(200, "OK", '{"dns_verified":true}')
+    end
     if kind == "config" then return config_read() end
     if kind == "config-save" then return config_save() end
     if kind == "cache-flush" then return cache_flush() end
     if kind == "log-clear" then return log_clear() end
-    if kind == "terminal" then return terminal_run() end
     local code, reason, body
     if http.getenv("REQUEST_METHOD") ~= "GET" then
         code, reason, body = 405, "Method Not Allowed", '{"error":"method_not_allowed"}'

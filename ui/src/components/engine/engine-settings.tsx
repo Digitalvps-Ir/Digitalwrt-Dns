@@ -142,13 +142,15 @@ function validationIssues(config: string): string[] {
   return [...new Set(issues)];
 }
 
-export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSave, feedback }: {
+export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, busy, ready, dirty, feedback }: {
   config: string;
   onChange: (value: string) => void;
   onSave: () => void;
+  onCheck: () => void;
   onFlush: () => void;
   busy: boolean;
-  canSave: boolean;
+  ready: boolean;
+  dirty: boolean;
   feedback?: string;
 }): React.JSX.Element {
   const [mode, setMode] = React.useState<'form' | 'raw'>('form');
@@ -165,16 +167,20 @@ export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSav
     onChange(writeValues(config, field.key, values));
   };
 
-  return <section className="dw-engine-panel dw-settings-panel">
-    <div className="dw-engine-panel-head"><h1>تنظیمات DNS</h1><span>هستهٔ فعال · اعتبارسنجی پیش از ذخیره</span></div>
-    <p className="dw-settings-intro">تنظیمات هستهٔ فعال از فایل پیکربندی مودم خوانده می‌شود. تغییرها پس از اعتبارسنجی ذخیره می‌شوند.</p>
-    <div className="dw-settings-mode" role="group" aria-label="نمای تنظیمات">
-      <button type="button" className={mode === 'form' ? 'active' : ''} onClick={() => setMode('form')}>فرم</button>
-      <button type="button" className={mode === 'raw' ? 'active' : ''} onClick={() => setMode('raw')}>فایل کامل</button>
+  return <section id="dns-management" className="dw-engine-panel dw-settings-panel" aria-labelledby="dns-settings-title">
+    <div className="dw-engine-panel-head dw-settings-heading">
+      <h2 id="dns-settings-title">مدیریت DNS</h2>
+      <button type="button" className="dw-settings-raw-toggle" aria-pressed={mode === 'raw'}
+        onClick={() => setMode(mode === 'form' ? 'raw' : 'form')}>
+        {mode === 'form' ? 'ویرایش فایل پیکربندی' : 'بازگشت به بخش‌ها'}
+      </button>
     </div>
     {mode === 'form' ? <>
-      <nav className="dw-settings-tabs" aria-label="بخش‌های تنظیمات">{groups.map((group, index) => <button key={group.title} type="button" aria-current={selected === index ? 'page' : undefined} className={selected === index ? 'active' : ''} onClick={() => setSelected(index)}>{group.title}</button>)}</nav>
-      <div className="dw-settings-section"><div className="dw-settings-section-head"><div><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p></div><span className="dw-settings-count">{groups[selected].fields.length} گزینه</span></div>
+      <nav className="dw-settings-index" aria-label="بخش‌های مدیریت DNS">{groups.map((group, index) => (
+        <button key={group.title} type="button" aria-pressed={selected === index} aria-controls="dns-settings-fields"
+          onClick={() => setSelected(index)}>{group.title}</button>
+      ))}</nav>
+      <div id="dns-settings-fields" className="dw-settings-section"><div className="dw-settings-section-head"><div><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p></div><span className="dw-settings-count">{groups[selected].fields.length} گزینه</span></div>
         <div className="dw-settings-grid">{groups[selected].fields.map(field => {
           const values = readValues(config, field.key);
           const value = field.kind === 'repeat' ? drafts[field.key] ?? values.join('\n') : values.at(-1) || '';
@@ -188,7 +194,8 @@ export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSav
     </> : <textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => onChange(event.target.value)} />}
     {unknown.length > 0 ? <p className="dw-settings-warning" role="alert">دستورهای ناشناخته در فایل: {[...new Set(unknown)].join(', ')}. ذخیره فقط پس از اعتبارسنجی هسته انجام می‌شود.</p> : null}
     {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
-    <div className="dw-engine-toolbar"><button type="button" disabled={busy || !canSave || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy} onClick={onFlush}>پاک‌سازی کش</button></div>
+    <div className="dw-engine-toolbar"><button type="button" disabled={busy || !ready || !dirty || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy || !ready} onClick={onCheck}>آزمون مسیر DNS</button><button type="button" disabled={busy || !ready} onClick={onFlush}>پاک‌سازی کش</button></div>
+    {dirty ? <p className="dw-settings-unsaved" role="status">تغییرات ذخیره نشده‌اند</p> : null}
     {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
     <details className="dw-settings-boundary"><summary>شرایط قواعد کلاینت</summary><p>اگر DNS از dnsmasq عبور کند، هسته IP خود مودم را می‌بیند. برای مسدودسازی یا انتخاب گروه بر اساس دستگاه، درخواست باید مستقیم به شنود هسته برسد.</p></details>
   </section>;
