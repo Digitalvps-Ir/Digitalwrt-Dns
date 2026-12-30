@@ -337,7 +337,10 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
 .dw-engine-upstream div { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .dw-engine-upstream bdi { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
 .dw-engine-upstream span { flex: 0 0 auto; color: #43b888; font-size: 12px; }
+.dw-engine-upstream span[data-health="unknown"] { color: var(--mui-palette-text-secondary); }
+.dw-engine-upstream span[data-health="error"] { color: #e48d7d; }
 .dw-engine-upstream small { display: block; margin-top: 8px; color: var(--mui-palette-text-secondary); }
+.dw-engine-context { margin: 0 0 14px; color: var(--mui-palette-text-secondary); font-size: 12px; line-height: 1.8; }
 .dw-engine-log { min-height: 400px; max-height: 72dvh; overflow: auto; padding: 16px; background: #101722; color: #d7e6f5; font: 12px/1.7 ui-monospace, Consolas, monospace; }
 .dw-engine-log > div { display: grid; grid-template-columns: 170px 185px minmax(0, 1fr); gap: 10px; padding: 6px 0; border-bottom: 1px solid #2c394f; }
 .dw-engine-log strong { color: #8ce8bd; }
