@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU use
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> [Release `v1.2.0-rc22-policy`](docs/releases/v1.2.0-rc22-policy.md) adds client and domain routing, upstream groups, firewall set integration, mDNS, encrypted listeners and query audit to engine `0.1.0-rc18` and LuCI. It also repairs the mobile command console. See the release notes for the verified target and feature limits.
+> [Release `v1.2.0-rc23-rules`](docs/releases/v1.2.0-rc23-rules.md) adds MAC policies, named domain lists, ECS, and IP-answer filters to engine `0.1.0-rc19` and LuCI. See [native nftables on the X28 DU](docs/X28-NFTABLES.md) for the kernel build inputs and fw3 set mapping.
 
 ## Start here
 

@@ -1,7 +1,9 @@
 mod audit;
 mod firewall;
 mod inbound;
+mod ip_policy;
 mod mdns;
+mod neighbors;
 mod policy;
 mod proxy;
 mod quic;
@@ -54,6 +56,13 @@ struct Config {
     dns64: Option<wire::Dns64Prefix>,
     mdns: Option<(policy::Network, std::net::Ipv4Addr)>,
     firewall: Vec<firewall::Rule>,
+    firewall_mappings: firewall::IpSetMappings,
+    mapped_firewall_rules: usize,
+    mac_interface: Option<String>,
+    domain_sets: policy::DomainSets,
+    remaining_domains: usize,
+    ecs: [Option<policy::Network>; 2],
+    ip_policy: ip_policy::Policy,
     audit_file: Option<PathBuf>,
     audit_names: bool,
     inbound: inbound::Settings,
@@ -316,6 +325,13 @@ impl Config {
             dns64: None,
             mdns: None,
             firewall: Vec::new(),
+            firewall_mappings: firewall::IpSetMappings::default(),
+            mapped_firewall_rules: 0,
+            mac_interface: None,
+            domain_sets: policy::DomainSets::new(),
+            remaining_domains: 32_768,
+            ecs: [None; 2],
+            ip_policy: ip_policy::Policy::default(),
             audit_file: None,
             audit_names: false,
             inbound: inbound::Settings::default(),
@@ -332,6 +348,18 @@ impl Config {
             }
         }
         config.inbound.validate()?;
+        config.routes.resolve_sets(&config.domain_sets)?;
+        for rule in &mut config.firewall {
+            rule.resolve_domains(&config.domain_sets)?;
+        }
+        config.domain_sets.clear();
+        config.mapped_firewall_rules = config.firewall_mappings.resolve(&mut config.firewall);
+        if config.routes.uses_mac() && config.mac_interface.is_none() {
+            return Err("MAC rules require mac-interface".into());
+        }
+        if config.mac_interface.is_some() && neighbors::ip_command().is_none() {
+            return Err("MAC rules require the ip utility".into());
+        }
         if let (Some(audit), Some(cache)) = (&config.audit_file, &config.cache_file) {
             let mut rotated = audit.as_os_str().to_os_string();
             rotated.push(".1");
@@ -468,9 +496,67 @@ impl Config {
                 self.apply(flag, parts.next().ok_or("missing group endpoint")?, base)?;
                 *self.upstream_groups.last_mut().unwrap() = group;
             }
-            "--domain-group" | "--client-group" | "--client-block" => {
-                self.routes.add(&flag[2..], value)?
+            "--domain-group"
+            | "--client-group"
+            | "--client-block"
+            | "--domain-set-block"
+            | "--domain-set-address" => self.routes.add(&flag[2..], value)?,
+            "--mac-interface" => self.mac_interface = Some(neighbors::interface_name(value)?),
+            "--domain-set" | "--domain-set-entry" => {
+                let (name, value) = value
+                    .split_once(',')
+                    .ok_or("domain list requires name,path or name,domain")?;
+                let name = policy::group_name(name)?;
+                if self.domain_sets.len() >= 32 && !self.domain_sets.contains_key(&name) {
+                    return Err("too many domain lists (maximum 32)".into());
+                }
+                let list = Arc::make_mut(self.domain_sets.entry(name).or_default());
+                if flag == "--domain-set" {
+                    list.merge(policy::DomainList::load(
+                        &base.join(value),
+                        &mut self.remaining_domains,
+                    )?);
+                } else {
+                    list.add(value, &mut self.remaining_domains)?;
+                }
             }
+            "--ecs-prefix" => {
+                let network: policy::Network = value.parse()?;
+                let (address, bits) = network.prefix();
+                let family = usize::from(address.is_ipv6());
+                if self.ecs[family].is_some()
+                    || !value.contains('/')
+                    || bits > if family == 0 { 24 } else { 56 }
+                {
+                    return Err(
+                        "configure one aligned ECS CIDR per family, at most /24 or /56".into(),
+                    );
+                }
+                self.ecs[family] = Some(network);
+            }
+            "--ip-allow" | "--ip-require" | "--ip-deny" | "--ip-ignore" | "--ip-nxdomain"
+            | "--ip-alias" => {
+                self.ip_policy.add(&flag[2..], value)?;
+            }
+            "--ip-rule-file" => {
+                let (kind, path) = value
+                    .split_once(',')
+                    .ok_or("ip-rule-file requires action,path")?;
+                if !matches!(
+                    kind,
+                    "allow" | "require" | "deny" | "ignore" | "nxdomain" | "alias"
+                ) {
+                    return Err("invalid IP rule file action".into());
+                }
+                let contents = policy::read_list(&base.join(path))?;
+                let kind = format!("ip-{kind}");
+                for (line, entry) in policy::entries(&contents) {
+                    self.ip_policy
+                        .add(&kind, entry)
+                        .map_err(|error| format!("invalid IP list line {line}: {error}"))?;
+                }
+            }
+            "--nftset-ipset-map" => self.firewall_mappings.add(value)?,
             "--ipset" | "--nftset" => {
                 if self.firewall.len() >= 128 {
                     return Err("too many firewall rules".into());
@@ -968,6 +1054,7 @@ struct State {
     checkpoint_write: Mutex<()>,
     upstream_groups: HashMap<String, UpstreamGroup>,
     audit: Option<audit::Audit>,
+    neighbors: Option<neighbors::Neighbors>,
     firewall: Option<firewall::Writer>,
     upstream_health: Vec<Mutex<UpstreamHealth>>,
     tls_config: Option<Arc<ClientConfig>>,
@@ -1150,7 +1237,7 @@ impl State {
             audit.record(serde_json::json!({
                 "timestamp": SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
                 "client": client.ip().to_string(),
-                "group": self.config.routes.group(query, client.ip()),
+                "group": self.config.routes.group(query, client.ip(), self.client_mac(client.ip())),
                 "domain": domain,
                 "qtype": wire::question_type(query),
                 "rcode": reply.get(3).copied().unwrap_or(2) & 15,
@@ -1229,17 +1316,28 @@ impl State {
 
     fn resolve(self: &Arc<Self>, query: &[u8], tcp: bool, peer: IpAddr) -> Vec<u8> {
         self.queries.fetch_add(1, Ordering::Relaxed);
-        if let Some(reply) = self.resolve_fast(query, tcp, peer) {
+        let mac = self.client_mac(peer);
+        if let Some(reply) = self.resolve_fast(query, tcp, peer, mac) {
             return reply;
         }
-        self.resolve_slow(query, tcp, peer)
+        self.resolve_slow(query, tcp, peer, mac)
     }
 
-    fn resolve_fast(self: &Arc<Self>, query: &[u8], tcp: bool, peer: IpAddr) -> Option<Vec<u8>> {
-        if !wire::valid_query(query) {
+    fn client_mac(&self, peer: IpAddr) -> Option<neighbors::Mac> {
+        self.neighbors.as_ref().and_then(|table| table.get(peer))
+    }
+
+    fn resolve_fast(
+        self: &Arc<Self>,
+        query: &[u8],
+        tcp: bool,
+        peer: IpAddr,
+        mac: Option<neighbors::Mac>,
+    ) -> Option<Vec<u8>> {
+        if !wire::valid_query(query) || !wire::sanitize_query_options(query) {
             return Some(wire::ensure_opt(query, wire::error_reply(query, 1)));
         }
-        if self.config.routes.blocked(query, peer) {
+        if self.config.routes.blocked(query, peer, mac) {
             self.blocked.fetch_add(1, Ordering::Relaxed);
             return Some(wire::ensure_opt(query, wire::error_reply(query, 3)));
         }
@@ -1267,9 +1365,13 @@ impl State {
                 }
             }
         }
+        if let Some(address) = self.config.routes.address(query) {
+            return Some(self.local_address_reply(query, address));
+        }
         // The persisted cache belongs to the default group. Never share
         // split-horizon answers across client or domain routes.
-        if self.config.routes.group(query, peer) != "default"
+        if self.config.ecs.iter().any(Option::is_some)
+            || self.config.routes.group(query, peer, mac) != "default"
             || self.config.mdns.is_some() && mdns::is_local(query)
         {
             return None;
@@ -1293,7 +1395,7 @@ impl State {
                             let state = Arc::clone(self);
                             let request = query.to_vec();
                             thread::spawn(move || {
-                                let _ = state.resolve_slow(&request, tcp, peer);
+                                let _ = state.resolve_slow(&request, tcp, peer, mac);
                                 state.refreshing.lock().unwrap().remove(&key);
                             });
                         }
@@ -1316,7 +1418,13 @@ impl State {
         wire::ensure_opt(query, wire::address_reply(query, address))
     }
 
-    fn resolve_slow(&self, query: &[u8], tcp: bool, peer: IpAddr) -> Vec<u8> {
+    fn resolve_slow(
+        &self,
+        query: &[u8],
+        tcp: bool,
+        peer: IpAddr,
+        mac: Option<neighbors::Mac>,
+    ) -> Vec<u8> {
         if let Some((network, interface)) = self.config.mdns {
             if mdns::is_local(query) {
                 if !peer.is_loopback() && !network.contains(peer) {
@@ -1332,7 +1440,8 @@ impl State {
                 };
             }
         }
-        let name = self.config.routes.group(query, peer);
+        let name = self.config.routes.group(query, peer, mac);
+        let cacheable_route = name == "default" && self.config.ecs.iter().all(Option::is_none);
         let group = &self.upstream_groups[name];
         let offset = group.next.fetch_add(1, Ordering::Relaxed);
         let count = group.indices.len();
@@ -1360,10 +1469,18 @@ impl State {
                 eprintln!("upstream error: {error}");
             }
             let error_reason = result.as_ref().err().map(upstream_error_kind);
-            if let Ok(reply) = result {
+            if let Ok(mut reply) = result {
                 if !wire::matching_reply(query, &reply) {
                     self.fail_upstream(index, "mismatch");
                     continue;
+                }
+                match self.config.ip_policy.filter(query, &mut reply) {
+                    ip_policy::Decision::Accept => {}
+                    ip_policy::Decision::Retry => continue,
+                    ip_policy::Decision::NxDomain => {
+                        self.blocked.fetch_add(1, Ordering::Relaxed);
+                        return wire::ensure_opt(query, wire::error_reply(query, 3));
+                    }
                 }
                 if reply[3] & 0x0f == 2 {
                     self.fail_upstream(index, "servfail");
@@ -1389,14 +1506,36 @@ impl State {
                     .dns64
                     .and_then(|_| wire::dns64_a_query(query, &reply));
                 let reply = if let (Some(prefix), Some(a_query)) = (self.config.dns64, a_query) {
-                    self.forward(&a_query, index, tcp)
-                        .ok()
-                        .and_then(|a_reply| {
-                            wire::dns64_answer(query, &reply, &a_query, &a_reply, prefix)
-                        })
-                        .unwrap_or(reply)
+                    if let Ok(mut a_reply) = self.forward(&a_query, index, tcp) {
+                        if wire::matching_reply(&a_query, &a_reply) {
+                            match self.config.ip_policy.filter(&a_query, &mut a_reply) {
+                                ip_policy::Decision::Accept => {}
+                                ip_policy::Decision::Retry => continue,
+                                ip_policy::Decision::NxDomain => {
+                                    self.blocked.fetch_add(1, Ordering::Relaxed);
+                                    return wire::ensure_opt(query, wire::error_reply(query, 3));
+                                }
+                            }
+                            if let Some(mut synthesized) =
+                                wire::dns64_answer(query, &reply, &a_query, &a_reply, prefix)
+                            {
+                                match self.config.ip_policy.filter(query, &mut synthesized) {
+                                    ip_policy::Decision::Accept => reply = synthesized,
+                                    ip_policy::Decision::Retry => continue,
+                                    ip_policy::Decision::NxDomain => {
+                                        self.blocked.fetch_add(1, Ordering::Relaxed);
+                                        return wire::ensure_opt(
+                                            query,
+                                            wire::error_reply(query, 3),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    reply
                 } else {
-                    if name == "default" {
+                    if cacheable_route {
                         self.cache.lock().unwrap().put(query, &reply);
                     }
                     reply
@@ -1410,7 +1549,7 @@ impl State {
             self.fail_upstream(index, error_reason.unwrap_or("io"));
         }
         self.failures.fetch_add(1, Ordering::Relaxed);
-        if name == "default" && self.config.stale_seconds > 0 {
+        if cacheable_route && self.config.stale_seconds > 0 {
             if let Some(reply) = self.cache.lock().unwrap().get_stale(query) {
                 return reply;
             }
@@ -1419,6 +1558,14 @@ impl State {
     }
 
     fn forward(&self, query: &[u8], index: usize, tcp: bool) -> io::Result<Vec<u8>> {
+        let forwarded = wire::prepare_ecs(query, self.config.ecs)
+            .ok_or_else(|| io::Error::other("invalid EDNS client subnet"))?;
+        let reply = self.exchange(&forwarded, index, tcp)?;
+        wire::clean_ecs_reply(query, &forwarded, reply)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "malformed upstream EDNS"))
+    }
+
+    fn exchange(&self, query: &[u8], index: usize, tcp: bool) -> io::Result<Vec<u8>> {
         let timeout = self.config.timeout;
         match &self.config.upstreams[index] {
             Upstream::Udp(address) if !tcp => self.forward_udp(query, *address),
@@ -1793,7 +1940,13 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
     stream.write_all(body.as_bytes())
 }
 
-type UdpJob = (Vec<u8>, SocketAddr, Instant, Arc<UdpSocket>);
+type UdpJob = (
+    Vec<u8>,
+    SocketAddr,
+    Option<neighbors::Mac>,
+    Instant,
+    Arc<UdpSocket>,
+);
 
 fn serve_udp(
     socket: Arc<UdpSocket>,
@@ -1805,7 +1958,8 @@ fn serve_udp(
         let (size, client) = socket.recv_from(&mut buffer)?;
         let started = Instant::now();
         state.queries.fetch_add(1, Ordering::Relaxed);
-        if let Some(reply) = state.resolve_fast(&buffer[..size], false, client.ip()) {
+        let mac = state.client_mac(client.ip());
+        if let Some(reply) = state.resolve_fast(&buffer[..size], false, client.ip(), mac) {
             state.record_query(&buffer[..size], &reply, client, started);
             let _ = socket.send_to(&reply, client);
             continue;
@@ -1813,10 +1967,11 @@ fn serve_udp(
         let job = (
             buffer[..size].to_vec(),
             client,
+            mac,
             started,
             Arc::clone(&socket),
         );
-        if let Err(mpsc::TrySendError::Full((query, client, started, socket))) =
+        if let Err(mpsc::TrySendError::Full((query, client, _, started, socket))) =
             sender.try_send(job)
         {
             let reply = wire::ensure_opt(&query, wire::error_reply(&query, 2));
@@ -1886,6 +2041,10 @@ fn main() -> io::Result<()> {
         .map(|_| quic::Pool::default())
         .collect();
     let mut cache = Cache::new(config.cache_entries, config.ttl_min, config.stale_seconds);
+    // A previous snapshot might contain unfiltered answers. Keep it untouched for rollback.
+    if config.ip_policy.is_active() || config.ecs.iter().any(Option::is_some) {
+        config.cache_file = None;
+    }
     if let Some(path) = &config.cache_file {
         if let Ok(metadata) = fs::metadata(path) {
             if metadata.len() <= MAX_CACHE_FILE as u64 {
@@ -1912,7 +2071,16 @@ fn main() -> io::Result<()> {
         .clone()
         .map(audit::Audit::start)
         .transpose()?;
-    let firewall = firewall::Writer::start(std::mem::take(&mut config.firewall))?;
+    let firewall = firewall::Writer::start(
+        std::mem::take(&mut config.firewall),
+        config.mapped_firewall_rules,
+    )?;
+    let neighbors = config
+        .mac_interface
+        .clone()
+        .filter(|_| config.routes.uses_mac())
+        .map(neighbors::Neighbors::start)
+        .transpose()?;
     let state = Arc::new(State {
         cache: Mutex::new(cache),
         checkpoint_write: Mutex::new(()),
@@ -1920,6 +2088,7 @@ fn main() -> io::Result<()> {
         rules,
         upstream_groups,
         audit,
+        neighbors,
         firewall,
         upstream_health,
         tls_config,
@@ -1975,10 +2144,10 @@ fn main() -> io::Result<()> {
         let receiver = Arc::clone(&receiver);
         thread::spawn(move || loop {
             let job = receiver.lock().unwrap().recv();
-            let Ok((query, client, started, socket)) = job else {
+            let Ok((query, client, mac, started, socket)) = job else {
                 break;
             };
-            let reply = state.resolve_slow(&query, false, client.ip());
+            let reply = state.resolve_slow(&query, false, client.ip(), mac);
             state.record_query(&query, &reply, client, started);
             let _ = socket.send_to(&reply, client);
         });

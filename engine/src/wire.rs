@@ -1,9 +1,12 @@
 //! Bounded DNS wire validation, local responses and optional DNS64 synthesis.
 mod dns64;
+mod ecs;
 pub use dns64::address_answers;
 pub use dns64::{
     a_query as dns64_a_query, answer as dns64_answer, eligible as dns64_eligible, Dns64Prefix,
 };
+pub use dns64::{address_fields as answer_address_fields, can_rewrite_address};
+pub use ecs::{clean_reply as clean_ecs_reply, prepare as prepare_ecs, sanitize_query_options};
 use std::net::IpAddr;
 
 fn number(packet: &[u8], at: usize) -> Option<u16> {
@@ -27,7 +30,7 @@ fn question_end(packet: &[u8]) -> Option<usize> {
         labels += 1;
     }
     packet.get(at..at + 4)?;
-    Some(at + 4)
+    (at - 12 <= 255).then_some(at + 4)
 }
 
 pub fn question_only(query: &[u8]) -> Option<Vec<u8>> {

@@ -294,7 +294,7 @@ pub fn answer(
     Some(reply)
 }
 
-pub fn address_answers(query: &[u8], reply: &[u8]) -> Option<Vec<(std::net::IpAddr, u32)>> {
+pub fn address_fields(query: &[u8], reply: &[u8]) -> Option<Vec<(std::net::IpAddr, usize, u32)>> {
     let kind = super::question_type(query)?;
     if !matches!(kind, 1 | 28)
         || reply.get(2)? & 2 != 0
@@ -311,21 +311,34 @@ pub fn address_answers(query: &[u8], reply: &[u8]) -> Option<Vec<(std::net::IpAd
         .map(|(rr, _)| rr.ttl)
         .min()
         .unwrap_or(u32::MAX);
+    answers
+        .iter()
+        .filter(|rr| {
+            rr.kind == kind && rr.class == 1 && rr.owner.eq_ignore_ascii_case(&chain.canonical)
+        })
+        .map(|rr| {
+            let address = if kind == 1 {
+                std::net::IpAddr::from(<[u8; 4]>::try_from(&reply[rr.start..rr.end]).ok()?)
+            } else {
+                std::net::IpAddr::from(<[u8; 16]>::try_from(&reply[rr.start..rr.end]).ok()?)
+            };
+            Some((address, rr.start, rr.ttl.min(chain_ttl)))
+        })
+        .collect()
+}
+
+pub fn address_answers(query: &[u8], reply: &[u8]) -> Option<Vec<(std::net::IpAddr, u32)>> {
     Some(
-        answers
-            .iter()
-            .filter(|rr| {
-                rr.kind == kind && rr.class == 1 && rr.owner.eq_ignore_ascii_case(&chain.canonical)
-            })
-            .filter_map(|rr| {
-                let address = if kind == 1 {
-                    std::net::IpAddr::from(<[u8; 4]>::try_from(&reply[rr.start..rr.end]).ok()?)
-                } else {
-                    std::net::IpAddr::from(<[u8; 16]>::try_from(&reply[rr.start..rr.end]).ok()?)
-                };
-                Some((address, rr.ttl.min(chain_ttl)))
-            })
+        address_fields(query, reply)?
+            .into_iter()
             .take(8)
+            .map(|(address, _, ttl)| (address, ttl))
             .collect(),
     )
+}
+
+pub fn can_rewrite_address(query: &[u8], reply: &[u8]) -> bool {
+    query[3] & 0x30 == 0
+        && !super::edns_meta(query).is_some_and(|(_, do_bit)| do_bit)
+        && sections(reply).is_some()
 }

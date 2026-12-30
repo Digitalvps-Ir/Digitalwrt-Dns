@@ -42,7 +42,7 @@ return view.extend({
 			id: 'digitalwrt-shell-frame',
 			// The HTML route is stable while Next.js assets are content hashed.
 			// Bump this with each deployed UI build so the iframe cannot reuse stale HTML.
-			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.2.0-rc22-policy',
+			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.2.0-rc23-rules',
 			title: 'DigitalWRT DNS',
 			referrerpolicy: 'same-origin'
 		});

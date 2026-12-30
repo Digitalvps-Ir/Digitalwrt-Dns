@@ -1,4 +1,7 @@
-use crate::{policy::Domain, wire};
+use crate::{
+    policy::{Domain, DomainSets},
+    wire,
+};
 use std::collections::HashMap;
 use std::io;
 use std::net::IpAddr;
@@ -36,6 +39,10 @@ fn identifier(value: &str) -> bool {
 }
 
 impl Rule {
+    pub fn resolve_domains(&mut self, sets: &DomainSets) -> Result<(), String> {
+        self.domain.resolve(sets)
+    }
+
     pub fn parse(kind: &str, value: &str) -> Result<Self, String> {
         let (domain, target) = value
             .split_once('=')
@@ -76,6 +83,41 @@ impl Rule {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct IpSetMappings(HashMap<(bool, Set), String>);
+
+impl IpSetMappings {
+    pub fn add(&mut self, value: &str) -> Result<(), String> {
+        let (target, fallback) = value
+            .split_once('=')
+            .ok_or("ipset mapping requires IP-version,family,table,set=ipset")?;
+        if !identifier(fallback) {
+            return Err("invalid ipset mapping name".into());
+        }
+        let rule = Rule::parse("nftset", &format!("mapping.example={target}"))?;
+        if self.0.len() >= 128
+            || self
+                .0
+                .insert((rule.ipv4, rule.set), fallback.into())
+                .is_some()
+        {
+            return Err("duplicate or excessive nftset mapping".into());
+        }
+        Ok(())
+    }
+
+    pub fn resolve(&self, rules: &mut [Rule]) -> usize {
+        let mut mapped = 0;
+        for rule in rules {
+            if let Some(target) = self.0.get(&(rule.ipv4, rule.set.clone())) {
+                rule.set = Set::Ip(target.clone());
+                mapped += 1;
+            }
+        }
+        mapped
+    }
+}
+
 struct Update {
     set: Set,
     address: IpAddr,
@@ -94,23 +136,25 @@ pub struct Writer {
     queue: mpsc::SyncSender<Update>,
     failures: Arc<AtomicU64>,
     dropped: AtomicU64,
+    mapped: usize,
 }
 
 impl Writer {
-    pub fn start(rules: Vec<Rule>) -> io::Result<Option<Self>> {
+    pub fn start(rules: Vec<Rule>, mapped: usize) -> io::Result<Option<Self>> {
         if rules.is_empty() {
             return Ok(None);
         }
         let ipset = executable("ipset");
         let nft = executable("nft");
         for rule in &rules {
-            if match rule.set {
-                Set::Ip(_) => ipset.is_none(),
-                Set::Nft { .. } => nft.is_none(),
-            } {
-                return Err(io::Error::other(
-                    "configured firewall utility was not found",
-                ));
+            match &rule.set {
+                Set::Ip(_) if ipset.is_none() => {
+                    return Err(io::Error::other("ipset utility is missing"))
+                }
+                Set::Nft { .. } if nft.is_none() => return Err(io::Error::other(
+                    "nft utility is missing; for fw3 use ipset or a configured nftset-ipset-map",
+                )),
+                _ => {}
             }
         }
         let failures = Arc::new(AtomicU64::new(0));
@@ -148,6 +192,7 @@ impl Writer {
             queue,
             failures,
             dropped: AtomicU64::new(0),
+            mapped,
         }))
     }
 
@@ -188,7 +233,7 @@ impl Writer {
     }
 
     pub fn status(&self) -> serde_json::Value {
-        serde_json::json!({ "rules": self.rules.len(), "errors": self.failures.load(Ordering::Relaxed),
+        serde_json::json!({ "rules": self.rules.len(), "mapped_to_ipset": self.mapped, "errors": self.failures.load(Ordering::Relaxed),
             "dropped": self.dropped.load(Ordering::Relaxed) })
     }
 }
