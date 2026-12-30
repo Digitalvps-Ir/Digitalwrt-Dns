@@ -1,6 +1,6 @@
 [package]
 name = "digitalwrt-dns-engine"
-version = "0.1.0-rc17"
+version = "0.1.0-rc18"
 edition = "2021"
 license = "MIT"
 description = "Independent, small DNS forwarding engine for DigitalWRT DNS"
@@ -14,6 +14,16 @@ h3-quinn = "0.0.12"
 http = "1"
 quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+getrandom = "0.4"
+socket2 = "0.6"
+libc = "0.2"
+serde_json = "1"
+base64 = "0.22"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-pemfile = "2"
 
 [profile.release]
 opt-level = "z"

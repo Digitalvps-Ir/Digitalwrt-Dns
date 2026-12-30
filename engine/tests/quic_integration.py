@@ -96,7 +96,7 @@ async def exchange(port, identity):
         return await asyncio.wait_for(loop.sock_recv(client, 4096), timeout=5)
 
 
-def certificates(directory):
+def certificates(directory, ip=None):
     def openssl(*args):
         subprocess.run(['openssl', *args], cwd=directory, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -106,7 +106,8 @@ def certificates(directory):
             '-addext', 'keyUsage=critical,keyCertSign,cRLSign')
     openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost',
             '-keyout', 'server.key', '-out', 'server.csr')
-    (directory / 'server.ext').write_text('subjectAltName=DNS:localhost\nbasicConstraints=critical,CA:FALSE\n'
+    san = f'DNS:localhost,IP:{ip}' if ip else 'DNS:localhost'
+    (directory / 'server.ext').write_text(f'subjectAltName={san}\nbasicConstraints=critical,CA:FALSE\n'
                                         'extendedKeyUsage=serverAuth\nkeyUsage=digitalSignature\n')
     openssl('x509', '-req', '-in', 'server.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key',
             '-CAcreateserial', '-days', '1', '-extfile', 'server.ext', '-out', 'server.pem')

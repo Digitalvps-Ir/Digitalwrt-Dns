@@ -1,3 +1,8 @@
+mod audit;
+mod firewall;
+mod inbound;
+mod mdns;
+mod policy;
 mod proxy;
 mod quic;
 mod tls;
@@ -27,6 +32,8 @@ struct Config {
     listen: SocketAddr,
     extra_listens: Vec<SocketAddr>,
     upstreams: Vec<Upstream>,
+    upstream_groups: Vec<String>,
+    routes: policy::Routes,
     proxy: Option<Proxy>,
     workers: usize,
     cache_entries: usize,
@@ -45,6 +52,11 @@ struct Config {
     time_buckets: bool,
     event_log_entries: usize,
     dns64: Option<wire::Dns64Prefix>,
+    mdns: Option<(policy::Network, std::net::Ipv4Addr)>,
+    firewall: Vec<firewall::Rule>,
+    audit_file: Option<PathBuf>,
+    audit_names: bool,
+    inbound: inbound::Settings,
 }
 
 #[derive(Clone)]
@@ -282,6 +294,8 @@ impl Config {
             listen: "127.0.0.1:5353".parse().unwrap(),
             extra_listens: Vec::new(),
             upstreams: Vec::new(),
+            upstream_groups: Vec::new(),
+            routes: policy::Routes::default(),
             proxy: None,
             workers: 4,
             cache_entries: 512,
@@ -300,6 +314,11 @@ impl Config {
             time_buckets: false,
             event_log_entries: 64,
             dns64: None,
+            mdns: None,
+            firewall: Vec::new(),
+            audit_file: None,
+            audit_names: false,
+            inbound: inbound::Settings::default(),
         };
         let mut args = args.into_iter();
         while let Some(flag) = args.next() {
@@ -312,7 +331,36 @@ impl Config {
                 config.apply(&flag, &value, Path::new("."))?;
             }
         }
-        if config.upstreams.is_empty()
+        config.inbound.validate()?;
+        if let (Some(audit), Some(cache)) = (&config.audit_file, &config.cache_file) {
+            let mut rotated = audit.as_os_str().to_os_string();
+            rotated.push(".1");
+            if audit == cache || rotated == cache.as_os_str() {
+                return Err("audit and resolver cache require separate files".into());
+            }
+        }
+        if config.inbound.listeners().any(|address| {
+            address == config.listen
+                || config.extra_listens.contains(&address)
+                || config.control_listen == Some(address)
+                || config
+                    .upstreams
+                    .iter()
+                    .any(|upstream| upstream.address() == address)
+        }) {
+            return Err("encrypted listener conflicts with another DNS endpoint".into());
+        }
+        if !config.upstream_groups.iter().any(|name| name == "default") {
+            return Err("configure at least one default upstream".into());
+        }
+        for group in config.routes.referenced_groups() {
+            if !config.upstream_groups.iter().any(|name| name == group) {
+                return Err(format!(
+                    "policy references an unknown upstream group: {group}"
+                ));
+            }
+        }
+        if config.upstreams.len() > 64
             || config.extra_listens.len() > 7
             || config.extra_listens.contains(&config.listen)
             || config
@@ -405,6 +453,86 @@ impl Config {
             "--tcp-upstream" => self.upstreams.push(Upstream::Tcp(
                 value.parse().map_err(|_| "invalid TCP upstream address")?,
             )),
+            "--group-upstream" => {
+                let mut parts = value.splitn(3, ',');
+                let group = policy::group_name(parts.next().unwrap_or_default())?;
+                let flag = match parts.next() {
+                    Some("udp") => "--upstream",
+                    Some("tcp") => "--tcp-upstream",
+                    Some("dot") => "--dot",
+                    Some("doh") => "--doh",
+                    Some("doq") => "--doq",
+                    Some("doh3") => "--doh3",
+                    _ => return Err("group-upstream requires group,protocol,endpoint".into()),
+                };
+                self.apply(flag, parts.next().ok_or("missing group endpoint")?, base)?;
+                *self.upstream_groups.last_mut().unwrap() = group;
+            }
+            "--domain-group" | "--client-group" | "--client-block" => {
+                self.routes.add(&flag[2..], value)?
+            }
+            "--ipset" | "--nftset" => {
+                if self.firewall.len() >= 128 {
+                    return Err("too many firewall rules".into());
+                }
+                self.firewall
+                    .push(firewall::Rule::parse(&flag[2..], value)?);
+            }
+            "--audit-file" => {
+                let path = base.join(value);
+                if !path.is_absolute()
+                    || path == self.cache_file.as_deref().unwrap_or(Path::new(""))
+                {
+                    return Err("audit-file requires a separate absolute path".into());
+                }
+                self.audit_file = Some(path);
+            }
+            "--audit-names" => {
+                self.audit_names = match value {
+                    "yes" => true,
+                    "no" => false,
+                    _ => return Err("audit-names must be yes or no".into()),
+                }
+            }
+            "--mdns-interface" => {
+                let (interface, subnet) = value
+                    .split_once(',')
+                    .ok_or("mDNS requires IPv4,LAN-subnet")?;
+                let interface: std::net::Ipv4Addr =
+                    interface.parse().map_err(|_| "invalid mDNS IPv4")?;
+                let subnet: policy::Network = subnet.parse()?;
+                if !subnet.contains(interface.into())
+                    || interface.is_unspecified()
+                    || interface.is_multicast()
+                {
+                    return Err(
+                        "mDNS interface must be a unicast IPv4 address inside its LAN subnet"
+                            .into(),
+                    );
+                }
+                self.mdns = Some((subnet, interface));
+            }
+            "--dot-listen" | "--doh-listen" | "--doq-listen" | "--doh3-listen" => {
+                let address = Some(
+                    value
+                        .parse()
+                        .map_err(|_| "invalid encrypted listener address")?,
+                );
+                match flag {
+                    "--dot-listen" => self.inbound.dot = address,
+                    "--doh-listen" => self.inbound.doh = address,
+                    "--doq-listen" => self.inbound.doq = address,
+                    _ => self.inbound.doh3 = address,
+                }
+            }
+            "--encrypted-allow" => {
+                if self.inbound.networks.len() >= 32 {
+                    return Err("too many encrypted listener networks".into());
+                }
+                self.inbound.networks.push(value.parse()?);
+            }
+            "--encrypted-cert" => self.inbound.cert = Some(base.join(value)),
+            "--encrypted-key" => self.inbound.key = Some(base.join(value)),
             "--proxy-socks5" => {
                 if self.proxy.is_some() {
                     return Err("configure only one TCP proxy".into());
@@ -551,6 +679,9 @@ impl Config {
                     value.parse().map_err(|_| "invalid checkpoint interval")?
             }
             _ => return Err(format!("unknown option {flag}")),
+        }
+        if self.upstream_groups.len() < self.upstreams.len() {
+            self.upstream_groups.push("default".into());
         }
         Ok(())
     }
@@ -835,7 +966,9 @@ struct State {
     rules: RuleIndex,
     cache: Mutex<Cache>,
     checkpoint_write: Mutex<()>,
-    next_upstream: AtomicUsize,
+    upstream_groups: HashMap<String, UpstreamGroup>,
+    audit: Option<audit::Audit>,
+    firewall: Option<firewall::Writer>,
     upstream_health: Vec<Mutex<UpstreamHealth>>,
     tls_config: Option<Arc<ClientConfig>>,
     tls_pools: Vec<tls::Pool>,
@@ -853,6 +986,12 @@ struct State {
     analytics: Mutex<Analytics>,
     buckets: Mutex<TimeBuckets>,
     refreshing: Mutex<HashSet<Vec<u8>>>,
+}
+
+#[derive(Default)]
+struct UpstreamGroup {
+    indices: Vec<usize>,
+    next: AtomicUsize,
 }
 
 struct QueryEvent {
@@ -999,6 +1138,25 @@ fn query_identity(query: &[u8]) -> Option<(String, u16)> {
 
 impl State {
     fn record_query(&self, query: &[u8], reply: &[u8], client: SocketAddr, started: Instant) {
+        if let Some(writer) = &self.firewall {
+            writer.observe(query, reply);
+        }
+        if let Some(audit) = &self.audit {
+            let domain = if self.config.audit_names {
+                query_identity(query).map(|(name, _)| name)
+            } else {
+                None
+            };
+            audit.record(serde_json::json!({
+                "timestamp": SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
+                "client": client.ip().to_string(),
+                "group": self.config.routes.group(query, client.ip()),
+                "domain": domain,
+                "qtype": wire::question_type(query),
+                "rcode": reply.get(3).copied().unwrap_or(2) & 15,
+                "duration_us": started.elapsed().as_micros().min(u64::MAX as u128) as u64,
+            }));
+        }
         let duration_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
         self.completed.fetch_add(1, Ordering::Relaxed);
         self.total_duration_us
@@ -1069,17 +1227,21 @@ impl State {
         history.push_back(event);
     }
 
-    fn resolve(self: &Arc<Self>, query: &[u8], tcp: bool) -> Vec<u8> {
+    fn resolve(self: &Arc<Self>, query: &[u8], tcp: bool, peer: IpAddr) -> Vec<u8> {
         self.queries.fetch_add(1, Ordering::Relaxed);
-        if let Some(reply) = self.resolve_fast(query, tcp) {
+        if let Some(reply) = self.resolve_fast(query, tcp, peer) {
             return reply;
         }
-        self.resolve_slow(query, tcp)
+        self.resolve_slow(query, tcp, peer)
     }
 
-    fn resolve_fast(self: &Arc<Self>, query: &[u8], tcp: bool) -> Option<Vec<u8>> {
+    fn resolve_fast(self: &Arc<Self>, query: &[u8], tcp: bool, peer: IpAddr) -> Option<Vec<u8>> {
         if !wire::valid_query(query) {
             return Some(wire::ensure_opt(query, wire::error_reply(query, 1)));
+        }
+        if self.config.routes.blocked(query, peer) {
+            self.blocked.fetch_add(1, Ordering::Relaxed);
+            return Some(wire::ensure_opt(query, wire::error_reply(query, 3)));
         }
         if !self.rules.is_empty() {
             if let Some(name) = wire::question_name(query) {
@@ -1105,6 +1267,13 @@ impl State {
                 }
             }
         }
+        // The persisted cache belongs to the default group. Never share
+        // split-horizon answers across client or domain routes.
+        if self.config.routes.group(query, peer) != "default"
+            || self.config.mdns.is_some() && mdns::is_local(query)
+        {
+            return None;
+        }
         if let Some(reply) = self.cache.lock().unwrap().get(query).filter(|reply| {
             self.config.dns64.is_none() || wire::dns64_a_query(query, reply).is_none()
         }) {
@@ -1124,7 +1293,7 @@ impl State {
                             let state = Arc::clone(self);
                             let request = query.to_vec();
                             thread::spawn(move || {
-                                let _ = state.resolve_slow(&request, tcp);
+                                let _ = state.resolve_slow(&request, tcp, peer);
                                 state.refreshing.lock().unwrap().remove(&key);
                             });
                         }
@@ -1147,16 +1316,36 @@ impl State {
         wire::ensure_opt(query, wire::address_reply(query, address))
     }
 
-    fn resolve_slow(&self, query: &[u8], tcp: bool) -> Vec<u8> {
-        let offset = self.next_upstream.fetch_add(1, Ordering::Relaxed);
-        let count = self.config.upstreams.len();
+    fn resolve_slow(&self, query: &[u8], tcp: bool, peer: IpAddr) -> Vec<u8> {
+        if let Some((network, interface)) = self.config.mdns {
+            if mdns::is_local(query) {
+                if !peer.is_loopback() && !network.contains(peer) {
+                    return wire::ensure_opt(query, wire::error_reply(query, 5));
+                }
+                let reply = mdns::resolve(query, network, interface, self.config.timeout)
+                    .unwrap_or_else(|| wire::error_reply(query, 2));
+                let reply = wire::ensure_opt(query, reply);
+                return if !tcp && reply.len() > wire::udp_limit(query) {
+                    wire::truncated_reply(query)
+                } else {
+                    reply
+                };
+            }
+        }
+        let name = self.config.routes.group(query, peer);
+        let group = &self.upstream_groups[name];
+        let offset = group.next.fetch_add(1, Ordering::Relaxed);
+        let count = group.indices.len();
         let now = Instant::now();
         let mut candidates: Vec<usize> = (0..count)
-            .map(|index| (offset + index) % count)
+            .map(|index| group.indices[(offset.wrapping_add(index)) % count])
             .filter(|&index| self.upstream_health[index].lock().unwrap().retry_after <= now)
             .collect();
         if candidates.is_empty() {
-            let earliest = (0..count)
+            let earliest = group
+                .indices
+                .iter()
+                .copied()
                 .min_by_key(|&index| self.upstream_health[index].lock().unwrap().retry_after)
                 .unwrap();
             candidates.push(earliest);
@@ -1207,7 +1396,9 @@ impl State {
                         })
                         .unwrap_or(reply)
                 } else {
-                    self.cache.lock().unwrap().put(query, &reply);
+                    if name == "default" {
+                        self.cache.lock().unwrap().put(query, &reply);
+                    }
                     reply
                 };
                 let reply = wire::ensure_opt(query, reply);
@@ -1219,7 +1410,7 @@ impl State {
             self.fail_upstream(index, error_reason.unwrap_or("io"));
         }
         self.failures.fetch_add(1, Ordering::Relaxed);
-        if self.config.stale_seconds > 0 {
+        if name == "default" && self.config.stale_seconds > 0 {
             if let Some(reply) = self.cache.lock().unwrap().get_stale(query) {
                 return reply;
             }
@@ -1527,9 +1718,10 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
                 let health = state.upstream_health[index].lock().unwrap();
                 let _ = write!(
                     body,
-                    "{{\"transport\":\"{}\",\"address\":\"{}\",\"attempts\":{},\"successes\":{},\"failures\":{},\"last_error\":\"{}\",\"cooldown_ms\":{}}}",
+                    "{{\"transport\":\"{}\",\"address\":\"{}\",\"group\":\"{}\",\"attempts\":{},\"successes\":{},\"failures\":{},\"last_error\":\"{}\",\"cooldown_ms\":{}}}",
                     kind,
                     upstream.address(),
+                    state.config.upstream_groups[index],
                     health.attempts,
                     health.successes,
                     health.total_failures,
@@ -1539,6 +1731,17 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
             }
             body.push_str("]}");
             ("200 OK", body)
+        }
+        b"GET /v1/audit HTTP/1.0" | b"GET /v1/audit HTTP/1.1" => {
+            let mut view = state
+                .audit
+                .as_ref()
+                .map(audit::Audit::snapshot)
+                .unwrap_or_else(|| serde_json::json!({"enabled": false, "entries": []}));
+            if let Some(firewall) = &state.firewall {
+                view["firewall"] = firewall.status();
+            }
+            ("200 OK", view.to_string())
         }
         b"GET /v1/log HTTP/1.0" | b"GET /v1/log HTTP/1.1" => {
             let events = state.events.lock().unwrap();
@@ -1602,7 +1805,7 @@ fn serve_udp(
         let (size, client) = socket.recv_from(&mut buffer)?;
         let started = Instant::now();
         state.queries.fetch_add(1, Ordering::Relaxed);
-        if let Some(reply) = state.resolve_fast(&buffer[..size], false) {
+        if let Some(reply) = state.resolve_fast(&buffer[..size], false, client.ip()) {
             state.record_query(&buffer[..size], &reply, client, started);
             let _ = socket.send_to(&reply, client);
             continue;
@@ -1631,6 +1834,7 @@ fn main() -> io::Result<()> {
         Config::parse()
     }
     .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let inbound_config = config.inbound.tls()?;
     if check_only {
         println!("configuration valid");
         return Ok(());
@@ -1695,12 +1899,28 @@ fn main() -> io::Result<()> {
             }
         }
     }
+    let mut upstream_groups = HashMap::<String, UpstreamGroup>::new();
+    for (index, group) in config.upstream_groups.iter().enumerate() {
+        upstream_groups
+            .entry(group.clone())
+            .or_default()
+            .indices
+            .push(index);
+    }
+    let audit = config
+        .audit_file
+        .clone()
+        .map(audit::Audit::start)
+        .transpose()?;
+    let firewall = firewall::Writer::start(std::mem::take(&mut config.firewall))?;
     let state = Arc::new(State {
         cache: Mutex::new(cache),
         checkpoint_write: Mutex::new(()),
         config,
         rules,
-        next_upstream: AtomicUsize::new(0),
+        upstream_groups,
+        audit,
+        firewall,
         upstream_health,
         tls_config,
         tls_pools,
@@ -1719,6 +1939,9 @@ fn main() -> io::Result<()> {
         buckets: Mutex::new(TimeBuckets::default()),
         refreshing: Mutex::new(HashSet::new()),
     });
+    let _inbound = inbound_config
+        .map(|config| inbound::start(&state.config.inbound, config, Arc::clone(&state)))
+        .transpose()?;
     for socket in &udp_sockets {
         eprintln!(
             "DigitalWRT DNS engine listening on {}",
@@ -1755,7 +1978,7 @@ fn main() -> io::Result<()> {
             let Ok((query, client, started, socket)) = job else {
                 break;
             };
-            let reply = state.resolve_slow(&query, false);
+            let reply = state.resolve_slow(&query, false, client.ip());
             state.record_query(&query, &reply, client, started);
             let _ = socket.send_to(&reply, client);
         });
@@ -1770,7 +1993,9 @@ fn main() -> io::Result<()> {
             thread::spawn(move || loop {
                 let socket = receiver.lock().unwrap().recv();
                 let Ok(mut socket) = socket else { break };
-                let client = socket.peer_addr().ok();
+                let Ok(client) = socket.peer_addr() else {
+                    continue;
+                };
                 let _ = socket.set_read_timeout(Some(state.config.timeout));
                 let _ = socket.set_write_timeout(Some(state.config.timeout));
                 loop {
@@ -1787,10 +2012,8 @@ fn main() -> io::Result<()> {
                         break;
                     }
                     let started = Instant::now();
-                    let reply = state.resolve(&query, true);
-                    if let Some(client) = client {
-                        state.record_query(&query, &reply, client, started);
-                    }
+                    let reply = state.resolve(&query, true, client.ip());
+                    state.record_query(&query, &reply, client, started);
                     if socket
                         .write_all(&(reply.len() as u16).to_be_bytes())
                         .is_err()

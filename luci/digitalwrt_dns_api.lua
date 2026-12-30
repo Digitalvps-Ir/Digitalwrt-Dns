@@ -20,6 +20,7 @@ local routes = {
     hourly = "/v1/stats/hourly",
     daily = "/v1/stats/daily",
     log = "/v1/log",
+    audit = "/v1/audit",
 }
 
 local function respond(code, reason, body)

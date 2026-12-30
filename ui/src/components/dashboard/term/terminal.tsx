@@ -17,7 +17,12 @@ export function WebTerminal({ execute }: { execute?: (command: string) => Promis
   const socketRef = React.useRef<WebSocket | null>(null);
   const commandCleanupRef = React.useRef<(() => void) | null>(null);
   const executeRef = React.useRef(execute);
+  const commandAction = React.useRef<((value: string) => Promise<void>) | null>(null);
+  const commandHistory = React.useRef<string[]>([]);
+  const historyPosition = React.useRef(0);
   const [state, setState] = React.useState<SessionState>('idle');
+  const [command, setCommand] = React.useState('');
+  const [running, setRunning] = React.useState(false);
 
   React.useEffect(() => { executeRef.current = execute; }, [execute]);
 
@@ -28,6 +33,9 @@ export function WebTerminal({ execute }: { execute?: (command: string) => Promis
     commandCleanupRef.current = null;
     terminalRef.current?.dispose();
     terminalRef.current = null;
+    commandAction.current = null;
+    setRunning(false);
+    setCommand('');
     setState('closed');
   }, []);
 
@@ -44,6 +52,7 @@ export function WebTerminal({ execute }: { execute?: (command: string) => Promis
     setState('connecting');
     const terminal = new Terminal({
       allowTransparency: false,
+      disableStdin: Boolean(execute),
       cursorBlink: true,
       fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
       fontSize: 13,
@@ -60,20 +69,15 @@ export function WebTerminal({ execute }: { execute?: (command: string) => Promis
       const observer = new ResizeObserver(() => fit.fit());
       observer.observe(hostRef.current);
       const prompt = 'root@x28:~# ';
-      let command = '';
-      let running = false;
+      let busy = false;
       let disposed = false;
-      const history: string[] = [];
-      let historyIndex = 0;
       terminal.writeln('DigitalWRT DNS  /  X28');
       terminal.writeln('Short commands only. 15s timeout. 16 KiB output limit.');
-      terminal.write(`\r\n${prompt}`);
-      const replaceCommand = (next: string): void => {
-        terminal.write('\r\u001B[2K' + prompt + next);
-        command = next;
-      };
-      const run = async (value: string): Promise<void> => {
-        running = true;
+      commandAction.current = async (value: string): Promise<void> => {
+        if (disposed || busy) return;
+        busy = true;
+        setRunning(true);
+        terminal.writeln(`\r\n${prompt}${value}`);
         try {
           const output = await executeRef.current?.(value) || '';
           if (disposed) return;
@@ -84,35 +88,15 @@ export function WebTerminal({ execute }: { execute?: (command: string) => Promis
           if (disposed) return;
           terminal.writeln(`ERROR: ${error instanceof Error ? error.message : 'Command failed'}`);
         } finally {
-          running = false;
-          if (!disposed) terminal.write(prompt);
-        }
-      };
-      const input = terminal.onData(data => {
-        if (running) return;
-        if (data === '\u001B[A' || data === '\u001B[B') {
-          historyIndex = Math.max(0, Math.min(history.length, historyIndex + (data === '\u001B[A' ? -1 : 1)));
-          replaceCommand(history[historyIndex] || '');
-          return;
-        }
-        for (const char of data) {
-          if (char === '\r' || char === '\n') {
-            terminal.write('\r\n');
-            const value = command.trim();
-            command = '';
-            if (value) { history.push(value); historyIndex = history.length; void run(value); }
-            else terminal.write(prompt);
-          } else if (char === '\u007F') {
-            if (command.length > 0) replaceCommand(command.slice(0, -1));
-          } else if (char >= ' ' && command.length < 2048) {
-            command += char;
-            terminal.write(char);
+          busy = false;
+          if (!disposed) {
+            setRunning(false);
+            terminal.scrollToBottom();
           }
         }
-      });
-      commandCleanupRef.current = () => { disposed = true; observer.disconnect(); input.dispose(); };
+      };
+      commandCleanupRef.current = () => { disposed = true; observer.disconnect(); };
       setState('connected');
-      terminal.focus();
       return;
     }
 
@@ -179,7 +163,41 @@ export function WebTerminal({ execute }: { execute?: (command: string) => Promis
           )}
         </div>
       </header>
-      <div className="dw-terminal-screen" ref={hostRef} dir="ltr" />
+      <div className="dw-terminal-screen" ref={hostRef} dir="ltr" hidden={state === 'idle'} />
+      {execute && state === 'connected' ? (
+        <form className="dw-engine-terminal-form" dir="ltr" onSubmit={event => {
+          event.preventDefault();
+          const value = command.trim();
+          if (running || !value || !commandAction.current) return;
+          commandHistory.current = [...commandHistory.current.slice(-63), value];
+          historyPosition.current = commandHistory.current.length;
+          setCommand('');
+          void commandAction.current(value);
+        }}>
+          <input
+            type="text"
+            aria-label={isPersian ? 'فرمان ترمینال' : 'Terminal command'}
+            value={command}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="go"
+            maxLength={2048}
+            placeholder="root@x28:~#"
+            onChange={event => setCommand(event.target.value)}
+            onKeyDown={event => {
+              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+              event.preventDefault();
+              const next = historyPosition.current + (event.key === 'ArrowUp' ? -1 : 1);
+              historyPosition.current = Math.max(0, Math.min(commandHistory.current.length, next));
+              setCommand(commandHistory.current[historyPosition.current] ?? '');
+            }}
+          />
+          <button type="submit" disabled={running || !command.trim()}>
+            {isPersian ? (running ? 'در حال اجرا' : 'اجرا') : (running ? 'Running' : 'Run')}
+          </button>
+        </form>
+      ) : null}
     </section>
   );
 }

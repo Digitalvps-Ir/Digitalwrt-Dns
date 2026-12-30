@@ -1,5 +1,6 @@
 //! Bounded DNS wire validation, local responses and optional DNS64 synthesis.
 mod dns64;
+pub use dns64::address_answers;
 pub use dns64::{
     a_query as dns64_a_query, answer as dns64_answer, eligible as dns64_eligible, Dns64Prefix,
 };
@@ -27,6 +28,29 @@ fn question_end(packet: &[u8]) -> Option<usize> {
     }
     packet.get(at..at + 4)?;
     Some(at + 4)
+}
+
+pub fn question_only(query: &[u8]) -> Option<Vec<u8>> {
+    let mut request = query.get(..question_end(query)?)?.to_vec();
+    request[10..12].fill(0);
+    Some(request)
+}
+
+pub fn limit_ttl(reply: &mut [u8], cap: u32) -> Option<()> {
+    let mut at = question_end(reply)?;
+    let count = usize::from(number(reply, 6)?)
+        + usize::from(number(reply, 8)?)
+        + usize::from(number(reply, 10)?);
+    for _ in 0..count {
+        let rr = skip_name(reply, at)?;
+        at = rr + 10 + usize::from(number(reply, rr + 8)?);
+        if number(reply, rr)? != 41 {
+            let ttl_field = reply.get_mut(rr + 4..rr + 8)?;
+            let ttl = u32::from_be_bytes(ttl_field.try_into().ok()?).min(cap);
+            ttl_field.copy_from_slice(&ttl.to_be_bytes());
+        }
+    }
+    Some(())
 }
 
 fn skip_name(packet: &[u8], mut at: usize) -> Option<usize> {

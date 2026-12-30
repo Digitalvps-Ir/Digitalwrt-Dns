@@ -293,3 +293,39 @@ pub fn answer(
     reply[6..8].copy_from_slice(&(count + aliases.len() as u16).to_be_bytes());
     Some(reply)
 }
+
+pub fn address_answers(query: &[u8], reply: &[u8]) -> Option<Vec<(std::net::IpAddr, u32)>> {
+    let kind = super::question_type(query)?;
+    if !matches!(kind, 1 | 28)
+        || reply.get(2)? & 2 != 0
+        || reply.get(3)? & 15 != 0
+        || !matching_reply(query, reply)
+    {
+        return None;
+    }
+    let (answers, _) = records(reply, question_end(reply)?, number(reply, 6)?)?;
+    let chain = alias_chain(&answers, reply, question_name(query)?)?;
+    let chain_ttl = chain
+        .records
+        .iter()
+        .map(|(rr, _)| rr.ttl)
+        .min()
+        .unwrap_or(u32::MAX);
+    Some(
+        answers
+            .iter()
+            .filter(|rr| {
+                rr.kind == kind && rr.class == 1 && rr.owner.eq_ignore_ascii_case(&chain.canonical)
+            })
+            .filter_map(|rr| {
+                let address = if kind == 1 {
+                    std::net::IpAddr::from(<[u8; 4]>::try_from(&reply[rr.start..rr.end]).ok()?)
+                } else {
+                    std::net::IpAddr::from(<[u8; 16]>::try_from(&reply[rr.start..rr.end]).ok()?)
+                };
+                Some((address, rr.ttl.min(chain_ttl)))
+            })
+            .take(8)
+            .collect(),
+    )
+}

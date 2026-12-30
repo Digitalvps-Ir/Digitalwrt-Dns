@@ -300,8 +300,13 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
 .dw-engine-top-nav { position: sticky; top: 0; z-index: 20; scroll-snap-type: x proximity; }
 .dw-engine-top-nav a { scroll-snap-align: start; }
 .dw-engine-log-source { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid #51627b; border-radius: 9px; background: #1d2b40; color: #d7e4f4; font-size: 13px; }
-.dw-engine-shell .dw-terminal-page { height: calc(100dvh - 94px); min-height: min(480px, calc(100dvh - 94px)); max-height: 760px; }
-.dw-engine-shell .dw-terminal-screen { height: 0; min-height: 0; flex: 1 1 0%; overflow: hidden; }
+.dw-engine-shell .dw-terminal-page { min-height: 0; }
+.dw-engine-shell .dw-terminal-screen { box-sizing: border-box; height: 360px; min-height: 0; flex: 0 0 auto; overflow: hidden; }
+.dw-terminal-screen[hidden] { display: none; }
+@media (max-width: 600px) {
+  .dw-engine-shell .dw-terminal-screen { height: 240px; }
+  .dw-engine-shell .dw-engine-terminal-form input { font-size: 16px; }
+}
 .dw-engine-shell { width: 100%; max-width: 1520px; margin-inline: auto; font-size: 13px; }
 .dw-engine-shell h1, .dw-engine-shell h2 { font-family: inherit; letter-spacing: 0; }
 .dw-engine-shell .dw-operations h1 { font-size: clamp(22px, 2.2vw, 29px); }
@@ -347,7 +352,8 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
 .dw-engine-log p { color: #9fb0c7; }
 .dw-engine-terminal-output { flex: 1; min-height: 380px; max-height: 70dvh; overflow: auto; margin: 0; padding: 18px; color: #d7e6f5; font: 13px/1.7 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dw-engine-terminal-form { display: flex; align-items: center; gap: 10px; padding: 12px; border-top: 1px solid #34445a; color: #39d7a1; }
-.dw-engine-terminal-form input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #f2f7ff; font: 13px/1.5 ui-monospace, Consolas, monospace; }
+.dw-engine-terminal-form input { flex: 1; min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid #526177; border-radius: 6px; background: transparent; color: #f2f7ff; font: 13px/1.5 ui-monospace, Consolas, monospace; }
+.dw-engine-terminal-form input:focus-visible { outline: 2px solid #f48f72; outline-offset: 2px; }
 .dw-engine-terminal-form button { background: #39d7a1; color: #102231; }
 .dw-engine-config { display: block; width: 100%; min-height: 340px; resize: vertical; padding: 14px; border: 1px solid var(--mui-palette-divider); border-radius: 10px; background: var(--mui-palette-background-level1); color: var(--mui-palette-text-primary); font: 13px/1.7 ui-monospace, Consolas, monospace; white-space: pre; }
 .dw-settings-panel { max-width: 1080px; margin-inline: auto; }

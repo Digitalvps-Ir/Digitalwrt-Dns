@@ -7,6 +7,21 @@ local command
 local upstream_body = '{"ok":true}'
 local allow_post = false
 local submitted_command = ""
+local staged = false
+local staged_path = "/tmp/.digitalwrt-command.MOCKTEST"
+
+io.open = function(path, mode)
+    if path == "/etc/digitalwrt-dns/engine.conf" and mode == "rb" then
+        return { read = function() return "upstream 192.0.2.1:53\n" end, close = function() return true end }
+    end
+    assert(path == staged_path)
+    if mode == "rb" then return staged and {} or nil end
+    assert(mode == "wb")
+    staged = true
+    return { write = function() return true end, close = function() return true end }
+end
+os.execute = function() return 0 end
+os.remove = function(path) assert(path == staged_path); staged = false end
 
 package.preload["luci.http"] = function()
     return {
@@ -76,6 +91,7 @@ local paths = {
     hourly = "/v1/stats/hourly",
     daily = "/v1/stats/daily",
     log = "/v1/log",
+    audit = "/v1/audit",
 }
 for kind, path in pairs(paths) do
     response, command = {}, nil
@@ -143,4 +159,4 @@ assert(response.code == 503 and response.body == '{"error":"engine_offline"}')
 response, upstream_body = {}, string.rep("x", 65537)
 controller.read("status")
 assert(response.code == 503)
-print("luci-engine-api: 9 data routes, config read, cache/log controls and bounded terminal CSRF/method checks passed")
+print("luci-engine-api: 10 data routes, config read, cache/log controls and bounded terminal CSRF/method checks passed")

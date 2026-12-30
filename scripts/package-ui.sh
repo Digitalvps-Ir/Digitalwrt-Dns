@@ -62,7 +62,7 @@ cp -- "$repo_dir/luci/smartdns_x28_full.js" "$dist_dir/digitalwrt-dns-luci.js"
 cp -- "$repo_dir/luci/x28-luci-sso.html" "$dist_dir/digitalwrt-dns-luci-sso.html"
 cp -- "$repo_dir/luci/digitalwrt-dns-menu.json" "$dist_dir/digitalwrt-dns-luci-menu.json"
 cp -- "$repo_dir/luci/digitalwrt_dns_api.lua" "$dist_dir/digitalwrt-dns-luci-api.lua"
-cp -- "$repo_dir/luci/digitalwrt_shell_rc21.js" "$dist_dir/digitalwrt-dns-luci-shell.js"
+cp -- "$repo_dir/luci/digitalwrt_shell_rc22.js" "$dist_dir/digitalwrt-dns-luci-shell.js"
 (cd "$dist_dir" && sha256sum "$base.tar.gz" "$base.zip" install-ui-openwrt.sh digitalwrt-dns-luci.js digitalwrt-dns-luci-sso.html digitalwrt-dns-luci-menu.json digitalwrt-dns-luci-api.lua digitalwrt-dns-luci-shell.js > SHA256SUMS)
 
 printf 'UI-only archives created in %s\n' "$dist_dir"

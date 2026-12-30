@@ -27,6 +27,7 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'doh', label: 'DoH', hint: 'host/path=IP:port', kind: 'repeat', placeholder: 'dns.example.com/dns-query=1.1.1.1:443' },
     { key: 'doq', label: 'DoQ', hint: 'host=IP:port؛ درگاه QUIC معمولاً 853 است', kind: 'repeat', placeholder: 'dns.example.com=192.0.2.1:853' },
     { key: 'doh3', label: 'DoH3', hint: 'host/path=IP:port؛ درگاه HTTP/3 معمولاً 443 است', kind: 'repeat', placeholder: 'dns.example.com/dns-query=192.0.2.1:443' },
+    { key: 'group-upstream', label: 'سرورهای گروه‌بندی‌شده', hint: 'گروه,پروتکل,مقصد؛ پروتکل udp، tcp، dot، doh، doq یا doh3', kind: 'repeat', placeholder: 'office,udp,192.0.2.1:53' },
     { key: 'retry-servfail', label: 'تلاش دوباره هنگام SERVFAIL', hint: 'روی سرور بالادستی بعدی تلاش می‌کند', kind: 'boolean' },
   ] },
   { title: 'پروکسی و TLS', description: 'مسیر خروج درخواست‌ها و گواهی سرورهای امن', fields: [
@@ -36,6 +37,16 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
   ] },
   { title: 'DNS64', description: 'برای شبکه‌ای که مترجم NAT64 دارد', fields: [
     { key: 'dns64', label: 'پیشوند NAT64', hint: 'همان پیشوند مترجم را وارد کنید. طول مجاز: 32، 40، 48، 56، 64 یا 96. مقدار خالی DNS64 را غیرفعال می‌کند.', placeholder: '64:ff9b::/96' },
+  ] },
+  { title: 'شنود امن و mDNS', description: 'شنود رمزنگاری‌شده با گواهی PEM و محدوده مجاز کلاینت‌ها', fields: [
+    { key: 'dot-listen', label: 'شنود DoT', hint: 'IP:port روی مودم', placeholder: '127.0.0.1:8853' },
+    { key: 'doh-listen', label: 'شنود DoH', hint: 'IP:port؛ مسیر /dns-query', placeholder: '127.0.0.1:8443' },
+    { key: 'doq-listen', label: 'شنود DoQ', hint: 'IP:port روی مودم', placeholder: '127.0.0.1:8854' },
+    { key: 'doh3-listen', label: 'شنود DoH3', hint: 'IP:port؛ مسیر /dns-query', placeholder: '127.0.0.1:8444' },
+    { key: 'encrypted-allow', label: 'شبکه‌های مجاز', hint: 'شنود خارج از loopback به محدودهٔ مجاز IPv4 یا IPv6 نیاز دارد', kind: 'repeat', placeholder: '192.168.70.0/24' },
+    { key: 'encrypted-cert', label: 'مسیر زنجیرهٔ گواهی', hint: 'فایل PEM روی مودم', placeholder: '/etc/digitalwrt-dns/server.pem' },
+    { key: 'encrypted-key', label: 'مسیر کلید خصوصی', hint: 'مسیر فایل PEM روی مودم', placeholder: '/etc/digitalwrt-dns/server.key' },
+    { key: 'mdns-interface', label: 'رابط LAN برای mDNS', hint: 'IPv4 رابط,شبکهٔ CIDR؛ نام‌های .local از همین شبکه درخواست می‌شوند', placeholder: '192.168.70.1,192.168.70.0/24' },
   ] },
   { title: 'کش و TTL', description: 'محدودیت حافظه و ماندگاری پاسخ‌ها', fields: [
     { key: 'cache-entries', label: 'ظرفیت کش', hint: 'بازه 0 تا 16384', kind: 'number', min: 0, max: 16384 },
@@ -51,11 +62,18 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'hosts-file', label: 'فایل‌های hosts', hint: 'هر مسیر روی مودم در یک خط؛ حداکثر 256 KiB و 4096 نام در هر فایل', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/hosts' },
     { key: 'block', label: 'دامنه‌های مسدود', hint: 'هر دامنه در یک خط', kind: 'repeat', placeholder: '.ads.example' },
     { key: 'block-file', label: 'فایل‌های مسدودسازی', hint: 'هر مسیر روی مودم در یک خط', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/block.txt' },
+    { key: 'domain-group', label: 'هدایت دامنه به گروه', hint: 'domain=group؛ نقطه در ابتدا یعنی دامنه و زیردامنه‌ها', kind: 'repeat', placeholder: '.example.net=office' },
+    { key: 'client-group', label: 'هدایت کلاینت به گروه', hint: 'IP یا CIDR=group؛ هسته باید IP مستقیم کلاینت را ببیند', kind: 'repeat', placeholder: '192.168.70.10=office' },
+    { key: 'client-block', label: 'مسدودسازی دامنه برای کلاینت', hint: 'IP یا CIDR=domain', kind: 'repeat', placeholder: '192.168.70.10=.ads.example' },
+    { key: 'ipset', label: 'ثبت IP پاسخ در ipset', hint: 'domain=نسخه IP,نام مجموعه؛ مجموعه از قبل با timeout ساخته شود', kind: 'repeat', placeholder: '.example.net=4,dns4' },
+    { key: 'nftset', label: 'ثبت IP پاسخ در nftables', hint: 'domain=نسخه IP,family,table,set؛ مجموعه از قبل با timeout ساخته شود', kind: 'repeat', placeholder: '.example.net=4,inet,fw4,dns4' },
   ] },
   { title: 'گزارش و آمار', description: 'سقف‌های حافظهٔ تاریخچه و داده‌های داشبورد', fields: [
     { key: 'query-log-entries', label: 'تاریخچه درخواست', hint: 'بازه 0 تا 4096؛ مقدار 0 تاریخچه را خاموش می‌کند', kind: 'number', min: 0, max: 4096 },
     { key: 'analytics-entries', label: 'دامنه‌ها و کلاینت‌ها', hint: 'بازه 0 تا 256', kind: 'number', min: 0, max: 256 },
     { key: 'event-log-entries', label: 'رویدادهای هسته', hint: 'بازه 0 تا 512', kind: 'number', min: 0, max: 512 },
+    { key: 'audit-file', label: 'فایل ممیزی DNS', hint: 'مسیر مطلق روی مودم؛ در مجموع تا 512 KiB. خالی یعنی ممیزی خاموش است', placeholder: '/etc/digitalwrt-dns/audit.ndjson' },
+    { key: 'audit-names', label: 'ثبت نام دامنه در ممیزی', hint: 'پیش‌فرض خاموش است؛ IP کلاینت و وضعیت پاسخ همچنان ثبت می‌شوند', kind: 'boolean' },
     { key: 'time-buckets', label: 'نمودارهای زمانی', hint: 'شمارش ساعتی و روزانه در حافظه', kind: 'boolean' },
   ] },
 ];
@@ -95,7 +113,8 @@ function validationIssues(config: string): string[] {
       if (parts.length !== 2 || !parts[0] || !parts[1] || parts[0].startsWith('.') || parts[1].startsWith('.') || parts[0].replace(/\.$/, '').toLowerCase() === parts[1].replace(/\.$/, '').toLowerCase()) issues.push('CNAME: قالب باید domain=target با دو نام متفاوت باشد');
     }
   }
-  if (!['upstream', 'tcp-upstream', 'dot', 'doh', 'doq', 'doh3'].some(key => readValues(config, key).length)) issues.push('حداقل یک سرور بالادستی لازم است');
+  if (!['upstream', 'tcp-upstream', 'dot', 'doh', 'doq', 'doh3'].some(key => readValues(config, key).length)
+    && !readValues(config, 'group-upstream').some(value => value.startsWith('default,'))) issues.push('حداقل یک سرور بالادستی در گروه پیش‌فرض لازم است');
   if (readValues(config, 'proxy-socks5').length > 0 && readValues(config, 'proxy-http').length > 0) issues.push('فقط یک نوع پروکسی قابل استفاده است');
   if ((readValues(config, 'proxy-socks5').length > 0 || readValues(config, 'proxy-http').length > 0)
     && ['upstream', 'doq', 'doh3'].some(key => readValues(config, key).length > 0)) issues.push('پروکسی فعلی با UDP، DoQ و DoH3 سازگار نیست. TCP، DoT یا DoH انتخاب کنید');
@@ -151,6 +170,6 @@ export function EngineSettings({ config, onChange, onSave, onFlush, busy, canSav
     {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
     <div className="dw-engine-toolbar"><button type="button" disabled={busy || !canSave || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy} onClick={onFlush}>پاک‌سازی کش</button></div>
     {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
-    <details className="dw-settings-boundary"><summary>قابلیت‌های نسخهٔ قبلی در دست توسعه</summary><p>قوانین کلاینت و گروه‌ها، ipset/nftset و شنود ورودی DNS رمزنگاری‌شده هنوز در هستهٔ مستقل آماده نیستند.</p></details>
+    <details className="dw-settings-boundary"><summary>شرایط قواعد کلاینت</summary><p>اگر DNS از dnsmasq عبور کند، هسته IP خود مودم را می‌بیند. برای مسدودسازی یا انتخاب گروه بر اساس دستگاه، درخواست باید مستقیم به شنود هسته برسد.</p></details>
   </section>;
 }
