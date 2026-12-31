@@ -63,6 +63,9 @@ async function post(kind: string, token: string, fields: Record<string, string> 
           : detail || 'پیکربندی معتبر نیست؛ قالب و مقادیر سرورها را بررسی کنید';
       throw new Error(cause);
     }
+    if (result.error === 'config_changed') {
+      throw new Error('تنظیمات روی مودم تغییر کرده است. پیش‌نویس را کپی کنید و صفحه را دوباره باز کنید');
+    }
     if (result.error === 'dns_apply_rolled_back') {
       throw new Error((dnsCheckErrors[detail] || 'آزمون DNS ناموفق بود') + '؛ تنظیمات قبلی بازگردانده شد');
     }
@@ -87,7 +90,7 @@ function bucketLabel(period: string, unit: 'hour' | 'day'): string {
 }
 
 function queryType(value: number | string): string {
-  const names: Record<string, string> = { '1': 'A', '2': 'NS', '5': 'CNAME', '6': 'SOA', '12': 'PTR', '15': 'MX', '16': 'TXT', '28': 'AAAA', '33': 'SRV', '65': 'HTTPS' };
+  const names: Record<string, string> = { '1': 'A', '2': 'NS', '5': 'CNAME', '6': 'SOA', '12': 'PTR', '15': 'MX', '16': 'TXT', '28': 'AAAA', '33': 'SRV', '64': 'SVCB', '65': 'HTTPS' };
   return names[String(value)] || String(value);
 }
 
@@ -131,7 +134,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
   const [config, setConfig] = React.useState<string>();
   const [configError, setConfigError] = React.useState(false);
   const hasEditor = tab === 'dashboard' || tab === 'settings';
-  const [configDirty, setConfigDirty] = React.useState(false);
+  const [baseConfig, setBaseConfig] = React.useState<string>();
   const [qps, setQps] = React.useState(0);
   const [samples, setSamples] = React.useState<number[]>(() => Array(48).fill(0) as number[]);
   const lastQueryRef = React.useRef<{ count: number; time: number } | null>(null);
@@ -153,6 +156,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
     try {
       const data = await read<{ config: string }>('config');
       setConfig(data.config);
+      setBaseConfig(data.config);
     } catch {
       setConfigError(true);
     }
@@ -224,7 +228,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
       } else {
         setMessage('عملیات انجام شد');
       }
-      if (kind === 'config-save') setConfigDirty(false);
+      if (kind === 'config-save') setBaseConfig(fields.config);
       await refresh();
     } catch (error_) {
       setMessage(error_ instanceof Error ? error_.message : 'عملیات ناموفق بود');
@@ -262,11 +266,11 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
       </div> : <p role="status">در حال خواندن تنظیمات مودم…</p>}
     </section>
   ) : (
-    <EngineSettings config={config} onChange={value => { setConfig(value); setConfigDirty(true); }}
-      onSave={() => void operate('config-save', { config })}
+    <EngineSettings config={config} onChange={setConfig}
+      onSave={() => void operate('config-save', { config, base_config: baseConfig ?? config })}
       onCheck={() => void checkDns()}
       onFlush={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }}
-      busy={busy} ready={!!token} dirty={configDirty} feedback={message} />
+      busy={busy} ready={!!token} dirty={config !== baseConfig} feedback={message} />
   );
 
   return <div className="dw-engine-shell" dir="rtl">

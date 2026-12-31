@@ -717,6 +717,10 @@ impl Config {
                 .local_records
                 .get_or_insert_with(Box::default)
                 .add_srv(value)?,
+            "--svcb-record" | "--https-record" => self
+                .local_records
+                .get_or_insert_with(Box::default)
+                .add_service_binding(value, flag == "--https-record")?,
             "--block-file" => {
                 let path = base.join(value);
                 let contents = fs::read_to_string(&path).map_err(|error| {

@@ -237,3 +237,13 @@ necessary before a final public release.
 # Optional bounded stale refresh
 
 When `serve-stale-seconds` is positive, `stale-refresh yes` can serve a cached positive answer immediately after expiry while one background request refreshes it. The default is `no`. A maximum of 32 distinct refresh jobs can run at once; simultaneous requests for the same cache key share one job. This is separate from the existing stale fallback after upstream failure. The feature has local integration coverage and must pass physical X28 sidecar and matched-load checks before production use.
+
+
+### Local service binding records
+
+```text
+https-record example.test=1,.;alpn=h2,h3;port=443;ipv4hint=192.0.2.7
+svcb-record _example.example.test=0,edge.example.test
+```
+
+The format is `owner=priority,target;parameter=value`. Supported parameters are `alpn`, `no-default-alpn`, `port`, `ipv4hint`, `ipv6hint`, `mandatory` and `ech` (base64). New parameter codes can be encoded as hex with `keyNN` for keys from 7 to 65534. AliasMode (priority 0) stands alone and takes no parameters. The engine sorts wire keys, checks required relationships and caps records at 2048 wire bytes. [DNS service bindings](https://www.rfc-editor.org/rfc/rfc9460.html)

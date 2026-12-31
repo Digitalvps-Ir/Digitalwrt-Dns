@@ -70,6 +70,10 @@ def run(command):
             'srv-record _sip._tcp.example.test=10,5,5060,sip.example.test.\n'
             'srv-record _sip._tcp.example.test=20,0,5061,failover.example.test\n'
             'srv-record _off._tcp.example.test=0,0,0,.\n'
+            'https-record example.test=1,.;port=8443;alpn=h2,h3;mandatory=port;ipv4hint=192.0.2.7\n'
+            'https-record example.test=2,backup.example.test;alpn=h2;no-default-alpn;ipv6hint=2001:db8::7\n'
+            'svcb-record _demo.example.test=0,edge.example.test.\n'
+            'https-record denied.example.test=1,.\n'
             'txt-record denied.example.test=must not appear\n'
             'block denied.example.test\n'
             'txt-record redirected.example.test=must not appear\n'
@@ -80,6 +84,12 @@ def run(command):
         for invalid in (
             ['--srv-record', '_sip._tcp.example.test=10,5,65536,sip.example.test'],
             ['--srv-record', '_off._tcp.example.test=10,5,5060,sip.example.test'],
+            ['--https-record', 'example.test=1,.;alpn=h2;alpn=h3'],
+            ['--https-record', 'new.example.test=1,.;mandatory=port'],
+            ['--https-record', 'new.example.test=0,edge.example.test;alpn=h2'],
+            ['--https-record', 'new.example.test=1,.;no-default-alpn'],
+            ['--svcb-record', '_demo.example.test=1,edge.example.test'],
+            ['--svcb-record', '_invalid.example.test=1,.;ipv6hint=192.0.2.1'],
             ['--txt-record', '.example.test=wildcards are invalid'],
             ['--txt-record', f'long.example.test={"x" * 1025}'],
         ):
@@ -105,6 +115,19 @@ def run(command):
             ]
             message, end = ask(address, '_off._tcp.example.test', 33)
             assert list(answers(message, end)) == [(33, b'\0' * 7)]
+            message, end = ask(address, 'Example.Test', 65)
+            ip6 = socket.inet_pton(socket.AF_INET6, '2001:db8::7')
+            first = (b'\0\1\0' + struct.pack('!HHH', 0, 2, 3) +
+                     struct.pack('!HH', 1, 6) + b'\x02h2\x02h3' +
+                     struct.pack('!HHH', 3, 2, 8443) +
+                     struct.pack('!HH', 4, 4) + bytes([192, 0, 2, 7]))
+            second = (b'\0\2\x06backup\x07example\x04test\0' +
+                      struct.pack('!HH', 1, 3) + b'\x02h2' + struct.pack('!HHHH', 2, 0, 6, 16) + ip6)
+            assert list(answers(message, end)) == [(65, first), (65, second)]
+            message, end = ask(address, '_demo.example.test', 64, tcp=True)
+            assert list(answers(message, end)) == [(64, b'\0\0\x04edge\x07example\x04test\0')]
+            message, end = ask(address, 'denied.example.test', 65)
+            assert message[3] & 15 == 3 and not list(answers(message, end))
             message, end = ask(address, 'denied.example.test', 16)
             assert message[3] & 15 == 3 and not list(answers(message, end))
             message, end = ask(address, 'redirected.example.test', 16)
@@ -119,7 +142,7 @@ def run(command):
         finally:
             process.terminate()
             process.wait(timeout=5)
-    print('PASS: TXT/SRV records, UTF-8 fragments, exact names, multiple records, policy precedence and UDP/TCP sizing')
+    print('PASS: TXT/SRV/HTTPS/SVCB records, UTF-8 fragments, exact names, multiple records, policy precedence and UDP/TCP sizing')
 
 
 if __name__ == '__main__':

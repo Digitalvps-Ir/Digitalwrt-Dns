@@ -2,6 +2,9 @@
 
 import * as React from 'react';
 
+import { UpstreamSettings } from './upstream-settings';
+import { readResolvers } from '@/lib/upstream-config';
+
 type Field = {
   key: string;
   label: string;
@@ -20,7 +23,7 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'timeout-ms', label: 'مهلت پاسخ (ms)', hint: 'بازه 50 تا 30000', kind: 'number', min: 50, max: 30000 },
     { key: 'control-listen', label: 'رابط کنترل', hint: 'فقط نشانی loopback؛ تغییر پورت، اتصال پنل LuCI را هم نیازمند اصلاح می‌کند', placeholder: '127.0.0.1:16081' },
   ] },
-  { title: 'سرورهای بالادستی', description: 'هر سرور در یک خط؛ ترتیب سطرها در فایل حفظ می‌شود', fields: [
+  { title: 'سرورهای بالادستی', description: 'سرور آماده انتخاب کنید یا نشانی و پروتکل دلخواه را وارد کنید', fields: [
     { key: 'upstream', label: 'UDP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'tcp-upstream', label: 'TCP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'dot', label: 'DoT', hint: 'host=IP:port', kind: 'repeat', placeholder: 'dns.example.com=1.1.1.1:853' },
@@ -61,6 +64,8 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'cname', label: 'نام مستعار CNAME', hint: 'domain=target؛ نام مبدأ باید دقیق باشد', kind: 'repeat', placeholder: 'alias.example=host.example' },
     { key: 'txt-record', label: 'رکورد TXT', hint: 'domain=text؛ متن می‌تواند فاصله داشته باشد. حداکثر 1024 بایت UTF-8 برای هر رکورد', kind: 'repeat', placeholder: 'example=v=spf1 -all' },
     { key: 'srv-record', label: 'رکورد SRV', hint: 'domain=priority,weight,port,target؛ مقصد . یعنی سرویس در دسترس نیست', kind: 'repeat', placeholder: '_sip._tcp.example=10,5,5060,sip.example' },
+    { key: 'https-record', label: 'رکورد HTTPS', hint: 'domain=priority,target;alpn=h2,h3;port=443', kind: 'repeat', placeholder: 'example.test=1,.;alpn=h2,h3' },
+    { key: 'svcb-record', label: 'رکورد SVCB', hint: 'domain=priority,target؛ پارامترها را با ; جدا کنید', kind: 'repeat', placeholder: '_example.example.test=1,edge.example.test;port=8443' },
     { key: 'hosts-file', label: 'فایل‌های hosts', hint: 'هر مسیر روی مودم در یک خط؛ حداکثر 256 KiB و 4096 نام در هر فایل', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/hosts' },
     { key: 'block', label: 'دامنه‌های مسدود', hint: 'هر دامنه در یک خط', kind: 'repeat', placeholder: '.ads.example' },
     { key: 'block-file', label: 'فایل‌های مسدودسازی', hint: 'هر مسیر روی مودم در یک خط', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/block.txt' },
@@ -102,6 +107,7 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
   ] },
 ];
 
+const upstreamGroup = 1;
 const knownKeys = new Set(groups.flatMap(group => group.fields.map(field => field.key)));
 
 function readValues(config: string, key: string): string[] {
@@ -162,11 +168,12 @@ function validationIssues(config: string): string[] {
       }
     }
   }
-  if (!['upstream', 'tcp-upstream', 'dot', 'doh', 'doq', 'doh3'].some(key => readValues(config, key).length)
-    && !readValues(config, 'group-upstream').some(value => value.startsWith('default,'))) issues.push('حداقل یک سرور بالادستی در گروه پیش‌فرض لازم است');
+  const upstreams = readResolvers(config);
+  if (upstreams.length > 64) issues.push('حداکثر 64 سرور بالادستی قابل تنظیم است');
+  if (!upstreams.some(server => server.group === 'default')) issues.push('حداقل یک سرور بالادستی در گروه پیش‌فرض لازم است');
   if (readValues(config, 'proxy-socks5').length > 0 && readValues(config, 'proxy-http').length > 0) issues.push('فقط یک نوع پروکسی قابل استفاده است');
   if ((readValues(config, 'proxy-socks5').length > 0 || readValues(config, 'proxy-http').length > 0)
-    && ['upstream', 'doq', 'doh3'].some(key => readValues(config, key).length > 0)) issues.push('پروکسی فعلی با UDP، DoQ و DoH3 سازگار نیست. TCP، DoT یا DoH انتخاب کنید');
+    && upstreams.some(server => ['udp', 'doq', 'doh3'].includes(server.protocol))) issues.push('پروکسی فعلی با UDP، DoQ و DoH3 سازگار نیست. TCP، DoT یا DoH انتخاب کنید');
   if (readValues(config, 'stale-refresh').includes('yes') && !readValues(config, 'serve-stale-seconds').some(value => Number(value) > 0)) issues.push('برای تازه‌سازی پاسخ منقضی، مدت پاسخ منقضی باید بیشتر از 0 باشد');
   return [...new Set(issues)];
 }
@@ -209,8 +216,9 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
         <button key={group.title} type="button" aria-pressed={selected === index} aria-controls="dns-settings-fields"
           onClick={() => setSelected(index)}>{group.title}</button>
       ))}</nav>
-      <div id="dns-settings-fields" className="dw-settings-section"><div className="dw-settings-section-head"><div><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p></div><span className="dw-settings-count">{groups[selected].fields.length} گزینه</span></div>
-        <div className="dw-settings-grid">{groups[selected].fields.map(field => {
+      <div id="dns-settings-fields" className="dw-settings-section"><div className="dw-settings-section-head"><div><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p></div>{selected !== upstreamGroup && <span className="dw-settings-count">{groups[selected].fields.length} گزینه</span>}</div>
+        {selected === upstreamGroup && <UpstreamSettings config={config} onChange={onChange} disabled={busy || !config} />}
+        <div className="dw-settings-grid">{groups[selected].fields.filter(field => selected !== upstreamGroup || field.key === 'retry-servfail').map(field => {
           const values = readValues(config, field.key);
           const value = field.kind === 'repeat' ? drafts[field.key] ?? values.join('\n') : values.at(-1) || '';
           return <label className="dw-settings-field" key={field.key}><span>{field.label}</span>

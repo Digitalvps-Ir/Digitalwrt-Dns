@@ -143,6 +143,7 @@ local function config_save()
     -- LuCI's session token is required in addition to the authenticated admin route.
     if not require("luci.dispatcher").test_post_security() then return end
     local contents = http.formvalue("config")
+    local base = http.formvalue("base_config")
     if type(contents) ~= "string" or #contents < 1 or #contents > 65536 or contents:find("%z") then
         return respond(400, "Bad Request", '{"error":"invalid_config_size"}')
     end
@@ -159,6 +160,9 @@ local function config_save()
     end
     if previous == contents then
         return finish(200, "OK", '{"saved":true,"unchanged":true}')
+    end
+    if base ~= nil and base ~= previous then
+        return finish(409, "Conflict", '{"error":"config_changed"}')
     end
     local temp = util.exec("/bin/mktemp /etc/digitalwrt-dns/.engine.XXXXXX 2>/dev/null")
     temp = temp and temp:match("^(/etc/digitalwrt%-dns/%.engine%.[%w]+)%s*$")

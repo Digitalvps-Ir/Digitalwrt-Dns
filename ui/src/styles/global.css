@@ -444,3 +444,54 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
   .dw-engine-table-scroll td:first-child { grid-column: 1 / -1; font-weight: 700; }
   .dw-engine-table-scroll td::before { content: attr(data-label); color: var(--mui-palette-text-secondary); font-size: 11px; font-weight: 400; direction: rtl; text-align: right; }
 }
+
+.dw-upstream-manager { display: grid; gap: 14px; padding-block: 14px 0; min-width: 0; }
+.dw-upstream-card, .dw-upstream-list {
+  border: 1px solid var(--mui-palette-divider); border-radius: 12px;
+  background: var(--mui-palette-background-level1); padding: 14px; margin: 0;
+}
+.dw-upstream-card [data-slot="card-header"] { margin-block-end: 10px; }
+.dw-upstream-manager h3 { margin: 0; font-size: 14px; font-weight: 720; line-height: 1.45; }
+.dw-upstream-controls, .dw-upstream-form-grid { display: grid; gap: 10px; }
+.dw-upstream-controls { grid-template-columns: minmax(0, 1fr) minmax(80px, .55fr) auto; align-items: end; }
+.dw-upstream-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dw-upstream-manager label { display: grid; gap: 5px; font-size: 12px; font-weight: 650; min-width: 0; }
+.dw-upstream-manager :is(input, select, button) {
+  min-height: 40px; min-width: 0; border: 1px solid var(--mui-palette-divider);
+  background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary);
+  border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 12px;
+}
+.dw-upstream-manager :is(input, select) { width: 100%; }
+.dw-upstream-manager button { cursor: pointer; font-weight: 650; }
+.dw-upstream-manager button:disabled { opacity: .48; cursor: default; }
+.dw-upstream-manager button:hover:not(:disabled) { border-color: #3a8b59; }
+.dw-upstream-manager :is(input, select, button):focus-visible { outline: 2px solid #469563; outline-offset: 2px; }
+.dw-upstream-manager .dw-upstream-primary { background: #286343; border-color: #286343; color: #fff; }
+.dw-native-select { position: relative; min-width: 0; }
+.dw-native-select select { appearance: none; padding-inline-end: 28px; }
+.dw-native-select > span {
+  position: absolute; inset-inline-end: 12px; inset-block-start: 44%; inline-size: 7px; block-size: 7px;
+  border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); pointer-events: none;
+}
+.dw-upstream-list-heading, .dw-upstream-list > li {
+  display: flex; align-items: center; justify-content: space-between; gap: 9px;
+}
+.dw-upstream-list { list-style: none; padding: 0 12px; }
+.dw-upstream-list > li { padding-block: 11px; }
+.dw-upstream-list > li + li { border-top: 1px solid var(--mui-palette-divider); }
+.dw-upstream-row-info { display: grid; gap: 3px; min-width: 0; }
+.dw-upstream-row-info code { justify-self: start; font-size: 12px; overflow-wrap: anywhere; }
+.dw-upstream-tags { display: flex; align-items: center; gap: 7px; color: var(--mui-palette-text-secondary); font-size: 11px; }
+.dw-upstream-protocol { border-radius: 5px; padding: 2px 6px; background: #46956321; color: var(--mui-palette-text-primary); font-weight: 700; }
+.dw-upstream-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.dw-upstream-card .dw-upstream-actions { margin-block-start: 12px; }
+.dw-upstream-manager .dw-upstream-remove { color: var(--mui-palette-error-main, #d43d45); }
+.dw-upstream-status { font-size: 12px; margin: 0; }
+.dw-upstream-status:empty { display: none; }
+@media (max-width: 580px) {
+  .dw-upstream-controls { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); }
+  .dw-upstream-controls > button { grid-column: 1 / -1; }
+  .dw-upstream-list > li { display: grid; }
+  .dw-upstream-manager :is(input, select, button) { min-height: 44px; }
+  .dw-upstream-manager :is(input, select) { font-size: 16px; }
+}

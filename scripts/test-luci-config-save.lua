@@ -7,6 +7,7 @@ local temp_path = "/etc/digitalwrt-dns/.engine.ABC123"
 local base_config = "upstream 1.1.1.1:53\n"
 local files = { [config_path] = base_config }
 local response, commands = {}, {}
+local snapshot
 local allowed, candidate, fail_check, fail_lock = true, "upstream 8.8.8.8:53\n", false, false
 local method, failed_port, failed_health, failure_kind, fail_rollback = "POST", nil, false, nil, false
 local probed = {}
@@ -38,7 +39,10 @@ end
 package.preload["luci.http"] = function()
     return {
         getenv = function() return method end,
-        formvalue = function(name) return name == "config" and candidate or "token" end,
+        formvalue = function(name)
+            if name == "config" then return candidate end
+            if name == "base_config" then return snapshot end
+        end,
         status = function(code) response.code = code end,
         header = function() end,
         prepare_content = function() end,
@@ -107,12 +111,17 @@ allowed = false
 controller.read("config-save")
 assert(response.code == nil and files[config_path] == "upstream 1.1.1.1:53\n")
 
-allowed, response = true, {}
+allowed, response, snapshot = true, {}, "outdated"
+controller.read("config-save")
+assert(response.code == 409 and response.body:find("config_changed", 1, true))
+assert(files[config_path] == base_config)
+response, snapshot = {}, base_config
 controller.read("config-save")
 assert(response.code == 200 and files[config_path] == candidate)
 assert(files[backup_path] == "upstream 1.1.1.1:53\n")
 assert(commands[#commands]:find("rmdir", 1, true))
 
+snapshot = nil
 response, fail_lock = {}, true
 controller.read("config-save")
 assert(response.code == 409 and response.body:find("save_in_progress", 1, true))
