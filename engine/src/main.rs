@@ -8,6 +8,7 @@ mod neighbors;
 mod policy;
 mod proxy;
 mod quic;
+mod request_windows;
 mod tls;
 mod udp;
 mod wire;
@@ -1103,6 +1104,7 @@ struct State {
     quic: Option<quic::Quic>,
     quic_pools: Vec<quic::Pool>,
     queries: AtomicU64,
+    request_windows: Option<Mutex<request_windows::RequestWindows>>,
     completed: AtomicU64,
     hits: AtomicU64,
     blocked: AtomicU64,
@@ -1909,11 +1911,12 @@ fn control_response(mut stream: TcpStream, state: &State) -> io::Result<()> {
             (
                 "200 OK",
                 format!(
-                    "{{\"queries\":{queries},\"completed\":{completed},\"cache_hits\":{cache_hits},\"blocked\":{},\"failures\":{},\"average_duration_us\":{},\"cache_hit_rate_basis_points\":{}}}",
+                    "{{\"queries\":{queries},\"completed\":{completed},\"cache_hits\":{cache_hits},\"blocked\":{},\"failures\":{},\"average_duration_us\":{},\"cache_hit_rate_basis_points\":{},\"request_windows\":{}}}",
                     state.blocked.load(Ordering::Relaxed),
                     state.failures.load(Ordering::Relaxed),
                     state.total_duration_us.load(Ordering::Relaxed) / completed.max(1),
-                    cache_hits.saturating_mul(10_000) / completed.max(1)
+                    cache_hits.saturating_mul(10_000) / completed.max(1),
+                    state.request_windows.as_ref().map(|windows| windows.lock().unwrap().json()).unwrap_or_default()
                 ),
             )
         }
@@ -2312,6 +2315,9 @@ fn main() -> io::Result<()> {
         quic,
         quic_pools,
         queries: AtomicU64::new(0),
+        request_windows: control
+            .as_ref()
+            .map(|_| Mutex::new(request_windows::RequestWindows::new())),
         completed: AtomicU64::new(0),
         hits: AtomicU64::new(0),
         blocked: AtomicU64::new(0),
@@ -2348,6 +2354,26 @@ fn main() -> io::Result<()> {
         });
     }
     if let Some(listener) = control {
+        let sampler = Arc::clone(&state);
+        thread::Builder::new()
+            .name("dns-request-stats".into())
+            .stack_size(128 * 1024)
+            .spawn(move || {
+                let Some(windows) = sampler.request_windows.as_ref() else {
+                    return;
+                };
+                loop {
+                    let elapsed = sampler.started.elapsed();
+                    thread::sleep(
+                        Duration::from_secs(elapsed.as_secs() + 1).saturating_sub(elapsed),
+                    );
+                    let second = sampler.started.elapsed().as_secs() as usize;
+                    windows
+                        .lock()
+                        .unwrap()
+                        .sample(second, sampler.queries.load(Ordering::Relaxed));
+                }
+            })?;
         let state = Arc::clone(&state);
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {

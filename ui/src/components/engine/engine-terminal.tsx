@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { Button } from '@/components/ui/button';
 
 const terminalPort = '7681';
 
@@ -25,9 +26,9 @@ export function EngineTerminal(): React.JSX.Element {
         {endpoint ? (
           <div className="dw-terminal-actions">
             {open ? <a href={endpoint} target="_blank" rel="noopener noreferrer">باز کردن در تب جدا</a> : null}
-            <button type="button" onClick={() => setOpen(!open)}>
+            <Button variant={open ? "outline" : "default"} onClick={() => setOpen(!open)}>
               {open ? 'قطع نشست' : 'شروع نشست'}
-            </button>
+            </Button>
           </div>
         ) : null}
       </header>

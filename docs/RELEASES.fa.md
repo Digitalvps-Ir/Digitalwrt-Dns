@@ -2,9 +2,9 @@
 
 ## نسخهٔ فعلی X28 DU
 
-نسخهٔ v1.2.4 برای X28 DU با OpenWrt 23.05.5 شامل هستهٔ 0.1.5، رابط انتخاب و ویرایش سرور بالادستی، رکوردهای HTTPS و SVCB و بستهٔ بازگشت 0.1.4 است. [دانلود از GitHub](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.4)
+نسخهٔ v1.2.5 برای X28 DU شامل هستهٔ 0.1.6، شمارش بازه‌های زندهٔ DNS، گزارش و تنظیمات جدید، خروجی Prometheus و بستهٔ بازگشت 0.1.5 است. [دانلود از GitHub](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.5)
 
-پیش از نصب، [راهنمای جاری](INSTALL.fa.md)، [یادداشت آزمون X28](releases/v1.2.4-x28-du.md) و فایل SHA256SUMS را بررسی کنید. [ساخت پشتیبانی بومی nftables](X28-NFTABLES.md) وابسته به کرنل و ابزار ساخت مطابق با DU است.
+پیش از نصب، [راهنمای جاری](INSTALL.fa.md)، [یادداشت آزمون X28](releases/v1.2.5-x28-du.md) و فایل SHA256SUMS را بررسی کنید. [ساخت پشتیبانی بومی nftables](X28-NFTABLES.md) وابسته به کرنل و ابزار ساخت مطابق با DU است.
 
 جدول پایین، خروجی‌های تاریخی و وضعیت آن‌ها را نیز ثبت می‌کند.
 

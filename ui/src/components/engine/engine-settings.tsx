@@ -4,6 +4,8 @@ import * as React from 'react';
 
 import { UpstreamSettings } from './upstream-settings';
 import { readResolvers } from '@/lib/upstream-config';
+import { Button } from '@/components/ui/button';
+import { downloadText } from '@/lib/local-download';
 
 type Field = {
   key: string;
@@ -192,6 +194,27 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
   const [mode, setMode] = React.useState<'form' | 'raw'>('form');
   const [selected, setSelected] = React.useState(0);
   const [drafts, setDrafts] = React.useState<Record<string, string>>({});
+  const picker = React.useRef<HTMLInputElement>(null);
+  const [fileStatus, setFileStatus] = React.useState('');
+  async function loadFile(file: File | undefined) {
+    if (!file) return;
+    if (file.size === 0 || file.size > 65536) {
+      setFileStatus('فایل تنظیمات باید بین 1 بایت و 64 KiB باشد');
+      return;
+    }
+    try {
+      const text = new TextDecoder('utf8', { fatal: true }).decode(await file.arrayBuffer());
+      if (text.includes(String.fromCharCode(0))) {
+        setFileStatus('فایل تنظیمات باید متن UTF-8 معتبر باشد');
+        return;
+      }
+      setDrafts({});
+      onChange(text.replaceAll('\r\n', '\n'));
+      setFileStatus('فایل در پیش‌نویس باز شد. پس از بررسی، اعتبارسنجی و ذخیره را بزنید');
+    } catch {
+      setFileStatus('خواندن فایل متنی تنظیمات ممکن نشد');
+    }
+  }
   const unknown = config.split(/\r?\n/).flatMap(line => {
     const match = line.trim().match(/^([^#\s]+)\s+/);
     return match && !knownKeys.has(match[1]) ? [match[1]] : [];
@@ -211,6 +234,17 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
         {mode === 'form' ? 'ویرایش فایل پیکربندی' : 'بازگشت به بخش‌ها'}
       </button>
     </div>
+    <div className="dw-settings-files">
+      <Button disabled={busy || !config} onClick={() => downloadText('digitalwrt-dns-engine.conf', config, 'text/plain')}>دریافت فایل تنظیمات</Button>
+      <Button disabled={busy || !config} onClick={() => picker.current?.click()}>باز کردن فایل در پیش‌نویس</Button>
+      <input type="file" accept=".conf,.txt,text/plain" hidden ref={picker} onChange={event => {
+        const input = event.currentTarget;
+        const file = input.files?.[0];
+        input.value = '';
+        if (!dirty || window.confirm('پیش‌نویس فعلی با محتوای فایل جایگزین شود؟')) void loadFile(file);
+      }} />
+    </div>
+    {fileStatus && <p className="dw-settings-file-status" role="status">{fileStatus}</p>}
     {mode === 'form' ? <>
       <nav className="dw-settings-index" aria-label="بخش‌های مدیریت DNS">{groups.map((group, index) => (
         <button key={group.title} type="button" aria-pressed={selected === index} aria-controls="dns-settings-fields"
@@ -231,7 +265,7 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
     </> : <textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => onChange(event.target.value)} />}
     {unknown.length > 0 ? <p className="dw-settings-warning" role="alert">دستورهای ناشناخته در فایل: {[...new Set(unknown)].join(', ')}. ذخیره فقط پس از اعتبارسنجی هسته انجام می‌شود.</p> : null}
     {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
-    <div className="dw-engine-toolbar"><button type="button" disabled={busy || !ready || !dirty || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</button><button type="button" disabled={busy || !ready} onClick={onCheck}>آزمون مسیر DNS</button><button type="button" disabled={busy || !ready} onClick={onFlush}>پاک‌سازی کش</button></div>
+    <div className="dw-engine-toolbar"><Button variant="default" disabled={busy || !ready || !dirty || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</Button><button type="button" disabled={busy || !ready} onClick={onCheck}>آزمون مسیر DNS</button><button type="button" disabled={busy || !ready} onClick={onFlush}>پاک‌سازی کش</button></div>
     {dirty ? <p className="dw-settings-unsaved" role="status">تغییرات ذخیره نشده‌اند</p> : null}
     {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
     <details className="dw-settings-boundary"><summary>شرایط قواعد کلاینت</summary><p>اگر DNS از dnsmasq عبور کند، هسته IP خود مودم را می‌بیند. برای مسدودسازی یا انتخاب گروه بر اساس دستگاه، درخواست باید مستقیم به شنود هسته برسد.</p></details>

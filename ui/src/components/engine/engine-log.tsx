@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { LazyLog } from '@melloware/react-logviewer';
+import { Button } from '@/components/ui/button';
 
 type Event = { timestamp: number; kind: string; upstream: number; reason: string };
 
@@ -22,10 +23,10 @@ export function EngineLog({ events, paused, busy, onPause, onRefresh, onClear }:
     <div className="dw-console-controls">
       <div className="dw-console-selects"><span className="dw-engine-log-source">رویدادهای هسته · حافظهٔ محدود</span></div>
       <div className="dw-console-actions">
-        <button type="button" onClick={onPause}>{paused ? 'ادامه' : 'توقف'}</button>
-        <button type="button" onClick={onRefresh}>تازه‌سازی</button>
-        <button type="button" disabled={busy || events.length === 0} onClick={onClear}>پاک‌سازی</button>
-        <button type="button" disabled={events.length === 0} onClick={() => { void navigator.clipboard.writeText(text); }}>کپی</button>
+        <Button onClick={onPause}>{paused ? 'ادامه' : 'توقف'}</Button>
+        <Button onClick={onRefresh}>تازه‌سازی</Button>
+        <Button variant="destructive" disabled={busy || events.length === 0} onClick={onClear}>پاک‌سازی</Button>
+        <Button disabled={events.length === 0} onClick={() => { void navigator.clipboard.writeText(text); }}>کپی</Button>
       </div>
     </div>
     <div className="dw-log-output" dir="ltr">

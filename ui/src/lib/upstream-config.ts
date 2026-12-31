@@ -16,6 +16,10 @@ export const presets = [
   { id: 'google', name: 'Google Public DNS', ips: ['8.8.8.8', '8.8.4.4'], doh: 'dns.google', dot: 'dns.google' },
   { id: 'quad9', name: 'Quad9', ips: ['9.9.9.9', '149.112.112.112'], doh: 'dns.quad9.net', dot: 'dns.quad9.net' },
   { id: 'adguard', name: 'AdGuard DNS', ips: ['94.140.14.14', '94.140.15.15'], doh: 'dns.adguard-dns.com', dot: 'dns.adguard-dns.com' },
+  { id: 'cloudflare-security', name: 'Cloudflare Security', ips: ['1.1.1.2', '1.0.0.2'], doh: 'security.cloudflare-dns.com', dot: 'security.cloudflare-dns.com' },
+  { id: 'cloudflare-family', name: 'Cloudflare Family', ips: ['1.1.1.3', '1.0.0.3'], doh: 'family.cloudflare-dns.com', dot: 'family.cloudflare-dns.com' },
+  { id: 'quad9-unfiltered', name: 'Quad9 Unfiltered', ips: ['9.9.9.10', '149.112.112.10'], doh: 'dns10.quad9.net', dot: 'dns10.quad9.net' },
+  { id: 'adguard-family', name: 'AdGuard Family', ips: ['94.140.14.15', '94.140.15.16'], doh: 'family.adguard-dns.com', dot: 'family.adguard-dns.com' },
 ] as const;
 
 export function isProtocol(value: string): value is Protocol {
@@ -83,6 +87,16 @@ export function resolverEndpoint(protocol: Protocol, input: { ip: string; port: 
   return { endpoint: `${host}${path}=${address}` } as const;
 }
 
+export function parseHttpsResolverUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+        !hostName(url.hostname) || url.pathname.includes('=')) return;
+    return { host: url.hostname, path: url.pathname === '/' ? '/dns-query' : url.pathname, port: url.port || '443' };
+  } catch {
+    return;
+  }
+}
 export function decodeEndpoint(protocol: Protocol, endpoint: string) {
   const split = transports[protocol].encrypted ? endpoint.indexOf('=') : -1;
   const identity = split < 0 ? '' : endpoint.slice(0, split);

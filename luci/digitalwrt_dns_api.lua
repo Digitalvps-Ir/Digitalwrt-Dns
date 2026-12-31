@@ -11,7 +11,6 @@ local lock_path = "/var/run/digitalwrt-dns-config-save.lock"
 
 local routes = {
     status = "/v1/status",
-    metrics = "/v1/metrics",
     upstreams = "/v1/upstreams",
     queries = "/v1/queries",
     domains = "/v1/top/domains",
@@ -22,11 +21,11 @@ local routes = {
     audit = "/v1/audit",
 }
 
-local function respond(code, reason, body)
+local function respond(code, reason, body, content_type)
     http.status(code, reason)
     http.header("Cache-Control", "no-store")
     http.header("X-Content-Type-Options", "nosniff")
-    http.prepare_content("application/json")
+    http.prepare_content(content_type or "application/json")
     http.write(body)
 end
 
@@ -227,7 +226,90 @@ local function log_clear()
     return respond(200, "OK", json.stringify({ cleared = result.cleared }))
 end
 
+local function metrics_body()
+    local socket = require("nixio").socket("inet", "stream")
+    if not socket then return nil end
+    local function finish(value)
+        socket:close()
+        return value
+    end
+    if not socket:setsockopt("socket", "rcvtimeo", 1)
+        or not socket:setsockopt("socket", "sndtimeo", 1)
+        or not socket:connect("127.0.0.1", 16081) then
+        return finish(nil)
+    end
+    local request = "GET /v1/metrics HTTP/1.0\r\n\r\n"
+    if socket:send(request) ~= #request then return finish(nil) end
+
+    local buffer, start, length = "", nil, nil
+    while #buffer <= 8192 do
+        if start then
+            if #buffer - start + 1 >= length then
+                return finish(buffer:sub(start, start + length - 1))
+            end
+        else
+            local boundary, next_byte = buffer:find("\r\n\r\n", 1, true)
+            if boundary then
+                local header = buffer:sub(1, boundary - 1)
+                length = tonumber(header:lower():match("\r\ncontent%-length:%s*(%d+)"))
+                if not header:match("^HTTP/1%.[01] 200 ")
+                    or not length or length < 1 or length > 4096 then
+                    return finish(nil)
+                end
+                start = next_byte + 1
+            elseif #buffer > 2048 then
+                return finish(nil)
+            end
+        end
+        if not start or #buffer - start + 1 < length then
+            local chunk = socket:recv(2048)
+            if not chunk or chunk == "" then return finish(nil) end
+            buffer = buffer .. chunk
+        end
+    end
+    return finish(nil)
+end
+
+local function metrics_read(export)
+    if http.getenv("REQUEST_METHOD") ~= "GET" then
+        return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')
+    end
+    local body = metrics_body()
+    if not body then
+        return respond(503, "Service Unavailable", '{"error":"engine_offline"}')
+    end
+    if not export then return respond(200, "OK", body) end
+
+    local result = json.parse(body)
+    if type(result) ~= "table" then
+        return respond(503, "Service Unavailable", '{"error":"engine_offline"}')
+    end
+    local lines = {}
+    local function add(name, value, kind)
+        if type(value) == "number" and value >= 0 and value < math.huge then
+            lines[#lines + 1] = "# TYPE digitalwrt_dns_" .. name .. " " .. kind
+            lines[#lines + 1] = "digitalwrt_dns_" .. name .. " " .. string.format("%.0f", value)
+        end
+    end
+    add("queries_total", result.queries, "counter")
+    add("completed_total", result.completed, "counter")
+    add("cache_hits_total", result.cache_hits, "counter")
+    add("failures_total", result.failures, "counter")
+    add("blocked_total", result.blocked, "counter")
+    add("average_duration_microseconds", result.average_duration_us, "gauge")
+    local windows = result.request_windows
+    if type(windows) == "table" and (windows.sampled_seconds or 0) > 0 then
+        add("requests_last_second", windows.last_second, "gauge")
+        add("requests_last_minute", windows.last_minute, "gauge")
+        add("requests_last_hour", windows.last_hour, "gauge")
+        add("requests_last_day", windows.last_day, "gauge")
+    end
+    http.header("Content-Disposition", 'attachment; filename="digitalwrt-dns.prom"')
+    return respond(200, "OK", table.concat(lines, "\n") .. "\n", "text/plain; version=0.0.4; charset=utf-8")
+end
 function read(kind)
+    if kind == 'metrics' then return metrics_read(false) end
+    if kind == 'metrics-export' then return metrics_read(true) end
     if kind == "dns-check" then
         if http.getenv("REQUEST_METHOD") ~= "GET" then
             return respond(405, "Method Not Allowed", '{"error":"method_not_allowed"}')

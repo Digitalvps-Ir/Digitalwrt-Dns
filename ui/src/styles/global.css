@@ -495,3 +495,56 @@ html[class*="dark"] .dw-history-bar:hover i, html[class*="dark"] .dw-history-bar
   .dw-upstream-manager :is(input, select, button) { min-height: 44px; }
   .dw-upstream-manager :is(input, select) { font-size: 16px; }
 }
+
+.dw-overview-metrics .dw-request-traffic > dd { position: relative; }
+.dw-request-now { display: block; width: fit-content; }
+.dw-request-sparkline { position: absolute; inset-block-start: 2px; inset-inline-end: 0; width: 52%; height: 25px; opacity: .73; }
+.dw-request-ranges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 8px 0 0; padding-block-start: 8px; border-block-start: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 22%, transparent); }
+.dw-request-ranges > div { min-width: 0; }
+.dw-request-ranges dt { font-size: 10px; white-space: normal; opacity: .88; }
+.dw-request-ranges dd { margin: 2px 0 0; width: fit-content; font-size: 14px; line-height: 1.25; }
+.dw-request-coverage { display: block; font-size: 10px; font-weight: 500; margin-block-start: 6px; opacity: .8; }
+@media (max-width: 600px) { .dw-overview-metrics .dw-request-traffic { grid-column: 1 / -1; } }
+
+.dw-shad-button {
+  min-height: 38px; border: 1px solid var(--mui-palette-divider); border-radius: 8px; padding: 6px 12px;
+  background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary);
+  font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap;
+}
+.dw-shad-button[data-variant="default"] { background: #286343; border-color: #286343; color: white; }
+.dw-shad-button[data-variant="destructive"] { color: var(--mui-palette-error-main, #c73b42); }
+.dw-shad-button:disabled { opacity: .46; cursor: default; }
+.dw-shad-button:not(:disabled):hover { border-color: #469563; }
+.dw-shad-button:focus-visible, .dw-data-controls :is(input, select):focus-visible, .dw-data-pagination select:focus-visible { outline: 2px solid #469563; outline-offset: 2px; }
+.dw-data-panel [data-slot="card-header"] { padding-block-end: 10px; border-block-end: 1px solid var(--mui-palette-divider); }
+.dw-data-controls, .dw-settings-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }
+.dw-data-controls > input { flex: 1 1 160px; }
+.dw-data-controls :is(input, select), .dw-data-pagination select {
+  min-width: 0; min-height: 38px; max-width: 100%; padding: 7px 10px; border: 1px solid var(--mui-palette-divider);
+  border-radius: 8px; background: var(--mui-palette-background-paper); color: var(--mui-palette-text-primary);
+  font: inherit; font-size: 13px;
+}
+.dw-data-controls select, .dw-data-pagination select { padding-inline-end: 29px; }
+.dw-data-controls .dw-native-select { flex: 0 1 auto; }
+.dw-data-table { border: 1px solid var(--mui-palette-divider); border-radius: 10px; }
+.dw-data-table table { font-size: 13px; font-variant-numeric: tabular-nums; }
+.dw-data-table tr:last-child td { border-block-end: 0; }
+.dw-data-table tbody tr:hover { background: var(--mui-palette-action-hover); }
+.dw-data-table td:first-child bdi { text-overflow: ellipsis; overflow: hidden; }
+.dw-data-empty { padding: 18px 10px; margin: 0; color: var(--mui-palette-text-secondary); }
+.dw-data-pagination, .dw-data-pagination > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dw-data-pagination { justify-content: space-between; margin-block-start: 12px; font-size: 13px; }
+.dw-upstream-observed bdi { min-width: 0; overflow-wrap: anywhere; }
+.dw-upstream-observed dl { display: flex; gap: 16px; margin: 0; }
+.dw-upstream-observed dl > div { display: grid; gap: 2px; font-size: 12px; }
+.dw-upstream-observed dl dd { margin: 0; font-weight: 700; }
+.dw-settings-file-status { margin-block: 0 12px; color: var(--mui-palette-text-secondary); font-size: 12px; }
+@media (max-width: 600px) {
+  .dw-data-controls > input { flex-basis: 100%; }
+  .dw-shad-button, .dw-data-controls :is(input, select), .dw-data-pagination select { min-height: 44px; }
+  .dw-data-table { border: 0; border-radius: 0; }
+}
+
+.dw-upstream-url { grid-column: 1 / -1; }
+.dw-upstream-url > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.dw-upstream-url input { flex: 1 1 200px; }

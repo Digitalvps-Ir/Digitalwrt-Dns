@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
-  decodeEndpoint, editResolvers, encodeResolver, isProtocol, presets, readResolvers,
+  decodeEndpoint, editResolvers, encodeResolver, isProtocol, parseHttpsResolverUrl, presets, readResolvers,
   resolverEndpoint, resolverIdentity, transports, validGroup,
   type Protocol, type Resolver, type ResolverLine,
 } from '@/lib/upstream-config';
@@ -33,6 +33,7 @@ export function UpstreamSettings({ config, onChange, disabled }: {
   const [input, setInput] = React.useState<Input>(emptyInput);
   const [editing, setEditing] = React.useState<ResolverLine | null>(null);
   const [formOpen, setFormOpen] = React.useState(false);
+  const [urlDraft, setUrlDraft] = React.useState('');
   const [status, setStatus] = React.useState('');
   const [error, setError] = React.useState('');
   const transport = transports[input.protocol];
@@ -63,6 +64,7 @@ export function UpstreamSettings({ config, onChange, disabled }: {
     setEditing(row ?? null);
     setInput(row ? { ...decodeEndpoint(row.protocol, row.endpoint), protocol: row.protocol, group: row.group } : emptyInput);
     setError('');
+    setUrlDraft('');
     setFormOpen(true);
   }
 
@@ -159,6 +161,18 @@ export function UpstreamSettings({ config, onChange, disabled }: {
             <label><span>{label('پورت سرور', 'Server port')}</span>
               <input dir="ltr" inputMode="numeric" value={input.port} onChange={event => setInput({ ...input, port: event.target.value })} placeholder={transport.port} />
             </label>
+              {transport.http && <label className="dw-upstream-url"><span>{label('نشانی کامل DoH', 'Full DoH URL')}</span>
+                <div><input dir="ltr" spellCheck={false} value={urlDraft} onChange={event => setUrlDraft(event.target.value)} placeholder="https://dns.example.net/dns-query" />
+                  <button type="button" disabled={!urlDraft.trim()} onClick={() => {
+                    const parsed = parseHttpsResolverUrl(urlDraft);
+                    if (!parsed) {
+                      setError(label('نشانی HTTPS را بدون نام کاربری، رمز، query یا fragment وارد کنید', 'Enter an HTTPS URL without user info, a query or a fragment'));
+                      return;
+                    }
+                    setError('');
+                    setInput({ ...input, ...parsed });
+                  }}>{label('پر کردن فیلدها', 'Fill fields')}</button></div>
+              </label>}
             {transport.encrypted && <label><span>{label('نام سرور TLS', 'TLS hostname')}</span>
               <input dir="ltr" spellCheck={false} value={input.host} onChange={event => setInput({ ...input, host: event.target.value })} placeholder="dns.example.net" />
             </label>}

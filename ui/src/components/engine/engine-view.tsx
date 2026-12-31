@@ -5,6 +5,8 @@ import { latinDigitLocale } from '@/lib/latin-digit-locale';
 import { EngineLog } from './engine-log';
 import { EngineSettings } from './engine-settings';
 import { EngineTerminal } from './engine-terminal';
+import { RequestTraffic } from './request-traffic';
+import { ClientExplorer, QueryExplorer, UpstreamOverview, type Leader, type Query, type Upstream } from './engine-observability';
 
 const apiBase = '/cgi-bin/luci/admin/services/digitalwrt-dns-api/';
 const number = new Intl.NumberFormat(latinDigitLocale('fa-IR'));
@@ -12,9 +14,6 @@ const number = new Intl.NumberFormat(latinDigitLocale('fa-IR'));
 type Tab = 'dashboard' | 'query-log' | 'upstream-servers' | 'clients' | 'log' | 'term' | 'settings';
 type Status = { version: string; uptime_seconds: number; queries: number; cache_hits: number; failures: number; cache_entries: number };
 type Metrics = { queries: number; completed: number; cache_hits: number; blocked: number; failures: number; average_duration_us: number; cache_hit_rate_basis_points: number };
-type Upstream = { transport: string; address: string; group?: string; attempts: number; successes: number; failures: number; last_error: string; cooldown_ms: number };
-type Query = { timestamp: number; client: string; domain: string; qtype: number | string; rcode: number; duration_us: number };
-type Leader = { domain?: string; client?: string; queries: number; error: number };
 type Bucket = { period: string; queries: number };
 type Event = { timestamp: number; kind: string; upstream: number; reason: string };
 type AuditEntry = { timestamp: number; client: string; group: string; domain: string | null; qtype: number | null; rcode: number; duration_us: number };
@@ -30,15 +29,6 @@ async function read<T>(kind: string): Promise<T> {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json() as Promise<T>;
 }
-
-const upstreamErrors: Record<string, string> = {
-  timeout: 'مهلت پاسخ تمام شد',
-  connection_closed: 'اتصال پیش از دریافت پاسخ بسته شد',
-  refused: 'اتصال از مقصد رد شد',
-  invalid_response: 'پاسخ دریافتی معتبر نبود',
-  network: 'ارتباط شبکه برقرار نشد',
-  servfail: 'بالادستی SERVFAIL برگرداند',
-};
 
 const dnsCheckErrors: Record<string, string> = {
   engine_offline: 'رابط کنترل هسته پاسخ نداد',
@@ -89,17 +79,6 @@ function bucketLabel(period: string, unit: 'hour' | 'day'): string {
     : { year: 'numeric', month: '2-digit', day: '2-digit' });
 }
 
-function queryType(value: number | string): string {
-  const names: Record<string, string> = { '1': 'A', '2': 'NS', '5': 'CNAME', '6': 'SOA', '12': 'PTR', '15': 'MX', '16': 'TXT', '28': 'AAAA', '33': 'SRV', '64': 'SVCB', '65': 'HTTPS' };
-  return names[String(value)] || String(value);
-}
-
-function Sparkline({ values }: { values: number[] }): React.JSX.Element {
-  const maximum = Math.max(1, ...values);
-  const points = values.map((value, index) => `${(index / 47 * 100).toFixed(2)},${(31 - value / maximum * 28).toFixed(2)}`).join(' ');
-  return <svg className="dw-live-chart" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 32 H100" className="dw-live-chart-baseline" /><polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.7" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-
 function AuditPanel({ audit }: { audit?: Audit }): React.JSX.Element {
   const [visible, setVisible] = React.useState(false);
   return <section className="dw-engine-panel">
@@ -125,8 +104,6 @@ function AuditPanel({ audit }: { audit?: Audit }): React.JSX.Element {
 export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
   const [snapshot, setSnapshot] = React.useState<Snapshot>({});
   const [error, setError] = React.useState('');
-  const [filter, setFilter] = React.useState('');
-  const [queryPage, setQueryPage] = React.useState(0);
   const [paused, setPaused] = React.useState(false);
   const [token, setToken] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -135,9 +112,6 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
   const [configError, setConfigError] = React.useState(false);
   const hasEditor = tab === 'dashboard' || tab === 'settings';
   const [baseConfig, setBaseConfig] = React.useState<string>();
-  const [qps, setQps] = React.useState(0);
-  const [samples, setSamples] = React.useState<number[]>(() => Array(48).fill(0) as number[]);
-  const lastQueryRef = React.useRef<{ count: number; time: number } | null>(null);
 
   React.useEffect(() => {
     function onMessage(event: MessageEvent): void {
@@ -180,21 +154,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
       if (result.status !== 'fulfilled') continue;
       const data = result.value;
       switch (kinds[index]) {
-        case 'status': {
-          next.status = data as Status;
-          if (tab === 'dashboard') {
-            const count = Number(data.queries || 0);
-            const time = Date.now();
-            const previous = lastQueryRef.current;
-            if (previous && time > previous.time && count >= previous.count) {
-              const rate = (count - previous.count) * 1000 / (time - previous.time);
-              setQps(rate);
-              setSamples(values => [...values.slice(1), rate]);
-            }
-            lastQueryRef.current = { count, time };
-          }
-          break;
-        }
+        case 'status': { next.status = data as Status; break; }
         case 'metrics': { next.metrics = data as Metrics; break; }
         case 'domains': { next.domains = (data.domains || []) as Leader[]; break; }
         case 'clients': { next.clients = (data.clients || []) as Leader[]; break; }
@@ -251,12 +211,6 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
 
   const metrics = snapshot.metrics;
   const status = snapshot.status;
-  const filtered = (snapshot.queries || []).filter(item => `${item.domain} ${item.client} ${item.qtype}`.toLowerCase().includes(filter.toLowerCase()));
-  const pageSize = 10;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(queryPage, pageCount - 1);
-  const visibleQueries = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
-
   const editor = config === undefined ? (
     <section id="dns-management" className="dw-engine-panel dw-settings-panel" aria-labelledby="dns-settings-title">
       <h2 id="dns-settings-title">مدیریت DNS</h2>
@@ -287,12 +241,12 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
         <dl className="dw-overview-metrics">
           <div data-tone="green"><dt>کل درخواست‌ها</dt><dd>{status ? number.format(status.queries) : '—'}</dd></div>
           <div data-tone="amber"><dt>درخواست مسدود</dt><dd>{metrics ? number.format(metrics.blocked) : '—'}</dd></div>
-          <div data-tone="blue"><dt>درخواست در ثانیه</dt><dd>{status ? qps.toFixed(1) : '—'}</dd><Sparkline values={samples} /></div>
+          <RequestTraffic />
           <div data-tone="violet"><dt>نرخ پاسخ از کش</dt><dd>{metrics ? ((metrics.cache_hit_rate_basis_points || 0) / 100).toFixed(1) + '%' : '—'}</dd></div>
           <div data-tone="teal"><dt>ورودی‌های کش</dt><dd>{status ? number.format(status.cache_entries) : '—'}</dd></div>
           <div data-tone="rose"><dt>میانگین زمان پاسخ</dt><dd>{metrics ? number.format(Math.round(metrics.average_duration_us / 1000)) : '—'} {metrics ? <small>ms</small> : null}</dd></div>
         </dl>
-        {status ? <p className="dw-overview-note">خطا از آخرین راه‌اندازی <strong>{number.format(status.failures)}</strong></p> : null}
+        <div className="dw-overview-note dw-data-controls">{status && <span>خطا از آخرین راه‌اندازی <strong>{number.format(status.failures)}</strong></span>}<a href={apiBase + 'metrics-export'} download>دریافت آمار Prometheus</a></div>
       </section>
       {editor}
       <div className="dw-engine-grid">
@@ -302,9 +256,9 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
         <section className="dw-engine-panel"><h2>روزهای اخیر</h2><div className="dw-engine-bars">{(snapshot.daily || []).slice(-24).map(item => <span key={item.period} role="img" aria-label={`${bucketLabel(item.period, 'day')}: ${number.format(item.queries)} درخواست`} title={`${bucketLabel(item.period, 'day')}: ${number.format(item.queries)} درخواست`} style={{ height: `${Math.max(3, item.queries / Math.max(1, ...(snapshot.daily || []).map(x => x.queries)) * 100)}%` }} />)}</div></section>
       </div>
     </div> : null}
-    {tab === 'query-log' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>گزارش درخواست‌ها</h1><span>{number.format(filtered.length)} ردیف از حافظهٔ محدود هسته</span></div><div className="dw-engine-toolbar"><input aria-label="جست‌وجوی درخواست" placeholder="دامنه، کلاینت یا نوع درخواست" value={filter} onChange={event => { setFilter(event.target.value); setQueryPage(0); }} /><button type="button" onClick={() => void refresh()}>تازه‌سازی</button></div><div className="dw-engine-table-scroll"><table><thead><tr><th>دامنه</th><th>نوع</th><th>کلاینت</th><th>زمان</th><th>پاسخ</th></tr></thead><tbody>{visibleQueries.map((item, index) => <tr key={`${item.timestamp}-${item.domain}-${item.client}-${currentPage * pageSize + index}`}><td data-label="دامنه" dir="ltr">{item.domain}</td><td data-label="نوع" dir="ltr">{queryType(item.qtype)}</td><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="زمان" dir="ltr">{clock(item.timestamp)}</td><td data-label="پاسخ" dir="ltr">{number.format(Math.round(item.duration_us / 1000))} ms</td></tr>)}</tbody></table></div><div className="dw-engine-pagination"><span>{number.format(filtered.length > 0 ? currentPage * pageSize + 1 : 0)}–{number.format(Math.min(filtered.length, (currentPage + 1) * pageSize))} / {number.format(filtered.length)}</span><div><button type="button" disabled={currentPage === 0} onClick={() => setQueryPage(currentPage - 1)}>قبلی</button><button type="button" disabled={currentPage >= pageCount - 1} onClick={() => setQueryPage(currentPage + 1)}>بعدی</button></div></div></section> : null}
-    {tab === 'upstream-servers' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>سرورهای بالادستی</h1><span>{number.format(snapshot.upstreams?.length || 0)} سرور</span></div><div className="dw-engine-grid">{(snapshot.upstreams || []).map((item, index) => <article className="dw-engine-upstream" key={`${item.transport}-${item.address}-${index}`}><div><bdi dir="ltr">{item.address}</bdi><span data-health={item.attempts === 0 ? 'unknown' : item.last_error && item.last_error !== 'none' ? 'error' : 'healthy'}>{item.attempts === 0 ? 'آزمایش‌نشده' : item.last_error && item.last_error !== 'none' ? 'دارای خطا' : 'پاسخ‌گو'}</span></div><small>{item.transport} · {item.group || 'default'} · موفق {number.format(item.successes)} · خطا {number.format(item.failures)}</small>{item.last_error && item.last_error !== 'none' ? <small>آخرین خطا · {upstreamErrors[item.last_error] || <bdi dir="ltr">{item.last_error}</bdi>}{item.cooldown_ms > 0 ? <> · تلاش دوباره بعد از {number.format(Math.ceil(item.cooldown_ms / 1000))} ثانیه</> : null}</small> : null}</article>)}</div></section> : null}
-    {tab === 'clients' ? <section className="dw-engine-panel"><div className="dw-engine-panel-head"><h1>کلاینت‌ها</h1><span>شمار تقریبی درخواست‌ها</span></div>{(snapshot.clients || []).some(item => item.client === '127.0.0.1') ? <p className="dw-engine-context">درخواست‌های عبوری از dnsmasq با نشانی خود مودم دیده می‌شوند؛ نشانی دستگاه اصلی به این هسته منتقل نمی‌شود.</p> : null}<div className="dw-engine-table-scroll"><table><thead><tr><th>کلاینت</th><th>درخواست‌ها</th><th>خطای برآورد</th></tr></thead><tbody>{(snapshot.clients || []).map(item => <tr key={item.client}><td data-label="کلاینت" dir="ltr">{item.client}</td><td data-label="درخواست‌ها">{number.format(item.queries)}</td><td data-label="خطای برآورد">{number.format(item.error)}</td></tr>)}</tbody></table></div></section> : null}
+    {tab === 'query-log' ? <QueryExplorer rows={snapshot.queries} onRefresh={() => void refresh()} /> : null}
+    {tab === 'upstream-servers' ? <UpstreamOverview rows={snapshot.upstreams} onRefresh={() => void refresh()} /> : null}
+    {tab === 'clients' ? <ClientExplorer rows={snapshot.clients} /> : null}
     {tab === 'log' ? <><EngineLog events={snapshot.events || []} paused={paused} busy={busy || !token} onPause={() => setPaused(!paused)} onRefresh={() => void refresh()} onClear={() => void operate('log-clear')} /><AuditPanel audit={snapshot.audit} /></> : null}
     {tab === 'term' ? <EngineTerminal /> : null}
     {tab === 'settings' ? editor : null}
