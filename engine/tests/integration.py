@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Local UDP/TCP upstream fixture; no public DNS or router changes."""
+import select
 import socket
 import struct
 import subprocess
@@ -371,6 +372,111 @@ def run_multiple_listeners(command: list[str]) -> None:
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
     assert duplicate.returncode != 0, 'duplicate listener was accepted'
     print('PASS: independent UDP/TCP answers on primary and extra listeners')
+
+
+def run_listener_profiles(command: list[str]) -> None:
+    primary, office, pinned_default, unavailable = (free_port() for _ in range(4))
+    default_upstream, office_upstream, failed_upstream = (free_port() for _ in range(3))
+    stop = threading.Event()
+    counts = {default_upstream: 0, office_upstream: 0, failed_upstream: 0}
+    ready = threading.Event()
+
+    def reply(port, request):
+        counts[port] += 1
+        if port == failed_upstream:
+            return request[:2] + struct.pack('!HHHHH', 0x8182, 1, 0, 0, 0) + request[12:]
+        return response(request)[:-1] + bytes([17 if port == office_upstream else 1])
+
+    def serve():
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            endpoints = {}
+            for port in counts:
+                for kind in (socket.SOCK_DGRAM, socket.SOCK_STREAM):
+                    sock = stack.enter_context(socket.socket(socket.AF_INET, kind))
+                    sock.bind(('127.0.0.1', port))
+                    if kind == socket.SOCK_STREAM:
+                        sock.listen()
+                    endpoints[sock] = (port, kind)
+            ready.set()
+            while not stop.is_set():
+                for sock in select.select(endpoints, [], [], 0.1)[0]:
+                    port, kind = endpoints[sock]
+                    if kind == socket.SOCK_DGRAM:
+                        request, peer = sock.recvfrom(4096)
+                        sock.sendto(reply(port, request), peer)
+                    else:
+                        client, _ = sock.accept()
+                        with client, client.makefile('rb') as request:
+                            client.settimeout(1)
+                            size = struct.unpack('!H', request.read(2))[0]
+                            answer = reply(port, request.read(size))
+                            client.sendall(struct.pack('!H', len(answer)) + answer)
+
+    def udp(port, name, peer='127.0.0.1'):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.bind((peer, 0))
+            client.settimeout(2)
+            client.sendto(query(0x7300, name), ('127.0.0.1', port))
+            return client.recv(4096)
+
+    def tcp(port, name):
+        with socket.create_connection(('127.0.0.1', port), timeout=2) as client:
+            request = query(0x7301, name)
+            client.sendall(struct.pack('!H', len(request)) + request)
+            with client.makefile('rb') as reply:
+                return reply.read(struct.unpack('!H', reply.read(2))[0])
+
+    worker = threading.Thread(target=serve, daemon=True)
+    args = [
+        '--listen', f'127.0.0.1:{primary}',
+        '--listen-profile', f'127.0.0.1:{office},office',
+        '--listen-profile', f'127.0.0.1:{pinned_default},default',
+        '--listen-profile', f'127.0.0.1:{unavailable},unavailable',
+        '--upstream', f'127.0.0.1:{default_upstream}',
+        '--group-upstream', f'office,udp,127.0.0.1:{office_upstream}',
+        '--group-upstream', f'unavailable,udp,127.0.0.1:{failed_upstream}',
+        '--client-group', '127.0.0.2/32=office',
+        '--domain-group', '.policy.example=unavailable',
+        '--client-block', '127.0.0.2=.deny.example',
+        '--address', 'local.example=192.0.2.19',
+        '--retry-servfail', 'yes',
+        '--timeout-ms', '500',
+    ]
+    for more, expected in [
+        (['--listen-profile', f'127.0.0.1:{free_port()},missing'], 'unknown upstream group'),
+        (['--listen-extra', f'127.0.0.1:{office}'], 'duplicate DNS listener address'),
+        (['--listen-profile', '127.0.0.1:0,office'], 'invalid listener profile address'),
+    ]:
+        result = subprocess.run(command + ['--check-config'] + args + more,
+                                capture_output=True, text=True, timeout=4)
+        assert result.returncode and expected in result.stderr, result.stderr
+
+    worker.start()
+    assert ready.wait(2), 'test upstreams failed to bind'
+    process = subprocess.Popen(command + args, stderr=subprocess.PIPE)
+    try:
+        assert b'listening' in process.stderr.readline()
+        assert udp(primary, 'shared.example')[-4:] == b'\xc0\x00\x02\x01'
+        assert udp(office, 'shared.example')[-4:] == b'\xc0\x00\x02\x11'
+        assert tcp(office, 'shared.example')[-4:] == b'\xc0\x00\x02\x11'
+        assert tcp(primary, 'shared.example')[-4:] == b'\xc0\x00\x02\x01'
+        assert counts[default_upstream] == 1, 'profile contaminated or bypassed the primary cache'
+        assert udp(pinned_default, 'shared.example', '127.0.0.2')[-1] == 1
+        assert tcp(pinned_default, 'shared.example')[-1] == 1
+        assert counts[default_upstream] == 3, 'pinned default must bypass the shared cache'
+        assert udp(primary, 'test.policy.example')[3] & 15 == 2
+        assert udp(office, 'test.policy.example')[-4:] == b'\xc0\x00\x02\x11'
+        assert tcp(unavailable, 'shared.example')[3] & 15 == 2
+        assert counts[default_upstream] == 3 and counts[failed_upstream] == 2, 'profile fell back to the default group'
+        assert udp(office, 'blocked.deny.example', '127.0.0.2')[3] & 15 == 3
+        assert tcp(office, 'local.example')[-4:] == b'\xc0\x00\x02\x13'
+    finally:
+        process.terminate()
+        process.wait(timeout=2)
+        stop.set()
+        worker.join(timeout=1)
+    print('PASS: listener profiles pin UDP/TCP routing, isolate the cache, and preserve local policy')
 
 
 def run_config_file(command: list[str]) -> None:
@@ -769,6 +875,7 @@ if __name__ == '__main__':
     run_stale_fallback(sys.argv[1:])
     run_stale_refresh(sys.argv[1:])
     run_multiple_listeners(sys.argv[1:])
+    run_listener_profiles(sys.argv[1:])
     run_config_file(sys.argv[1:])
     run_control_api(sys.argv[1:])
     run_cache_flush(sys.argv[1:])

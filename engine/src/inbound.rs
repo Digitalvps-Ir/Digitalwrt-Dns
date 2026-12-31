@@ -111,8 +111,8 @@ impl Context {
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let started = Instant::now();
-            let reply = state.resolve(&query, true, peer.ip());
-            state.record_query(&query, &reply, peer, started);
+            let reply = state.resolve(&query, true, peer.ip(), None);
+            state.record_query(&query, &reply, peer, started, None);
             Bytes::from(reply)
         })
         .await

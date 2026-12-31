@@ -34,9 +34,15 @@ const MAX_PACKET: usize = 65_535;
 const MAX_CACHE_FILE: usize = 1_048_576;
 
 #[derive(Clone)]
+struct ListenerConfig {
+    address: SocketAddr,
+    group: Option<String>,
+}
+
+#[derive(Clone)]
 struct Config {
     listen: SocketAddr,
-    extra_listens: Vec<SocketAddr>,
+    extra_listens: Vec<ListenerConfig>,
     upstreams: Vec<Upstream>,
     upstream_groups: Vec<String>,
     routes: policy::Routes,
@@ -359,7 +365,7 @@ impl Config {
         }
         if config.inbound.listeners().any(|address| {
             address == config.listen
-                || config.extra_listens.contains(&address)
+                || config.has_extra_listener(address)
                 || config.control_listen == Some(address)
                 || config
                     .upstreams
@@ -371,6 +377,30 @@ impl Config {
         if !config.upstream_groups.iter().any(|name| name == "default") {
             return Err("configure at least one default upstream".into());
         }
+        for group in config
+            .extra_listens
+            .iter()
+            .filter_map(|listener| listener.group.as_ref())
+        {
+            if !config.upstream_groups.contains(group) {
+                return Err(format!(
+                    "listener profile references an unknown upstream group: {group}"
+                ));
+            }
+        }
+        if config
+            .extra_listens
+            .iter()
+            .enumerate()
+            .any(|(index, listener)| {
+                listener.address == config.listen
+                    || config.extra_listens[..index]
+                        .iter()
+                        .any(|previous| previous.address == listener.address)
+            })
+        {
+            return Err("duplicate DNS listener address".into());
+        }
         for group in config.routes.referenced_groups() {
             if !config.upstream_groups.iter().any(|name| name == group) {
                 return Err(format!(
@@ -380,12 +410,6 @@ impl Config {
         }
         if config.upstreams.len() > 64
             || config.extra_listens.len() > 7
-            || config.extra_listens.contains(&config.listen)
-            || config
-                .extra_listens
-                .iter()
-                .enumerate()
-                .any(|(index, address)| config.extra_listens[..index].contains(address))
             || !(1..=32).contains(&config.workers)
             || config.cache_entries > 16_384
             || config.query_log_entries > 4_096
@@ -394,12 +418,11 @@ impl Config {
             || config.timeout.as_millis() < 50
             || config.timeout.as_millis() > 30_000
             || config.upstreams.iter().any(|upstream| {
-                upstream.address() == config.listen
-                    || config.extra_listens.contains(&upstream.address())
+                upstream.address() == config.listen || config.has_extra_listener(upstream.address())
             })
             || config.proxy.is_some_and(|proxy| {
                 proxy.address() == config.listen
-                    || config.extra_listens.contains(&proxy.address())
+                    || config.has_extra_listener(proxy.address())
                     || config.control_listen == Some(proxy.address())
                     || config
                         .upstreams
@@ -416,7 +439,7 @@ impl Config {
             || config.control_listen.is_some_and(|control| {
                 !control.ip().is_loopback()
                     || control == config.listen
-                    || config.extra_listens.contains(&control)
+                    || config.has_extra_listener(control)
             })
             || !(1..=3_600).contains(&config.cache_checkpoint_seconds)
         {
@@ -426,6 +449,12 @@ impl Config {
             );
         }
         Ok(config)
+    }
+
+    fn has_extra_listener(&self, address: SocketAddr) -> bool {
+        self.extra_listens
+            .iter()
+            .any(|listener| listener.address == address)
     }
 
     fn load_file(&mut self, path: &Path) -> Result<(), String> {
@@ -462,9 +491,23 @@ impl Config {
     fn apply(&mut self, flag: &str, value: &str, base: &Path) -> Result<(), String> {
         match flag {
             "--listen" => self.listen = value.parse().map_err(|_| "invalid listen address")?,
-            "--listen-extra" => self
-                .extra_listens
-                .push(value.parse().map_err(|_| "invalid extra listen address")?),
+            "--listen-extra" => self.extra_listens.push(ListenerConfig {
+                address: value.parse().map_err(|_| "invalid extra listen address")?,
+                group: None,
+            }),
+            "--listen-profile" => {
+                let (address, group) = value
+                    .split_once(',')
+                    .ok_or("listener profile requires IP:port,group")?;
+                self.extra_listens.push(ListenerConfig {
+                    address: address
+                        .parse::<SocketAddr>()
+                        .ok()
+                        .filter(|address| address.port() != 0)
+                        .ok_or("invalid listener profile address")?,
+                    group: Some(policy::group_name(group)?),
+                });
+            }
             "--upstream" => self.upstreams.push(Upstream::Udp(
                 value.parse().map_err(|_| "invalid upstream address")?,
             )),
@@ -1299,7 +1342,14 @@ fn query_identity(query: &[u8]) -> Option<(String, u16)> {
 }
 
 impl State {
-    fn record_query(&self, query: &[u8], reply: &[u8], client: SocketAddr, started: Instant) {
+    fn record_query(
+        &self,
+        query: &[u8],
+        reply: &[u8],
+        client: SocketAddr,
+        started: Instant,
+        profile: Option<usize>,
+    ) {
         if let Some(writer) = &self.firewall {
             writer.observe(query, reply);
         }
@@ -1312,7 +1362,7 @@ impl State {
             audit.record(serde_json::json!({
                 "timestamp": SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
                 "client": client.ip().to_string(),
-                "group": self.config.routes.group(query, client.ip(), self.client_mac(client.ip())),
+                "group": self.query_group(query, client.ip(), self.client_mac(client.ip()), profile),
                 "domain": domain,
                 "qtype": wire::question_type(query),
                 "rcode": reply.get(3).copied().unwrap_or(2) & 15,
@@ -1389,13 +1439,19 @@ impl State {
         history.push_back(event);
     }
 
-    fn resolve(self: &Arc<Self>, query: &[u8], tcp: bool, peer: IpAddr) -> Vec<u8> {
+    fn resolve(
+        self: &Arc<Self>,
+        query: &[u8],
+        tcp: bool,
+        peer: IpAddr,
+        profile: Option<usize>,
+    ) -> Vec<u8> {
         self.queries.fetch_add(1, Ordering::Relaxed);
         let mac = self.client_mac(peer);
-        if let Some(reply) = self.resolve_fast(query, tcp, peer, mac) {
+        if let Some(reply) = self.resolve_fast(query, tcp, peer, mac, profile) {
             return reply;
         }
-        self.resolve_slow(query, tcp, peer, mac)
+        self.resolve_planned(query, tcp, peer, mac, profile, None)
     }
 
     fn client_mac(&self, peer: IpAddr) -> Option<neighbors::Mac> {
@@ -1408,6 +1464,7 @@ impl State {
         tcp: bool,
         peer: IpAddr,
         mac: Option<neighbors::Mac>,
+        profile: Option<usize>,
     ) -> Option<Vec<u8>> {
         if !wire::valid_query(query) || !wire::sanitize_query_options(query) {
             return Some(wire::ensure_opt(query, wire::error_reply(query, 1)));
@@ -1465,7 +1522,8 @@ impl State {
         }
         // The persisted cache belongs to the default group. Never share
         // split-horizon answers across client or domain routes.
-        if self.config.ecs.iter().any(Option::is_some)
+        if profile.is_some()
+            || self.config.ecs.iter().any(Option::is_some)
             || self.config.routes.group(query, peer, mac) != "default"
             || self.config.mdns.is_some() && mdns::is_local(query)
         {
@@ -1490,7 +1548,7 @@ impl State {
                             let state = Arc::clone(self);
                             let request = query.to_vec();
                             thread::spawn(move || {
-                                let _ = state.resolve_slow(&request, tcp, peer, mac);
+                                let _ = state.resolve_planned(&request, tcp, peer, mac, None, None);
                                 state.refreshing.lock().unwrap().remove(&key);
                             });
                         }
@@ -1513,19 +1571,28 @@ impl State {
         wire::ensure_opt(query, wire::address_reply(query, address))
     }
 
-    fn resolve_slow(
+    fn query_group(
         &self,
         query: &[u8],
-        tcp: bool,
         peer: IpAddr,
         mac: Option<neighbors::Mac>,
-    ) -> Vec<u8> {
-        self.resolve_planned(query, tcp, peer, mac, None)
+        profile: Option<usize>,
+    ) -> &str {
+        profile
+            .and_then(|index| self.config.extra_listens[index].group.as_deref())
+            .unwrap_or_else(|| self.config.routes.group(query, peer, mac))
     }
 
-    fn forward_plan(&self, query: &[u8], peer: IpAddr, mac: Option<neighbors::Mac>) -> ForwardPlan {
-        let name = self.config.routes.group(query, peer, mac);
-        let cacheable_route = name == "default" && self.config.ecs.iter().all(Option::is_none);
+    fn forward_plan(
+        &self,
+        query: &[u8],
+        peer: IpAddr,
+        mac: Option<neighbors::Mac>,
+        profile: Option<usize>,
+    ) -> ForwardPlan {
+        let name = self.query_group(query, peer, mac, profile);
+        let cacheable_route =
+            profile.is_none() && name == "default" && self.config.ecs.iter().all(Option::is_none);
         let group = &self.upstream_groups[name];
         let count = group.indices.len();
         let candidates = if count == 1 {
@@ -1561,11 +1628,12 @@ impl State {
         query: &[u8],
         peer: IpAddr,
         mac: Option<neighbors::Mac>,
+        profile: Option<usize>,
     ) -> Option<ForwardPlan> {
         if self.config.mdns.is_some() && mdns::is_local(query) {
             return None;
         }
-        let mut plan = self.forward_plan(query, peer, mac);
+        let mut plan = self.forward_plan(query, peer, mac, profile);
         if let Upstream::Udp(address) = self.config.upstreams[plan.candidates.as_slice()[0]] {
             // Queries that need an ECS rewrite take the ordinary worker path.
             if matches!(
@@ -1585,6 +1653,7 @@ impl State {
         tcp: bool,
         peer: IpAddr,
         mac: Option<neighbors::Mac>,
+        profile: Option<usize>,
         plan: Option<ForwardPlan>,
     ) -> Vec<u8> {
         if let Some((network, interface)) = self.config.mdns {
@@ -1606,7 +1675,7 @@ impl State {
             candidates,
             cacheable_route,
             mut pending,
-        } = plan.unwrap_or_else(|| self.forward_plan(query, peer, mac));
+        } = plan.unwrap_or_else(|| self.forward_plan(query, peer, mac, profile));
         let candidates = candidates.as_slice();
         let udp_limit = if tcp {
             usize::MAX
@@ -2104,12 +2173,14 @@ struct UdpJob {
     started: Instant,
     socket: Arc<UdpSocket>,
     plan: Option<Box<ForwardPlan>>,
+    profile: Option<usize>,
 }
 
 fn serve_udp(
     socket: Arc<UdpSocket>,
     state: Arc<State>,
     sender: mpsc::SyncSender<UdpJob>,
+    profile: Option<usize>,
 ) -> io::Result<()> {
     let mut buffer = [0; 4096];
     loop {
@@ -2117,8 +2188,8 @@ fn serve_udp(
         let started = Instant::now();
         state.queries.fetch_add(1, Ordering::Relaxed);
         let mac = state.client_mac(client.ip());
-        if let Some(reply) = state.resolve_fast(&buffer[..size], false, client.ip(), mac) {
-            state.record_query(&buffer[..size], &reply, client, started);
+        if let Some(reply) = state.resolve_fast(&buffer[..size], false, client.ip(), mac, profile) {
+            state.record_query(&buffer[..size], &reply, client, started, profile);
             let _ = socket.send_to(&reply, client);
             continue;
         }
@@ -2126,7 +2197,9 @@ fn serve_udp(
         let query = &buffer[..size];
         // Start an eligible upstream before waking its worker when capacity is available.
         let plan = if queued < state.config.workers {
-            state.start_udp(query, client.ip(), mac).map(Box::new)
+            state
+                .start_udp(query, client.ip(), mac, profile)
+                .map(Box::new)
         } else {
             None
         };
@@ -2137,13 +2210,14 @@ fn serve_udp(
             started,
             socket: Arc::clone(&socket),
             plan,
+            profile,
         };
         match sender.try_send(job) {
             Ok(()) => {}
             Err(mpsc::TrySendError::Full(_)) => {
                 state.udp_pending.fetch_sub(1, Ordering::Relaxed);
                 let reply = wire::ensure_opt(query, wire::error_reply(query, 2));
-                state.record_query(query, &reply, client, started);
+                state.record_query(query, &reply, client, started, profile);
                 let _ = socket.send_to(&reply, client);
             }
             Err(mpsc::TrySendError::Disconnected(_)) => {
@@ -2157,15 +2231,19 @@ fn serve_udp(
     }
 }
 
-fn tcp_workers(state: &Arc<State>) -> mpsc::SyncSender<TcpStream> {
-    let (sender, receiver) = mpsc::sync_channel::<TcpStream>(64);
+type TcpJob = (TcpStream, Option<usize>);
+
+fn tcp_workers(state: &Arc<State>) -> mpsc::SyncSender<TcpJob> {
+    let (sender, receiver) = mpsc::sync_channel::<TcpJob>(64);
     let receiver = Arc::new(Mutex::new(receiver));
     for _ in 0..state.config.workers {
         let state = Arc::clone(state);
         let receiver = Arc::clone(&receiver);
         thread::spawn(move || loop {
             let socket = receiver.lock().unwrap().recv();
-            let Ok(mut socket) = socket else { break };
+            let Ok((mut socket, profile)) = socket else {
+                break;
+            };
             let Ok(client) = socket.peer_addr() else {
                 continue;
             };
@@ -2185,8 +2263,8 @@ fn tcp_workers(state: &Arc<State>) -> mpsc::SyncSender<TcpStream> {
                     break;
                 }
                 let started = Instant::now();
-                let reply = state.resolve(&query, true, client.ip());
-                state.record_query(&query, &reply, client, started);
+                let reply = state.resolve(&query, true, client.ip(), profile);
+                state.record_query(&query, &reply, client, started, profile);
                 if socket
                     .write_all(&(reply.len() as u16).to_be_bytes())
                     .is_err()
@@ -2213,14 +2291,13 @@ fn main() -> io::Result<()> {
         println!("configuration valid");
         return Ok(());
     }
-    let listen_addresses = std::iter::once(config.listen)
-        .chain(config.extra_listens.iter().copied())
-        .collect::<Vec<_>>();
+    let primary = Arc::new(UdpSocket::bind(config.listen)?);
     let mut udp_sockets = Vec::new();
-    let mut tcp_listeners = Vec::new();
-    for address in listen_addresses {
-        udp_sockets.push(Arc::new(UdpSocket::bind(address)?));
-        tcp_listeners.push(TcpListener::bind(address)?);
+    let mut tcp_listeners = vec![(TcpListener::bind(config.listen)?, None)];
+    for (index, listener) in config.extra_listens.iter().enumerate() {
+        let profile = listener.group.as_ref().map(|_| index);
+        udp_sockets.push((Arc::new(UdpSocket::bind(listener.address)?), profile));
+        tcp_listeners.push((TcpListener::bind(listener.address)?, profile));
     }
     let control = config.control_listen.map(TcpListener::bind).transpose()?;
     let rules = RuleIndex::new(std::mem::take(&mut config.rules));
@@ -2335,7 +2412,7 @@ fn main() -> io::Result<()> {
     let _inbound = inbound_config
         .map(|config| inbound::start(&state.config.inbound, config, Arc::clone(&state)))
         .transpose()?;
-    for socket in &udp_sockets {
+    for socket in std::iter::once(&primary).chain(udp_sockets.iter().map(|(socket, _)| socket)) {
         eprintln!(
             "DigitalWRT DNS engine listening on {}",
             socket.local_addr()?
@@ -2395,40 +2472,46 @@ fn main() -> io::Result<()> {
                 started,
                 socket,
                 plan,
+                profile,
             }) = job
             else {
                 break;
             };
-            let reply =
-                state.resolve_planned(&query, false, client.ip(), mac, plan.map(|plan| *plan));
+            let reply = state.resolve_planned(
+                &query,
+                false,
+                client.ip(),
+                mac,
+                profile,
+                plan.map(|plan| *plan),
+            );
             let _ = socket.send_to(&reply, client);
-            state.record_query(&query, &reply, client, started);
+            state.record_query(&query, &reply, client, started, profile);
             state.udp_pending.fetch_sub(1, Ordering::Relaxed);
         });
     }
     let tcp_pool = Arc::new(OnceLock::new());
-    for listener in tcp_listeners {
+    for (listener, profile) in tcp_listeners {
         let tcp_pool = Arc::clone(&tcp_pool);
         let state = Arc::clone(&state);
         thread::spawn(move || {
             for socket in listener.incoming().flatten() {
                 // Start one shared pool when the first inbound TCP client arrives.
                 let sender = tcp_pool.get_or_init(|| tcp_workers(&state));
-                let _ = sender.try_send(socket);
+                let _ = sender.try_send((socket, profile));
             }
         });
     }
-    let primary = udp_sockets.remove(0);
-    for socket in udp_sockets {
+    for (socket, profile) in udp_sockets {
         let state = Arc::clone(&state);
         let sender = sender.clone();
         thread::spawn(move || {
-            if let Err(error) = serve_udp(socket, state, sender) {
+            if let Err(error) = serve_udp(socket, state, sender, profile) {
                 eprintln!("extra UDP listener stopped: {error}");
             }
         });
     }
-    serve_udp(primary, state, sender)
+    serve_udp(primary, state, sender, None)
 }
 
 #[cfg(test)]

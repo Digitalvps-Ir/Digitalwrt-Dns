@@ -10,6 +10,12 @@ but it is not a full replacement for the former dashboard API.
 - DNS over UDP and TCP on a primary listen address
 - Optional additional UDP/TCP listen addresses (`--listen-extra`), up to eight
   total, with responses sent from the socket that received each query
+- `listen-profile IP:port,group` (CLI: `--listen-profile`) uses an additional
+  UDP/TCP address to pin forwarded queries to an existing upstream group. For
+  example `listen-profile 127.0.0.1:6553,office` uses the `office` group. A profile
+  overrides domain/client group selection and bypasses the shared cache. Local
+  answers, block rules, IP filtering and mDNS still apply. The limit of seven
+  additional addresses is shared with `listen-extra`.
 - Bounded worker queues, configurable upstream failover and timeouts
 - Dedicated TCP upstreams (`--tcp-upstream IP:port`), independent of DNS-over-TCP client input
 - Optional unauthenticated SOCKS5 or HTTP CONNECT tunnel for TCP, DoT and DoH upstreams.
