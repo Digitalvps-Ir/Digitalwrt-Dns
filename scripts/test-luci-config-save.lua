@@ -160,4 +160,9 @@ response, method, failed_port, failure_kind, fail_rollback = {}, "POST", 6053, "
 candidate = base_config
 controller.read("config-save")
 assert(response.code == 503 and response.body:find("rollback_failed", 1, true))
+response, failed_port, fail_rollback = {}, nil, false
+candidate = base_config .. "txt-record fixture.test=v=spf1 -all\n" ..
+    "srv-record _sip._tcp.fixture.test=10,5,5060,sip.fixture.test\n"
+controller.read("config-save")
+assert(response.code == 200 and files[config_path] == candidate)
 print("luci-config-save: auth, validation, path verification, DNS failures and rollback passed")

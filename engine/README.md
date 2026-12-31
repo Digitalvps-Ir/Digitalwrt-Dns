@@ -28,7 +28,7 @@ but it is not a full replacement for the former dashboard API.
   stale-answer fallback after upstream failure (`--serve-stale-seconds 3600`);
   both disabled by default. Stale answers use a three-second reply TTL.
 - Indexed exact and suffix local address/block rules; first matching rule wins
-- Optional bounded hosts-file imports (IPv4, IPv6 and aliases) and exact local CNAME rules;
+- Optional bounded hosts-file imports, exact local CNAME, TXT and SRV records;
   these are local answers and do not implement per-client or upstream-group routing
 - Basic DNS packet validation, transaction and question matching, and
   UDP-truncation fallback to TCP upstream
@@ -178,7 +178,19 @@ python3 tests/proxy_integration.py /path/on/spacious/disk/release/digitalwrt-dns
 bash ../scripts/build-independent-engine-x28.sh /absolute/path/to/openwrt-sdk /path/on/spacious/disk/target
 ```
 
-For the tested X28 DU, use the [scoped stable upgrade guide](../docs/releases/v1.2.2-x28-du.md).
+For the tested X28 DU, use the [scoped stable upgrade guide](../docs/releases/v1.2.3-x28-du.md).
+
+### TXT and SRV records
+
+```text
+txt-record example.test=v=spf1 -all
+srv-record _sip._tcp.example.test=10,5,5060,sip.example.test
+srv-record _off._tcp.example.test=0,0,0,.
+```
+
+Owners are exact DNS names. TXT takes the text after the first equals sign and supports spaces and up to 1024 UTF-8 bytes per record. Long values are represented as consecutive character strings in the same record. SRV values are priority, weight, port and target. A target of `.` marks an unavailable service and stands alone. Answers use a 60-second TTL and support up to 16 records per owner and type, with up to 1024 records in the configuration.
+
+The resolver applies matching client blocks and existing block or CNAME rules before TXT and SRV. Local A and AAAA records can coexist at the same owner. Large answers that exceed a client's UDP limit are marked truncated and can be retrieved over TCP. [TXT record format](https://www.rfc-editor.org/rfc/rfc1035.html#section-3.3.14) and [SRV record format](https://www.rfc-editor.org/rfc/rfc2782.html)
 
 The audit log is optional. Supply an absolute `audit-file` path to enable it. The default cap is 256 KiB per file with one archive. Set `audit-file-limit-kib` between 16 and 1024 and `audit-archives` between 0 and 4. Archive counts take effect at the next rotation. A count of 0 retains only the active log. Audit files require private regular files, and archive names are reserved beside the configured log.
 The upgrade checks both the resolver and dnsmasq paths and keeps the rc19 package for rollback.

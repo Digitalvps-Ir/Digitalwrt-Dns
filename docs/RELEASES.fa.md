@@ -2,9 +2,9 @@
 
 ## نسخهٔ فعلی X28 DU
 
-نسخهٔ پایدار v1.2.2 برای X28 DU آزموده‌شده با OpenWrt 23.05.5 شامل هستهٔ 0.1.3، تنظیمات ممیزی LuCI، بستهٔ بازگشت 0.1.2 و دادهٔ خام سنجش است. [دانلود از GitHub](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.2)
+نسخهٔ پایدار v1.2.3 برای X28 DU با OpenWrt 23.05.5 شامل هستهٔ 0.1.4، رکوردهای محلی TXT و SRV در LuCI، بستهٔ بازگشت 0.1.3 و دادهٔ خام آزمون کش سرد است. [دانلود از GitHub](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.2.3)
 
-پیش از نصب، [راهنمای جاری](INSTALL.fa.md)، [یادداشت آزمون X28](releases/v1.2.2-x28-du.md) و فایل SHA256SUMS را بررسی کنید. [ساخت پشتیبانی بومی nftables](X28-NFTABLES.md) وابسته به کرنل و ابزار ساخت مطابق با DU است.
+پیش از نصب، [راهنمای جاری](INSTALL.fa.md)، [یادداشت آزمون X28](releases/v1.2.3-x28-du.md) و فایل SHA256SUMS را بررسی کنید. [ساخت پشتیبانی بومی nftables](X28-NFTABLES.md) وابسته به کرنل و ابزار ساخت مطابق با DU است.
 
 جدول پایین، خروجی‌های تاریخی و وضعیت آن‌ها را نیز ثبت می‌کند.
 

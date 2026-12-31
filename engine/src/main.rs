@@ -2,6 +2,7 @@ mod audit;
 mod firewall;
 mod inbound;
 mod ip_policy;
+mod local_records;
 mod mdns;
 mod neighbors;
 mod policy;
@@ -43,6 +44,7 @@ struct Config {
     cache_entries: usize,
     timeout: Duration,
     rules: Vec<Rule>,
+    local_records: Option<Box<local_records::LocalRecords>>,
     retry_servfail: bool,
     ttl_min: u32,
     stale_seconds: u32,
@@ -165,28 +167,7 @@ struct Rule {
 impl Rule {
     fn new(domain: &str, action: RuleAction) -> Result<Self, String> {
         let include_subdomains = domain.starts_with('.');
-        let domain = domain
-            .trim_start_matches('.')
-            .trim_end_matches('.')
-            .to_ascii_lowercase();
-        if domain.is_empty()
-            || domain.len() > 253
-            || domain.split('.').any(|label| {
-                label.is_empty()
-                    || label.len() > 63
-                    || !label
-                        .bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
-            })
-        {
-            return Err("invalid rule domain".into());
-        }
-        let mut wire_domain = Vec::with_capacity(domain.len() + 2);
-        for label in domain.split('.') {
-            wire_domain.push(label.len() as u8);
-            wire_domain.extend_from_slice(label.as_bytes());
-        }
-        wire_domain.push(0);
+        let wire_domain = wire::encode_domain(domain.trim_matches('.'))?;
         Ok(Self {
             wire_domain,
             include_subdomains,
@@ -314,6 +295,7 @@ impl Config {
             cache_entries: 512,
             timeout: Duration::from_millis(1500),
             rules: Vec::new(),
+            local_records: None,
             retry_servfail: false,
             ttl_min: 0,
             stale_seconds: 0,
@@ -460,7 +442,7 @@ impl Config {
                 .split_once(char::is_whitespace)
                 .ok_or_else(|| format!("config line {} needs a value", index + 1))?;
             let value = value.trim();
-            if value.is_empty() || value.contains(char::is_whitespace) {
+            if value.is_empty() || (flag != "txt-record" && value.contains(char::is_whitespace)) {
                 return Err(format!("invalid config value at line {}", index + 1));
             }
             if flag == "config" || flag.starts_with("--") {
@@ -727,6 +709,14 @@ impl Config {
                 });
             }
             "--block" => self.rules.push(Rule::new(value, RuleAction::Block)?),
+            "--txt-record" => self
+                .local_records
+                .get_or_insert_with(Box::default)
+                .add_txt(value)?,
+            "--srv-record" => self
+                .local_records
+                .get_or_insert_with(Box::default)
+                .add_srv(value)?,
             "--block-file" => {
                 let path = base.join(value);
                 let contents = fs::read_to_string(&path).map_err(|error| {
@@ -1420,9 +1410,29 @@ impl State {
             self.blocked.fetch_add(1, Ordering::Relaxed);
             return Some(wire::ensure_opt(query, wire::error_reply(query, 3)));
         }
-        if !self.rules.is_empty() {
+        if !self.rules.is_empty() || self.config.local_records.is_some() {
             if let Some(name) = wire::question_name(query) {
-                if let Some(rule) = self.rules.find(name) {
+                let rule = if self.rules.is_empty() {
+                    None
+                } else {
+                    self.rules.find(name)
+                };
+                if !matches!(rule, Some(RuleAction::Block | RuleAction::Cname(_))) {
+                    if let Some(reply) = self
+                        .config
+                        .local_records
+                        .as_ref()
+                        .and_then(|records| records.reply(query, name))
+                    {
+                        let reply = wire::ensure_opt(query, reply);
+                        return Some(if !tcp && reply.len() > wire::udp_limit(query) {
+                            wire::truncated_reply(query)
+                        } else {
+                            reply
+                        });
+                    }
+                }
+                if let Some(rule) = rule {
                     return Some(match rule {
                         RuleAction::Block => {
                             self.blocked.fetch_add(1, Ordering::Relaxed);

@@ -125,6 +125,49 @@ pub fn question_type(query: &[u8]) -> Option<u16> {
     number(query, end - 4)
 }
 
+pub fn encode_domain(domain: &str) -> Result<Vec<u8>, &'static str> {
+    if domain.is_empty() || domain.len() > 253 {
+        return Err("invalid rule domain");
+    }
+    let mut name = Vec::with_capacity(domain.len() + 2);
+    for label in domain.split('.') {
+        if label.is_empty()
+            || label.len() > 63
+            || !label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return Err("invalid rule domain");
+        }
+        name.push(label.len() as u8);
+        name.extend(label.bytes().map(|byte| byte.to_ascii_lowercase()));
+    }
+    name.push(0);
+    Ok(name)
+}
+
+fn append_local_answer(reply: &mut Vec<u8>, kind: u16, rdata: &[u8]) {
+    reply.extend_from_slice(&[0xc0, 0x0c]);
+    reply.extend_from_slice(&kind.to_be_bytes());
+    reply.extend_from_slice(&1u16.to_be_bytes());
+    reply.extend_from_slice(&60u32.to_be_bytes());
+    reply.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+    reply.extend_from_slice(rdata);
+}
+
+pub fn local_record_reply(query: &[u8], kind: u16, records: &[Vec<u8>]) -> Option<Vec<u8>> {
+    let end = question_end(query)?;
+    if number(query, end - 2) != Some(1) || records.is_empty() {
+        return None;
+    }
+    let mut reply = error_reply(query, 0);
+    reply[6..8].copy_from_slice(&(records.len() as u16).to_be_bytes());
+    for record in records {
+        append_local_answer(&mut reply, kind, record);
+    }
+    Some(reply)
+}
+
 pub fn address_reply(query: &[u8], address: IpAddr) -> Vec<u8> {
     let Some(end) = question_end(query) else {
         return error_reply(query, 1);
@@ -142,12 +185,7 @@ pub fn address_reply(query: &[u8], address: IpAddr) -> Vec<u8> {
         _ => return reply,
     };
     reply[7] = 1;
-    reply.extend_from_slice(&[0xc0, 0x0c]);
-    reply.extend_from_slice(&kind.to_be_bytes());
-    reply.extend_from_slice(&1u16.to_be_bytes());
-    reply.extend_from_slice(&60u32.to_be_bytes());
-    reply.extend_from_slice(&(octets.len() as u16).to_be_bytes());
-    reply.extend_from_slice(&octets);
+    append_local_answer(&mut reply, kind, &octets);
     reply
 }
 
@@ -160,12 +198,7 @@ pub fn cname_reply(query: &[u8], target: &[u8]) -> Vec<u8> {
         return reply;
     }
     reply[7] = 1;
-    reply.extend_from_slice(&[0xc0, 0x0c]);
-    reply.extend_from_slice(&5u16.to_be_bytes());
-    reply.extend_from_slice(&1u16.to_be_bytes());
-    reply.extend_from_slice(&60u32.to_be_bytes());
-    reply.extend_from_slice(&(target.len() as u16).to_be_bytes());
-    reply.extend_from_slice(target);
+    append_local_answer(&mut reply, 5, target);
     reply
 }
 

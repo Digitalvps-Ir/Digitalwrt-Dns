@@ -59,6 +59,8 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
   { title: 'قوانین دامنه', description: 'قوانین سادهٔ exact و suffix؛ نقطه در ابتدای دامنه یعنی زیر دامنه‌ها', fields: [
     { key: 'address', label: 'پاسخ ثابت', hint: 'domain=IP؛ هر قانون در یک خط', kind: 'repeat', placeholder: 'host.example=192.0.2.1' },
     { key: 'cname', label: 'نام مستعار CNAME', hint: 'domain=target؛ نام مبدأ باید دقیق باشد', kind: 'repeat', placeholder: 'alias.example=host.example' },
+    { key: 'txt-record', label: 'رکورد TXT', hint: 'domain=text؛ متن می‌تواند فاصله داشته باشد. حداکثر 1024 بایت UTF-8 برای هر رکورد', kind: 'repeat', placeholder: 'example=v=spf1 -all' },
+    { key: 'srv-record', label: 'رکورد SRV', hint: 'domain=priority,weight,port,target؛ مقصد . یعنی سرویس در دسترس نیست', kind: 'repeat', placeholder: '_sip._tcp.example=10,5,5060,sip.example' },
     { key: 'hosts-file', label: 'فایل‌های hosts', hint: 'هر مسیر روی مودم در یک خط؛ حداکثر 256 KiB و 4096 نام در هر فایل', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/hosts' },
     { key: 'block', label: 'دامنه‌های مسدود', hint: 'هر دامنه در یک خط', kind: 'repeat', placeholder: '.ads.example' },
     { key: 'block-file', label: 'فایل‌های مسدودسازی', hint: 'هر مسیر روی مودم در یک خط', kind: 'repeat', placeholder: '/etc/digitalwrt-dns/block.txt' },
@@ -119,10 +121,16 @@ function writeValues(config: string, key: string, values: string[]): string {
   return kept.join('\n').replace(/\n*$/, '\n');
 }
 
+function exactDnsName(value: string): boolean {
+  if (value === '.') return true;
+  const name = value.replace(/\.$/, '');
+  return name.length <= 253 && name.split('.').every(label => /^[a-z0-9_-]{1,63}$/i.test(label));
+}
+
 function validationIssues(config: string): string[] {
   const issues: string[] = [];
   for (const group of groups) for (const field of group.fields) for (const value of readValues(config, field.key)) {
-    if (/\s/.test(value)) issues.push(`${field.label}: فاصله در مقدار مجاز نیست`);
+    if (field.key !== 'txt-record' && /\s/.test(value)) issues.push(`${field.label}: فاصله در مقدار مجاز نیست`);
     if (field.kind === 'number' && (!/^\d+$/.test(value) || Number(value) < (field.min ?? 0) || Number(value) > (field.max ?? Number.MAX_SAFE_INTEGER))) {
       issues.push(`${field.label}: مقدار باید بین ${field.min ?? 0} و ${field.max ?? Number.MAX_SAFE_INTEGER} باشد`);
     }
@@ -133,6 +141,25 @@ function validationIssues(config: string): string[] {
     if (field.key === 'cname') {
       const parts = value.split('=');
       if (parts.length !== 2 || !parts[0] || !parts[1] || parts[0].startsWith('.') || parts[1].startsWith('.') || parts[0].replace(/\.$/, '').toLowerCase() === parts[1].replace(/\.$/, '').toLowerCase()) issues.push('CNAME: قالب باید domain=target با دو نام متفاوت باشد');
+    }
+    if (field.key === 'txt-record' || field.key === 'srv-record') {
+      const separator = value.indexOf('=');
+      if (separator <= 0 || !exactDnsName(value.slice(0, separator))) {
+        issues.push(`${field.label}: پیش از = نام دقیق دامنه را وارد کنید`);
+        continue;
+      }
+      const data = value.slice(separator + 1);
+      if (field.key === 'txt-record') {
+        if (new TextEncoder().encode(data).length > 1024 || /\p{Cc}/u.test(data)) {
+          issues.push('TXT: حداکثر 1024 بایت متن بدون نویسهٔ کنترلی مجاز است');
+        }
+      } else {
+        const parts = data.split(',');
+        if (parts.length !== 4 || !exactDnsName(parts[3] ?? '') ||
+            !parts.slice(0, 3).every(part => /^\d+$/.test(part) && Number(part) <= 65535)) {
+          issues.push('SRV: اولویت، وزن و پورت باید بین 0 و 65535 باشند و مقصد نام دامنه یا . باشد');
+        }
+      }
     }
   }
   if (!['upstream', 'tcp-upstream', 'dot', 'doh', 'doq', 'doh3'].some(key => readValues(config, key).length)
