@@ -41,6 +41,19 @@ return view.extend({
 				toggle.focus();
 			}
 		});
+		var unsaved = false;
+		function warnBeforeLeaving(event) {
+			event.preventDefault();
+			event.returnValue = '';
+		}
+		function setUnsaved(dirty) {
+			unsaved = dirty;
+			if (dirty) window.addEventListener('beforeunload', warnBeforeLeaving);
+			else window.removeEventListener('beforeunload', warnBeforeLeaving);
+		}
+		document.addEventListener('click', function (event) {
+			if (!tabmenu.contains(event.target)) showLinks(false);
+		});
 		function managementSelected() {
 			return tab === 'dashboard' && window.location.hash === '#dns-management';
 		}
@@ -70,19 +83,37 @@ return view.extend({
 		tabmenu.replaceChildren(toggle, list);
 		updateActive();
 		list.addEventListener('click', function (event) {
-			if (event.target.closest('[data-dw-tab]')) showLinks(false);
+			var link = event.target.closest('[data-dw-tab]');
+			if (!link) return;
+			if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0 && unsaved) {
+				if (link.href === window.location.href || !window.confirm('پیش‌نویس ذخیره نشده است. از این صفحه خارج می‌شوید؟')) {
+					event.preventDefault();
+					return;
+				}
+				setUnsaved(false);
+			}
+			showLinks(false);
 		});
 		window.addEventListener('hashchange', function () { updateActive(); showManagement(); });
+		var heightKey = 'digitalwrt-frame-height:' + tab;
+		var initialHeight = 640;
+		try {
+			var saved = JSON.parse(window.sessionStorage.getItem(heightKey));
+			if (saved && Math.abs(saved.width - window.innerWidth) <= 24 &&
+				Number.isFinite(saved.height) && saved.height >= 260 && saved.height <= 20000)
+				initialHeight = saved.height;
+		} catch (_) { /* The frame still works when storage is unavailable. */ }
 		var frame = E('iframe', {
 			id: 'digitalwrt-shell-frame',
+			style: 'display:block;width:100%;height:' + initialHeight + 'px;border:0',
 			// The HTML route is stable while Next.js assets are content hashed.
 			// Bump this with each deployed UI build so the iframe cannot reuse stale HTML.
-			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.3.1',
+			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.3.2',
 			title: 'DigitalWRT DNS',
 			referrerpolicy: 'same-origin'
 		});
 		var root = E('main', { id: 'digitalwrt-shell' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-shell-v131.css' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-shell-v132.css' }),
 			tabmenu,
 			frame
 		]);
@@ -98,23 +129,35 @@ return view.extend({
 			frame.contentWindow.postMessage({ kind: 'digitalwrt-appearance', mode: brightness < 128 ? 'dark' : 'light' }, window.location.origin);
 		}
 		var initialManagementScroll = managementSelected();
+		var currentHeight = initialHeight;
 		function onMessage(event) {
 			if (event.origin !== window.location.origin || event.source !== frame.contentWindow || !event.data) return;
 			if (event.data.kind === 'digitalwrt-ready') {
 				sendToken();
 				sendAppearance();
-				showManagement();
+			} else if (event.data.kind === 'digitalwrt-draft-state' && typeof event.data.dirty === 'boolean') {
+				setUnsaved(event.data.dirty);
 			} else if (event.data.kind === 'digitalwrt-height') {
 				var height = Number(event.data.height);
-				if (Number.isFinite(height) && height >= 260 && height <= 20000 && Math.abs(frame.offsetHeight - height) > 4)
-					frame.style.height = Math.ceil(height) + 'px';
-				if (initialManagementScroll && height >= 260) {
+				if (!Number.isFinite(height) || height < 260 || height > 20000) return;
+				if (Math.abs(currentHeight - height) > 3) {
+					currentHeight = Math.ceil(height);
+					frame.style.height = currentHeight + 'px';
+				}
+				try {
+					window.sessionStorage.setItem(heightKey, JSON.stringify({ width: window.innerWidth, height: currentHeight }));
+				} catch (_) { /* Storage is optional. */ }
+				if (initialManagementScroll) {
 					initialManagementScroll = false;
 					showManagement();
 				}
 			}
 		}
-		frame.addEventListener('load', function () { sendToken(); sendAppearance(); });
+		frame.addEventListener('load', function () {
+			sendToken();
+			sendAppearance();
+			if (frame.contentDocument) frame.contentDocument.addEventListener('click', function () { showLinks(false); });
+		});
 		window.addEventListener('message', onMessage);
 		new MutationObserver(sendAppearance).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
 		var appearance = document.getElementById('cb-appearance');

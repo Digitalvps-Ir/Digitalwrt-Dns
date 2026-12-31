@@ -12,7 +12,7 @@ import { useEngineLanguage } from './workspace';
 
 import { UpstreamSettings } from './upstream-settings';
 import { useTranslation } from 'react-i18next';
-import { decodeEndpoint, readResolvers, resolverEndpoint } from '@/lib/upstream-config';
+import { decodeEndpoint, listenerEndpoint, readResolvers, resolverEndpoint } from '@/lib/upstream-config';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
@@ -148,11 +148,6 @@ function writeValues(config: string, key: string, values: string[]): string {
   return kept.join('\n').replace(/\n*$/, '\n');
 }
 
-function listenerAddress(value: string) {
-  const decoded = decodeEndpoint('udp', value);
-  return decoded.port ? resolverEndpoint('udp', decoded).endpoint : undefined;
-}
-
 function otherListeners(config: string) {
   return ['listen', 'listen-extra', 'control-listen'].flatMap(key => readValues(config, key));
 }
@@ -192,7 +187,7 @@ function ListenerProfiles({ config, onChange, disabled }: { config: string; onCh
       return;
     }
     const used = [...otherListeners(config), ...profiles.flatMap((line, index) => index === editing?.index ? [] : [line.split(',')[0]])];
-    if (used.some(address => listenerAddress(address) === endpoint)) {
+    if (used.some(address => listenerEndpoint(address) === endpoint)) {
       setError(label('این نشانی قبلاً برای شنود یا کنترل استفاده شده است', 'This address is already in use for listening or control'));
       return;
     }
@@ -296,11 +291,26 @@ function validationIssues(config: string): string[] {
   }
   const upstreams = readResolvers(config);
   const profiles = readValues(config, profileKey);
-  const used = new Set(otherListeners(config).map(address => listenerAddress(address)));
+  const used = new Set<string>();
+  for (const key of ['listen', 'listen-extra', 'control-listen']) {
+    const values = readValues(config, key);
+    for (const address of key === 'listen-extra' ? values : values.slice(-1)) {
+      const endpoint = listenerEndpoint(address);
+      if (!endpoint) {
+        issues.push(`نشانی یا پورت نامعتبر است (${address})`);
+        continue;
+      }
+      if (key === 'control-listen' && !endpoint.startsWith('127.') && !endpoint.startsWith('[::1]:')) {
+        issues.push('رابط کنترل باید فقط روی loopback باشد');
+      }
+      if (used.has(endpoint)) issues.push(`نشانی شنود یا کنترل تکراری است (${address})`);
+      used.add(endpoint);
+    }
+  }
   if (profiles.length + readValues(config, 'listen-extra').length > 7) issues.push('حداکثر 7 نشانی علاوه بر شنود اصلی قابل تعریف است');
   for (const profile of profiles) {
     const [address, group, invalid] = profile.split(',');
-    const endpoint = listenerAddress(address);
+    const endpoint = listenerEndpoint(address);
     if (!endpoint || invalid !== undefined) issues.push('شنود با گروه جدا: قالب باید IP:port,group باشد');
     else if (used.has(endpoint)) issues.push(`نشانی شنود تکراری است (${address})`);
     if (endpoint) used.add(endpoint);
@@ -315,7 +325,7 @@ function validationIssues(config: string): string[] {
   return [...new Set(issues)];
 }
 
-export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, busy, ready, dirty, feedback, profileSupport, pageHeading }: {
+export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, busy, ready, dirty, feedback, profileSupport, pageHeading, onPendingEdit }: {
   config: string;
   onChange: (value: string) => void;
   onSave: () => void;
@@ -327,6 +337,7 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
   feedback?: string;
   profileSupport?: boolean;
   pageHeading?: boolean;
+  onPendingEdit: (dirty: boolean) => void;
 }): React.JSX.Element {
   const { label, rtl } = useEngineLanguage();
   const [mode, setMode] = React.useState<'form' | 'raw'>('form');
@@ -335,10 +346,33 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
   const picker = React.useRef<HTMLInputElement>(null);
   const tools = React.useRef<HTMLDetailsElement>(null);
   const sectionToggle = React.useRef<HTMLButtonElement>(null);
+  const sectionNavigation = React.useRef<HTMLElement>(null);
   const sectionList = React.useId();
   const [sectionOpen, setSectionOpen] = React.useState(false);
   const [importGeneration, setImportGeneration] = React.useState(0);
   const [fileStatus, setFileStatus] = React.useState('');
+  const [pendingListener, setPendingListener] = React.useState(false);
+
+  React.useEffect(() => {
+    function dismiss(event: MouseEvent) {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (!sectionNavigation.current?.contains(target)) setSectionOpen(false);
+      if (tools.current?.open && !tools.current.contains(target)) tools.current.open = false;
+    }
+    document.addEventListener('click', dismiss);
+    const outerDocument = window.parent === window ? undefined : window.frameElement?.ownerDocument;
+    outerDocument?.addEventListener('click', dismiss);
+    return () => {
+      document.removeEventListener('click', dismiss);
+      outerDocument?.removeEventListener('click', dismiss);
+    };
+  }, []);
+
+  function setListenerPending(pending: boolean) {
+    setPendingListener(pending);
+    onPendingEdit(pending);
+  }
   async function loadFile(file: File | undefined) {
     if (!file) return;
     if (file.size === 0 || file.size > 65536) {
@@ -352,6 +386,7 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
         return;
       }
       setDrafts({});
+      setListenerPending(false);
       setImportGeneration(previous => previous + 1);
       onChange(text.replaceAll('\r\n', '\n'));
       setFileStatus('فایل در پیش‌نویس باز شد. پس از بررسی، اعتبارسنجی و ذخیره را بزنید');
@@ -414,10 +449,11 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
     {unknown.length > 0 ? <p className="dw-settings-warning" role="alert">دستورهای ناشناخته در فایل: {[...new Set(unknown)].join(', ')}. ذخیره فقط پس از اعتبارسنجی هسته انجام می‌شود.</p> : null}
     {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
     <div className="dw-engine-toolbar dwd-settings-actions">
-      <Button variant="default" disabled={busy || !ready || !dirty || invalid} onClick={onSave}>{label('ذخیره تنظیمات', 'Save settings')}</Button>
+      <Button variant="default" disabled={busy || !ready || !dirty || invalid || pendingListener} onClick={onSave}>{label('ذخیره تنظیمات', 'Save settings')}</Button>
       <Button disabled={busy || !ready} onClick={onCheck}>{label('آزمون مسیر DNS', 'Test DNS path')}</Button>
       <Button disabled={busy || !ready} onClick={onFlush}>{label('پاک‌سازی کش', 'Flush cache')}</Button>
     </div>
+    {pendingListener && <p className="dw-settings-unsaved" role="status">{label('ویرایش نشانی را در پیش‌نویس ثبت یا لغو کنید', 'Confirm or cancel the listener edit')}</p>}
     {dirty ? <p className="dw-settings-unsaved" role="status">تغییرات ذخیره نشده‌اند</p> : null}
     {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
     <details className="dw-settings-boundary"><summary>شرایط قواعد کلاینت</summary><p>اگر DNS از dnsmasq عبور کند، هسته IP خود مودم را می‌بیند. برای مسدودسازی یا انتخاب گروه بر اساس دستگاه، درخواست باید مستقیم به شنود هسته برسد.</p></details>
@@ -446,7 +482,12 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
           <Button disabled={busy || !config} onClick={() => runFileAction(() => picker.current?.click())}>
             {label('باز کردن فایل در پیش‌نویس', 'Open file as draft')}
           </Button>
-          {mode === 'form' && <Button onClick={() => runFileAction(() => setMode('raw'))}>
+          {mode === 'form' && <Button onClick={() => runFileAction(() => {
+            if (!pendingListener || window.confirm(label('ویرایش ثبت‌نشدهٔ نشانی کنار گذاشته شود؟', 'Discard the unconfirmed listener edit?'))) {
+              setListenerPending(false);
+              setMode('raw');
+            }
+          })}>
             {label('ویرایش متن پیکربندی', 'Edit configuration text')}
           </Button>}
         </div>
@@ -455,12 +496,12 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
         const input = event.currentTarget;
         const file = input.files?.[0];
         input.value = '';
-        if (!dirty || window.confirm(label('پیش‌نویس فعلی با محتوای فایل جایگزین شود؟', 'Replace the draft with this file?'))) void loadFile(file);
+        if ((!dirty && !pendingListener) || window.confirm(label('پیش‌نویس فعلی با محتوای فایل جایگزین شود؟', 'Replace the draft with this file?'))) void loadFile(file);
       }} />
     </header>
     {fileStatus && <p className="dw-settings-file-status" role="status">{fileStatus}</p>}
     {mode === 'form' ? <div className="dwd-settings-layout">
-      <nav className="dwd-settings-navigation" aria-label={label('بخش‌های مدیریت DNS', 'DNS settings sections')}
+      <nav ref={sectionNavigation} className="dwd-settings-navigation" aria-label={label('بخش‌های مدیریت DNS', 'DNS settings sections')}
         data-expanded={sectionOpen} onKeyDown={event => {
           if (event.key === 'Escape' && sectionOpen) { event.stopPropagation(); closeSectionMenu(); }
         }}>
@@ -477,6 +518,10 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
               const group = groups[index];
               return <button key={group.en} type="button" aria-pressed={selected === index} aria-controls="dns-settings-fields"
                 onClick={() => {
+                  if (index !== selected && pendingListener) {
+                    if (!window.confirm(label('ویرایش ثبت‌نشدهٔ نشانی کنار گذاشته شود؟', 'Discard the unconfirmed listener edit?'))) return;
+                    setListenerPending(false);
+                  }
                   setSelected(index);
                   if (sectionOpen) closeSectionMenu();
                 }}>{label(group.title, group.en)}</button>;
@@ -489,7 +534,9 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
           <article className="dwd-setting-card">
             <h3><span className="dwd-setting-icon"><DnsOutlined aria-hidden="true" /></span>{label('شنود DNS', 'DNS listeners')}</h3>
             {renderField(general[0], label('نشانی اصلی', 'Primary address'), false)}
-            <ListenerAddresses key={importGeneration} addresses={readValues(config, 'listen-extra')} disabled={busy || !config}
+            <ListenerAddresses key={importGeneration} addresses={readValues(config, 'listen-extra')}
+              reserved={[...['listen', 'control-listen'].flatMap(key => readValues(config, key)), ...readValues(config, profileKey).map(value => value.split(',')[0])]}
+              disabled={busy || !config} onEditingChange={setListenerPending}
               onChange={addresses => onChange(writeValues(config, 'listen-extra', addresses))} />
           </article>
           <article className="dwd-setting-card">

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install or restore the DigitalWRT DNS 1.3.1 interface on an existing X28 DU.
+# Install or restore the DigitalWRT DNS 1.3.2 interface on an existing X28 DU.
 set -eu
 
 asset_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -8,7 +8,7 @@ menu=/usr/share/luci/menu.d/digitalwrt-dns.json
 views=/www/luci-static/resources/view/digitalwrt
 backup_root=/root/digitalwrt-dns-cutover
 lock=/tmp/digitalwrt-ui-130.lock
-archive=digitalwrt-dns-ui-1.3.1.tar.gz
+archive=digitalwrt-dns-ui-1.3.2.tar.gz
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 install_file() {
@@ -31,11 +31,11 @@ case "${1:-}" in
     install)
         [ "$#" = 1 ] || fail 'Usage: sh install-x28-ui.sh install'
         (cd "$asset_dir" && sha256sum -c SHA256SUMS)
-        [ "$(grep -cF 'digitalwrt/digitalwrt_shell_v131' "$asset_dir/digitalwrt-dns-luci-menu.json")" = 7 ] ||
+        [ "$(grep -cF 'digitalwrt/digitalwrt_shell_v132' "$asset_dir/digitalwrt-dns-luci-menu.json")" = 7 ] ||
             fail 'The menu does not reference all seven new routes.'
         mkdir -p "$backup_root"
         umask 077
-        backup=$(mktemp -d "$backup_root/ui-v131.XXXXXX")
+        backup=$(mktemp -d "$backup_root/ui-v132.XXXXXX")
         cp -p "$menu" "$backup/menu.json"
         cp "$asset_dir/install-ui-openwrt.sh" "$asset_dir/install-x28-ui.sh" "$backup/"
         static_backup=
@@ -55,8 +55,8 @@ case "${1:-}" in
         trap restore_if_needed EXIT
         trap 'exit 130' INT TERM HUP
 
-        install_file "$asset_dir/digitalwrt-dns-luci-shell.js" "$views/digitalwrt_shell_v131.js"
-        install_file "$asset_dir/digitalwrt-dns-shell.css" "$views/digitalwrt-shell-v131.css"
+        install_file "$asset_dir/digitalwrt-dns-luci-shell.js" "$views/digitalwrt_shell_v132.js"
+        install_file "$asset_dir/digitalwrt-dns-shell.css" "$views/digitalwrt-shell-v132.css"
         digest=$(sha256sum "$asset_dir/$archive" | awk '{print $1}')
         result=$(DIGITALWRT_WEBROOT="$webroot" sh "$asset_dir/install-ui-openwrt.sh" install "$asset_dir/$archive" "$digest")
         printf '%s\n' "$result"
@@ -65,12 +65,12 @@ case "${1:-}" in
         printf '%s\n' "$static_backup" > "$backup/static-backup"
         install_file "$asset_dir/digitalwrt-dns-luci-menu.json" "$menu"
         rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*.json
-        printf 'UI 1.3.1 installed. Rollback directory: %s\n' "$backup"
+        printf 'UI 1.3.2 installed. Rollback directory: %s\n' "$backup"
         ;;
     rollback)
         [ "$#" = 2 ] || fail 'Usage: sh install-x28-ui.sh rollback <backup-directory>'
         backup=$2
-        case "$backup" in "$backup_root"/ui-v131.*) ;; *) fail 'Invalid rollback directory.' ;; esac
+        case "$backup" in "$backup_root"/ui-v132.*) ;; *) fail 'Invalid rollback directory.' ;; esac
         [ "$(dirname "$backup")" = "$backup_root" ] && [ ! -L "$backup" ] &&
             [ -s "$backup/static-backup" ] && [ -s "$backup/menu.json" ] ||
             fail 'The rollback directory is incomplete.'

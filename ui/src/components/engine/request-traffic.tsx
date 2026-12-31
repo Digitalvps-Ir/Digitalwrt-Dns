@@ -24,6 +24,7 @@ export function RequestTraffic(): React.JSX.Element {
   const label = (fa: string, en: string) => persian ? fa : en;
   const number = new Intl.NumberFormat(latinDigitLocale(locale));
   const [traffic, setTraffic] = React.useState<RequestWindows>();
+  const [stale, setStale] = React.useState(false);
 
   React.useEffect(() => {
     let active: AbortController | undefined;
@@ -40,9 +41,12 @@ export function RequestTraffic(): React.JSX.Element {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json() as { request_windows?: RequestWindows };
         const windows = data.request_windows;
-        if (!stopped) setTraffic(windows?.sampled_seconds ? windows : undefined);
+        if (!stopped) {
+          setTraffic(windows?.sampled_seconds ? windows : undefined);
+          setStale(false);
+        }
       } catch {
-        if (!stopped) setTraffic(undefined);
+        if (!stopped) setStale(true);
       } finally {
         clearTimeout(limit);
         active = undefined;
@@ -89,7 +93,8 @@ export function RequestTraffic(): React.JSX.Element {
           <dd dir="ltr" data-request-count={range.seconds}>{range.count === undefined ? '—' : number.format(range.count)}</dd>
         </div>)}
       </dl>
-      {traffic && traffic.sampled_seconds < 86400 && <span className="dw-request-coverage">{available}</span>}
+      <span className="dw-request-coverage">{stale ? label('به‌روزرسانی موقتاً قطع است', 'Refresh temporarily unavailable')
+        : traffic && traffic.sampled_seconds < 86400 ? available : ''}</span>
     </dd>
   </div>;
 }

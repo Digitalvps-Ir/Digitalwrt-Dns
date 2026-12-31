@@ -4,7 +4,7 @@ DigitalWRT DNS is a Persian-first DNS project for OpenWrt. The tested X28 DU use
 
 The [independent engine](engine/README.md) is a separate MIT-licensed implementation with no code dependency on the inherited resolver. On the tested X28 DU, dnsmasq still owns port 53 and forwards to this engine on port 6053. The old resolver process and startup entry are stopped. This is a supervised cutover, not proof of full feature parity or a general X28 release. The previous packages and a private router backup remain for rollback.
 
-> [Download the v1.3.1 UI installer](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.3.1) for the tested X28 DU. This release adds compact LuCI navigation and reorganizes DNS settings. See the [installation and rollback guide](docs/releases/v1.3.1-x28-du.md).
+> [Download the v1.3.2 UI installer](https://github.com/Digitalvps-Ir/Digitalwrt-Dns/releases/tag/v1.3.2) for the tested X28 DU. This release stabilizes LuCI refresh and protects DNS settings drafts. See the [installation and rollback guide](docs/releases/v1.3.2-x28-du.md).
 
 ## Start here
 

@@ -109,6 +109,12 @@ export function decodeEndpoint(protocol: Protocol, endpoint: string) {
   };
 }
 
+export function listenerEndpoint(value: string) {
+  const decoded = decodeEndpoint('udp', value);
+  if (!decoded.port) return;
+  return resolverEndpoint('udp', decoded).endpoint;
+}
+
 export function validGroup(group: string) {
   return /^[A-Za-z0-9_-]{1,32}$/.test(group);
 }

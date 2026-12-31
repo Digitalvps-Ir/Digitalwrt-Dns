@@ -41,11 +41,35 @@ export function EngineWorkspace({ children }: { children: React.ReactNode }) {
   const { mode, systemMode, setMode } = useColorScheme();
   const embedded = typeof window !== 'undefined' && window.parent !== window && process.env.NEXT_PUBLIC_DW_LUCI_MODE === '1';
   const surface = React.useRef<HTMLDivElement>(null);
+  const [dirty, setDirty] = React.useState(false);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     document.documentElement.classList.toggle('dw-luci-embedded', embedded);
     return () => { document.documentElement.classList.remove('dw-luci-embedded'); };
   }, [embedded]);
+
+  React.useEffect(() => {
+    if (embedded) return;
+    function draft(event: Event) { setDirty((event as CustomEvent<boolean>).detail === true); }
+    window.addEventListener('digitalwrt-draft-state', draft);
+    return () => window.removeEventListener('digitalwrt-draft-state', draft);
+  }, [embedded]);
+
+  React.useEffect(() => {
+    if (embedded || !dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [embedded, dirty]);
+
+  function guardNavigation(event: { preventDefault: () => void }) {
+    if (dirty && !window.confirm(label('پیش‌نویس ذخیره نشده است. از این صفحه خارج می‌شوید؟', 'Leave without saving the draft?'))) {
+      event.preventDefault();
+    }
+  }
 
   React.useEffect(() => {
     if (!embedded || !surface.current) return;
@@ -55,6 +79,7 @@ export function EngineWorkspace({ children }: { children: React.ReactNode }) {
     function report() {
       if (frame) window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
+        if (!element.querySelector('[data-dwd-content-ready="true"]')) return;
         const height = Math.max(260, Math.ceil(element.getBoundingClientRect().height));
         if (Math.abs(height - lastHeight) <= 2) return;
         lastHeight = height;
@@ -68,12 +93,15 @@ export function EngineWorkspace({ children }: { children: React.ReactNode }) {
     }
     const observer = new ResizeObserver(report);
     observer.observe(element);
+    const readiness = new MutationObserver(report);
+    readiness.observe(element, { attributes: true, subtree: true, attributeFilter: ['data-dwd-content-ready'] });
     report();
     window.addEventListener('message', appearance);
     // Request appearance again once this listener is ready.
     window.parent.postMessage({ kind: 'digitalwrt-ready' }, window.location.origin);
     return () => {
       observer.disconnect();
+      readiness.disconnect();
       window.cancelAnimationFrame(frame);
       window.removeEventListener('message', appearance);
     };
@@ -85,7 +113,7 @@ export function EngineWorkspace({ children }: { children: React.ReactNode }) {
   return <div ref={surface} className="dwd-workspace" data-dwd-mode={dark ? 'dark' : 'light'} dir={rtl ? 'rtl' : 'ltr'}>
     {!embedded && <header className="dwd-chrome">
       <div className="dwd-brand-row">
-        <Link className="dwd-brand" href="/engine" aria-label="DigitalWRT DNS">
+        <Link className="dwd-brand" href="/engine" onNavigate={guardNavigation} aria-label="DigitalWRT DNS">
           <span className="dwd-brand-mark"><DnsOutlined aria-hidden="true" /></span>
           <strong dir="ltr">DigitalWRT <span>DNS</span></strong>
         </Link>
@@ -97,7 +125,7 @@ export function EngineWorkspace({ children }: { children: React.ReactNode }) {
       <nav className="dwd-nav" aria-label={label('بخش‌های DigitalWRT DNS', 'DigitalWRT DNS navigation')}>
         {Object.values(engineRoutes).map(route => {
           const Icon = route.icon;
-          return <Link key={route.path} href={route.path} prefetch={false} aria-current={pathname === route.path ? 'page' : undefined}>
+          return <Link key={route.path} href={route.path} prefetch={false} onNavigate={guardNavigation} aria-current={pathname === route.path ? 'page' : undefined}>
             <Icon aria-hidden="true" /><span>{label(route.title[0], route.title[1])}</span>
           </Link>;
         })}

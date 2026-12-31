@@ -140,6 +140,7 @@
 .dwd-chart-columns span:hover i { background: #477dda; }
 .dwd-chart-axis { display: flex; justify-content: space-between; margin-block-start: 7px; color: var(--dwd-subtle); font-size: 11px; }
 .dwd-history-empty { padding-block: 20px; }
+.dwd-traffic .dw-request-coverage { min-height: 1.5em; }
 .dwd-traffic dt { font-weight: 700; }
 .dwd-traffic .dw-request-traffic > dt { color: var(--dwd-subtle); font-weight: 740; }
 .dwd-traffic .dw-request-traffic > dd { position: relative; margin: 3px 0 0; }
@@ -275,6 +276,7 @@
   .dwd-hero-content, .dwd-page-heading { animation: dwd-enter 220ms var(--dwd-ease) both; }
   .dwd-hero-isotope { animation: dwd-chip-enter 460ms 70ms var(--dwd-ease) both; }
   .dwd-metrics { animation: dwd-enter 200ms 80ms var(--dwd-ease) both; }
+  .dw-luci-embedded :is(.dwd-hero-content, .dwd-page-heading, .dwd-hero-isotope, .dwd-metrics) { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dwd-workspace :is(button, .dwd-nav a, .dwd-hero-actions a) { transition: none; }

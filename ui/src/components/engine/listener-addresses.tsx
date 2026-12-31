@@ -7,12 +7,14 @@ import EditOutlined from '@mui/icons-material/EditOutlined';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { decodeEndpoint, resolverEndpoint } from '@/lib/upstream-config';
+import { listenerEndpoint } from '@/lib/upstream-config';
 import { useEngineLanguage } from './workspace';
 
-export function ListenerAddresses({ addresses, onChange, disabled }: {
+export function ListenerAddresses({ addresses, reserved, onChange, onEditingChange, disabled }: {
   addresses: string[];
+  reserved: string[];
   onChange: (addresses: string[]) => void;
+  onEditingChange: (dirty: boolean) => void;
   disabled: boolean;
 }) {
   const { label } = useEngineLanguage();
@@ -34,33 +36,32 @@ export function ListenerAddresses({ addresses, onChange, disabled }: {
     setValue(index === undefined ? '' : addresses[index]);
     setError('');
     setEditing(true);
+    onEditingChange(false);
   }
 
   function close() {
     addRef.current?.focus();
     setEditing(false);
+    onEditingChange(false);
     setError('');
   }
 
   function confirm(event: React.FormEvent) {
     event.preventDefault();
     const draft = value.trim();
-    const parts = decodeEndpoint('udp', draft);
     // Keep an existing spelling intact when confirming an unchanged address.
     if (selected !== undefined && draft === addresses[selected]) {
       close();
       return;
     }
-    const normalized = parts.port && resolverEndpoint('udp', parts).endpoint;
+    const normalized = listenerEndpoint(draft);
     if (!normalized) {
       setError(label('یک نشانی IPv4 یا IPv6 با پورت وارد کنید', 'Enter an IPv4 or IPv6 address with a port'));
       return;
     }
-    if (addresses.some((address, index) => {
-      const current = decodeEndpoint('udp', address);
-      return index !== selected && current.port && resolverEndpoint('udp', current).endpoint === normalized;
-    })) {
-      setError(label('این نشانی در فهرست هست', 'That address is already in the list'));
+    if (reserved.some(address => listenerEndpoint(address) === normalized) ||
+        addresses.some((address, index) => index !== selected && listenerEndpoint(address) === normalized)) {
+      setError(label('این نشانی قبلاً برای شنود یا کنترل استفاده شده است', 'This listening or control address is already in use'));
       return;
     }
     onChange(selected === undefined ? [...addresses, draft] : addresses.map((address, index) => index === selected ? draft : address));
@@ -92,7 +93,12 @@ export function ListenerAddresses({ addresses, onChange, disabled }: {
       <label>{label('نشانی و پورت', 'Address and port')}
         <Input ref={inputRef} dir="ltr" spellCheck={false} value={value} placeholder="127.0.0.1:5353"
           aria-invalid={!!error} aria-describedby={error ? invalidMessage : undefined}
-          disabled={disabled} onChange={event => { setValue(event.target.value); setError(''); }} />
+          disabled={disabled} onChange={event => {
+            const text = event.target.value;
+            setValue(text);
+            setError('');
+            onEditingChange(text !== (selected === undefined ? '' : addresses[selected]));
+          }} />
       </label>
       {error && <p id={invalidMessage} role="alert">{error}</p>}
       <div>

@@ -24,9 +24,15 @@ type Snapshot = {
 };
 
 async function read<T>(kind: string): Promise<T> {
-  const response = await fetch(apiBase + kind, { credentials: 'same-origin', cache: 'no-store' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json() as Promise<T>;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 7000);
+  try {
+    const response = await fetch(apiBase + kind, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json() as T;
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }
 
 const dnsCheckErrors: Record<string, string> = {
@@ -104,9 +110,15 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
   const [message, setMessage] = React.useState('');
   const [config, setConfig] = React.useState<string>();
   const [configError, setConfigError] = React.useState(false);
+  const [configReady, setConfigReady] = React.useState(false);
+  const [snapshotReady, setSnapshotReady] = React.useState(false);
+  const [pendingEdit, setPendingEdit] = React.useState(false);
+  const refreshInFlight = React.useRef(false);
   const hasEditor = tab === 'dashboard' || tab === 'settings';
   const SettingsTitle = tab === 'settings' ? 'h1' : 'h2';
   const [baseConfig, setBaseConfig] = React.useState<string>();
+  const dirty = config !== baseConfig;
+  const pendingChanges = dirty || pendingEdit;
 
   React.useEffect(() => {
     function onMessage(event: MessageEvent): void {
@@ -120,6 +132,15 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  React.useEffect(() => {
+    function notify(unsaved: boolean) {
+      if (window.parent !== window) window.parent.postMessage({ kind: 'digitalwrt-draft-state', dirty: unsaved }, window.location.origin);
+      window.dispatchEvent(new CustomEvent('digitalwrt-draft-state', { detail: unsaved }));
+    }
+    notify(pendingChanges);
+    return () => notify(false);
+  }, [pendingChanges]);
+
   const loadConfig = React.useCallback(async (): Promise<void> => {
     setConfigError(false);
     try {
@@ -128,6 +149,8 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
       setBaseConfig(data.config);
     } catch {
       setConfigError(true);
+    } finally {
+      setConfigReady(true);
     }
   }, []);
 
@@ -142,8 +165,11 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
       : tab === 'clients' ? ['clients']
       : tab === 'log' ? ['log', 'audit']
       : tab === 'settings' ? ['status'] : [];
-    if (kinds.length === 0) return;
+    if (kinds.length === 0) { setSnapshotReady(true); return; }
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
     const results = await Promise.allSettled(kinds.map(kind => read<Record<string, unknown>>(kind)));
+    refreshInFlight.current = false;
     const next: Snapshot = {};
     for (const [index, result] of results.entries()) {
       if (result.status !== 'fulfilled') continue;
@@ -161,15 +187,17 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
         case 'audit': { next.audit = data as Audit; break; }
       }
     }
-    setSnapshot(previous => ({ ...previous, ...(kinds[0] === 'status' ? { status: undefined } : {}), ...next }));
+    setSnapshot(previous => ({ ...previous, ...next }));
+    setSnapshotReady(true);
     setError(results.every(result => result.status === 'rejected') ? 'دریافت داده از هسته ممکن نشد' : '');
   }, [tab]);
 
+  React.useEffect(() => { void refresh(); }, [refresh]);
+
   React.useEffect(() => {
-    void refresh();
-    if (tab === 'settings' || tab === 'term') return;
+    if (paused || tab === 'settings' || tab === 'term') return;
     const timer = window.setInterval(() => {
-      if (!paused && !document.hidden) void refresh();
+      if (!document.hidden) void refresh();
     }, tab === 'dashboard' ? 30000 : 10000);
     return () => window.clearInterval(timer);
   }, [refresh, paused, tab]);
@@ -223,12 +251,13 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
       onSave={() => void operate('config-save', { config, base_config: baseConfig ?? config })}
       onCheck={() => void checkDns()}
       onFlush={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }}
-      busy={busy} ready={!!token} dirty={config !== baseConfig} feedback={message} profileSupport={profileSupport} pageHeading={tab === 'settings'} />
+      busy={busy} ready={!!token} dirty={dirty} feedback={message} profileSupport={profileSupport} pageHeading={tab === 'settings'}
+      onPendingEdit={setPendingEdit} />
   );
 
-  return <div className="dw-engine-shell" dir={rtl ? 'rtl' : 'ltr'}>
+  return <div className="dw-engine-shell" dir={rtl ? 'rtl' : 'ltr'} data-dwd-content-ready={snapshotReady && (!hasEditor || configReady)}>
     {tab !== 'dashboard' && tab !== 'settings' && <header className="dwd-page-heading"><span><Icon aria-hidden="true" /></span><h1>{label(route.title[0], route.title[1])}</h1></header>}
-    {error ? <div className="dw-engine-notice" role="alert">{error}</div> : null}
+    {error && tab !== 'dashboard' ? <div className="dw-engine-notice" role="alert">{error}</div> : null}
     {message && !hasEditor ? <p className="dw-engine-notice" role="status">{message}</p> : null}
     {tab === 'dashboard' && <Overview status={status} metrics={metrics} offline={!!error} domains={snapshot.domains ?? []}
       clients={snapshot.clients ?? []} hourly={snapshot.hourly ?? []} daily={snapshot.daily ?? []} exportPath={apiBase + 'metrics-export'}>
