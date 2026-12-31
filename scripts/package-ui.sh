@@ -27,6 +27,8 @@ if [[ ! -f "$settings_html" ]] || ! grep -Fq '/digitalwrt-dns-ui/_next/' "$setti
   exit 1
 fi
 
+python3 "$repo_dir/scripts/normalize-next-static.py" "$ui_out"
+
 # Turbopack can reuse its bootstrap filename across builds while its contents
 # change. A versioned URL prevents browsers from mixing old bootstrap code with
 # the new hashed chunks after an in-place router UI update.
