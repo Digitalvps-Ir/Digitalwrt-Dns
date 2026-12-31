@@ -6,7 +6,7 @@ return view.extend({
 	render: function () {
 		var tabs = [
 			{ key: 'dashboard', title: 'داشبورد' },
-			{ key: 'management', title: 'مدیریت DNS', path: 'dashboard#dns-management' },
+			{ key: 'management', title: 'مدیریت DNS', path: 'settings' },
 			{ key: 'query-log', title: 'درخواست‌ها' },
 			{ key: 'upstream-servers', title: 'بالادستی‌ها' },
 			{ key: 'clients', title: 'دستگاه‌ها' },
@@ -17,6 +17,30 @@ return view.extend({
 		var tab = segment === 'settings' || tabs.some(function (item) { return !item.path && item.key === segment; }) ? segment : 'dashboard';
 		var scriptname = L.env.scriptname || '/cgi-bin/luci';
 		var tabmenu = E('nav', { id: 'digitalwrt-dns-nav', 'aria-label': 'DigitalWRT DNS' });
+		var currentTitle = E('strong');
+		var toggle = E('button', {
+			type: 'button',
+			class: 'dwd-luci-toggle',
+			'aria-expanded': 'false',
+			'aria-controls': 'dwd-luci-links'
+		}, [
+			E('span', { class: 'dwd-luci-mark', 'aria-hidden': 'true' }),
+			E('span', { class: 'dwd-luci-current' }, [E('small', {}, 'بخش‌های DNS'), currentTitle]),
+			E('span', { class: 'dwd-luci-chevron', 'aria-hidden': 'true' })
+		]);
+		function showLinks(open) {
+			toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+		}
+		toggle.addEventListener('click', function () {
+			showLinks(toggle.getAttribute('aria-expanded') === 'false');
+		});
+		tabmenu.addEventListener('keydown', function (event) {
+			if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+				event.stopPropagation();
+				showLinks(false);
+				toggle.focus();
+			}
+		});
 		function managementSelected() {
 			return tab === 'dashboard' && window.location.hash === '#dns-management';
 		}
@@ -27,6 +51,7 @@ return view.extend({
 		}
 		function updateActive() {
 			var selected = tab === 'settings' || managementSelected() ? 'management' : tab;
+			currentTitle.textContent = tabs.find(function (item) { return item.key === selected; }).title;
 			tabmenu.querySelectorAll('[data-dw-tab]').forEach(function (link) {
 				var active = link.dataset.dwTab === selected;
 				link.parentElement.classList.toggle('active', active);
@@ -34,7 +59,7 @@ return view.extend({
 				else link.removeAttribute('aria-current');
 			});
 		}
-		var list = E('ul', { class: 'tabs', role: 'list' }, tabs.map(function (item) {
+		var list = E('ul', { id: 'dwd-luci-links', class: 'dwd-luci-links', role: 'list' }, tabs.map(function (item) {
 			return E('li', { class: 'tabmenu-item-' + item.key }, [
 				E('a', {
 					href: scriptname + '/admin/services/digitalwrt-dns/' + (item.path || item.key),
@@ -42,22 +67,22 @@ return view.extend({
 				}, item.title)
 			]);
 		}));
-		tabmenu.replaceChildren(list);
+		tabmenu.replaceChildren(toggle, list);
 		updateActive();
 		list.addEventListener('click', function (event) {
-			if (event.target.closest('[data-dw-tab="management"]')) window.requestAnimationFrame(showManagement);
+			if (event.target.closest('[data-dw-tab]')) showLinks(false);
 		});
 		window.addEventListener('hashchange', function () { updateActive(); showManagement(); });
 		var frame = E('iframe', {
 			id: 'digitalwrt-shell-frame',
 			// The HTML route is stable while Next.js assets are content hashed.
 			// Bump this with each deployed UI build so the iframe cannot reuse stale HTML.
-			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.3.0',
+			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.3.1',
 			title: 'DigitalWRT DNS',
 			referrerpolicy: 'same-origin'
 		});
 		var root = E('main', { id: 'digitalwrt-shell' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-shell-v130.css?v=2' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-shell-v131.css' }),
 			tabmenu,
 			frame
 		]);

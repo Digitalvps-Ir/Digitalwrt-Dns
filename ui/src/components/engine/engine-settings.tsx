@@ -1,6 +1,14 @@
 'use client';
 
 import * as React from 'react';
+import ArrowBackOutlined from '@mui/icons-material/ArrowBackOutlined';
+import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined';
+import FolderOutlined from '@mui/icons-material/FolderOutlined';
+import DnsOutlined from '@mui/icons-material/DnsOutlined';
+import SpeedOutlined from '@mui/icons-material/SpeedOutlined';
+import TuneOutlined from '@mui/icons-material/TuneOutlined';
+import { ListenerAddresses } from './listener-addresses';
+import { useEngineLanguage } from './workspace';
 
 import { UpstreamSettings } from './upstream-settings';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +16,7 @@ import { decodeEndpoint, readResolvers, resolverEndpoint } from '@/lib/upstream-
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { downloadText } from '@/lib/local-download';
 
 type Field = {
@@ -20,15 +29,15 @@ type Field = {
   placeholder?: string;
 };
 
-const groups: { title: string; description: string; fields: Field[] }[] = [
-  { title: 'عمومی و شنود', description: 'نشانی‌های شنود و ظرفیت پردازش هسته', fields: [
+const groups: { title: string; en: string; description: string; fields: Field[] }[] = [
+  { title: 'عمومی و شنود', en: 'General and listening', description: 'نشانی‌های شنود و ظرفیت پردازش هسته', fields: [
     { key: 'listen', label: 'نشانی اصلی DNS', hint: 'فرمت IP:port؛ روی X28 مسیر فعلی dnsmasq به این پورت وابسته است', placeholder: '127.0.0.1:6053' },
     { key: 'listen-extra', label: 'نشانی‌های شنود دیگر', hint: 'هر نشانی در یک خط؛ درخواست‌ها از قواعد عادی کلاینت و دامنه پیروی می‌کنند', kind: 'repeat', placeholder: '127.0.0.1:5353' },
     { key: 'workers', label: 'کارگرها', hint: 'بازه 1 تا 32', kind: 'number', min: 1, max: 32 },
     { key: 'timeout-ms', label: 'مهلت پاسخ (ms)', hint: 'بازه 50 تا 30000', kind: 'number', min: 50, max: 30000 },
     { key: 'control-listen', label: 'رابط کنترل', hint: 'فقط نشانی loopback؛ تغییر پورت، اتصال پنل LuCI را هم نیازمند اصلاح می‌کند', placeholder: '127.0.0.1:16081' },
   ] },
-  { title: 'سرورهای بالادستی', description: 'سرور آماده انتخاب کنید یا نشانی و پروتکل دلخواه را وارد کنید', fields: [
+  { title: 'سرورهای بالادستی', en: 'Upstream servers', description: 'سرور آماده انتخاب کنید یا نشانی و پروتکل دلخواه را وارد کنید', fields: [
     { key: 'upstream', label: 'UDP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'tcp-upstream', label: 'TCP', hint: 'IP:port', kind: 'repeat', placeholder: '1.1.1.1:53' },
     { key: 'dot', label: 'DoT', hint: 'host=IP:port', kind: 'repeat', placeholder: 'dns.example.com=1.1.1.1:853' },
@@ -38,15 +47,15 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'group-upstream', label: 'سرورهای گروه‌بندی‌شده', hint: 'گروه,پروتکل,مقصد؛ پروتکل udp، tcp، dot، doh، doq یا doh3', kind: 'repeat', placeholder: 'office,udp,192.0.2.1:53' },
     { key: 'retry-servfail', label: 'تلاش دوباره هنگام SERVFAIL', hint: 'روی سرور بالادستی بعدی تلاش می‌کند', kind: 'boolean' },
   ] },
-  { title: 'پروکسی و TLS', description: 'مسیر خروج درخواست‌ها و گواهی سرورهای امن', fields: [
+  { title: 'پروکسی و TLS', en: 'Proxy and TLS', description: 'مسیر خروج درخواست‌ها و گواهی سرورهای امن', fields: [
     { key: 'proxy-socks5', label: 'SOCKS5', hint: 'فقط TCP، DoT و DoH؛ پیکربندی هم‌زمان با UDP، DoQ یا DoH3 رد می‌شود', placeholder: '127.0.0.1:1080' },
     { key: 'proxy-http', label: 'HTTP proxy', hint: 'فقط یکی از دو نوع پروکسی مجاز است', placeholder: '127.0.0.1:8080' },
     { key: 'tls-ca-der', label: 'گواهی CA', hint: 'مسیر فایل DER روی خود مودم', placeholder: '/etc/digitalwrt-dns/ca.der' },
   ] },
-  { title: 'DNS64', description: 'برای شبکه‌ای که مترجم NAT64 دارد', fields: [
+  { title: 'DNS64', en: 'DNS64', description: 'برای شبکه‌ای که مترجم NAT64 دارد', fields: [
     { key: 'dns64', label: 'پیشوند NAT64', hint: 'همان پیشوند مترجم را وارد کنید. طول مجاز: 32، 40، 48، 56، 64 یا 96. مقدار خالی DNS64 را غیرفعال می‌کند.', placeholder: '64:ff9b::/96' },
   ] },
-  { title: 'شنود امن و mDNS', description: 'شنود رمزنگاری‌شده با گواهی PEM و محدوده مجاز کلاینت‌ها', fields: [
+  { title: 'شنود امن و mDNS', en: 'Secure listeners and mDNS', description: 'شنود رمزنگاری‌شده با گواهی PEM و محدوده مجاز کلاینت‌ها', fields: [
     { key: 'dot-listen', label: 'شنود DoT', hint: 'IP:port روی مودم', placeholder: '127.0.0.1:8853' },
     { key: 'doh-listen', label: 'شنود DoH', hint: 'IP:port؛ مسیر /dns-query', placeholder: '127.0.0.1:8443' },
     { key: 'doq-listen', label: 'شنود DoQ', hint: 'IP:port روی مودم', placeholder: '127.0.0.1:8854' },
@@ -56,7 +65,7 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'encrypted-key', label: 'مسیر کلید خصوصی', hint: 'مسیر فایل PEM روی مودم', placeholder: '/etc/digitalwrt-dns/server.key' },
     { key: 'mdns-interface', label: 'رابط LAN برای mDNS', hint: 'IPv4 رابط,شبکهٔ CIDR؛ نام‌های .local از همین شبکه درخواست می‌شوند', placeholder: '192.168.70.1,192.168.70.0/24' },
   ] },
-  { title: 'کش و TTL', description: 'محدودیت حافظه و ماندگاری پاسخ‌ها', fields: [
+  { title: 'کش و TTL', en: 'Cache and TTL', description: 'محدودیت حافظه و ماندگاری پاسخ‌ها', fields: [
     { key: 'cache-entries', label: 'ظرفیت کش', hint: 'بازه 0 تا 16384', kind: 'number', min: 0, max: 16384 },
     { key: 'ttl-min', label: 'حداقل TTL (s)', hint: 'بازه 0 تا 3600', kind: 'number', min: 0, max: 3600 },
     { key: 'serve-stale-seconds', label: 'مدت پاسخ منقضی (s)', hint: 'بازه 0 تا 3600', kind: 'number', min: 0, max: 3600 },
@@ -64,7 +73,7 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'cache-file', label: 'فایل کش', hint: 'مسیر روی مودم؛ نوشتن دوره‌ای روی فلش را فعال می‌کند', placeholder: '/etc/digitalwrt-dns/cache.bin' },
     { key: 'cache-checkpoint-seconds', label: 'فاصله ذخیره کش (s)', hint: 'بازه 1 تا 3600', kind: 'number', min: 1, max: 3600 },
   ] },
-  { title: 'قوانین دامنه', description: 'قوانین سادهٔ exact و suffix؛ نقطه در ابتدای دامنه یعنی زیر دامنه‌ها', fields: [
+  { title: 'قوانین دامنه', en: 'Domain rules', description: 'قوانین سادهٔ exact و suffix؛ نقطه در ابتدای دامنه یعنی زیر دامنه‌ها', fields: [
     { key: 'address', label: 'پاسخ ثابت', hint: 'domain=IP؛ هر قانون در یک خط', kind: 'repeat', placeholder: 'host.example=192.0.2.1' },
     { key: 'cname', label: 'نام مستعار CNAME', hint: 'domain=target؛ نام مبدأ باید دقیق باشد', kind: 'repeat', placeholder: 'alias.example=host.example' },
     { key: 'txt-record', label: 'رکورد TXT', hint: 'domain=text؛ متن می‌تواند فاصله داشته باشد. حداکثر 1024 بایت UTF-8 برای هر رکورد', kind: 'repeat', placeholder: 'example=v=spf1 -all' },
@@ -80,12 +89,12 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'domain-set-address', label: 'پاسخ ثابت برای فهرست', hint: '@فهرست=IP', kind: 'repeat', placeholder: '@office=192.0.2.10' },
     { key: 'domain-group', label: 'هدایت دامنه یا فهرست', hint: 'domain=group یا @فهرست=group؛ نقطه در ابتدا یعنی دامنه و زیردامنه‌ها', kind: 'repeat', placeholder: '@office=office' },
   ] },
-  { title: 'قوانین کلاینت', description: 'برای اعمال قانون هر دستگاه، درخواست DNS باید مستقیم به هسته برسد', fields: [
+  { title: 'قوانین کلاینت', en: 'Client rules', description: 'برای اعمال قانون هر دستگاه، درخواست DNS باید مستقیم به هسته برسد', fields: [
     { key: 'mac-interface', label: 'رابط LAN برای تشخیص MAC', hint: 'نام رابط محلی، مانند br-lan؛ IP دستگاه از جدول همسایهٔ همین رابط بررسی می‌شود', placeholder: 'br-lan' },
     { key: 'client-group', label: 'هدایت کلاینت به گروه', hint: 'IP، CIDR یا mac:aa:bb:cc:dd:ee:ff=group', kind: 'repeat', placeholder: 'mac:02:00:00:00:00:01=office' },
     { key: 'client-block', label: 'مسدودسازی برای کلاینت', hint: 'IP، CIDR یا MAC=domain یا @فهرست', kind: 'repeat', placeholder: 'mac:02:00:00:00:00:01=@ads' },
   ] },
-  { title: 'فیلتر پاسخ IP و ECS', description: 'کنترل پاسخ بالادستی و ارسال اختیاری پیشوند ثابت؛ پاسخ‌های ECS کش نمی‌شوند', fields: [
+  { title: 'فیلتر پاسخ IP و ECS', en: 'IP filters and ECS', description: 'کنترل پاسخ بالادستی و ارسال اختیاری پیشوند ثابت؛ پاسخ‌های ECS کش نمی‌شوند', fields: [
     { key: 'ip-allow', label: 'استثنای مجاز', hint: 'IP یا CIDR؛ اولویت آن از رد و NXDOMAIN بالاتر است', kind: 'repeat', placeholder: '192.0.2.20/32' },
     { key: 'ip-require', label: 'فهرست IPهای مجاز', hint: 'در صورت تنظیم، فقط پاسخ‌های داخل محدودهٔ همان خانواده پذیرفته می‌شوند', kind: 'repeat', placeholder: '192.0.2.0/24' },
     { key: 'ip-deny', label: 'رد پاسخ و تلاش مجدد', hint: 'IP یا CIDR؛ کل پاسخ حاوی این IP کنار گذاشته می‌شود و بالادستی بعدی بررسی می‌شود', kind: 'repeat', placeholder: '198.51.100.0/24' },
@@ -95,12 +104,12 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     { key: 'ip-rule-file', label: 'فایل قواعد IP', hint: 'نوع,مسیر فایل؛ نوع allow، require، deny، ignore، nxdomain یا alias', kind: 'repeat', placeholder: 'deny,/etc/digitalwrt-dns/deny-ip.txt' },
     { key: 'ecs-prefix', label: 'پیشوند ثابت ECS', hint: 'یک CIDR برای هر خانواده؛ IPv4 حداکثر /24 و IPv6 حداکثر /56. مقدار خالی یعنی خاموش.', kind: 'repeat', placeholder: '192.0.2.0/24' },
   ] },
-  { title: 'مجموعه‌های فایروال', description: 'ثبت IP پاسخ در مجموعه‌های زمان‌دار؛ نام دامنه یا @فهرست پذیرفته می‌شود', fields: [
+  { title: 'مجموعه‌های فایروال', en: 'Firewall sets', description: 'ثبت IP پاسخ در مجموعه‌های زمان‌دار؛ نام دامنه یا @فهرست پذیرفته می‌شود', fields: [
     { key: 'ipset', label: 'مجموعهٔ ipset', hint: 'domain=نسخه IP,نام مجموعه؛ مجموعه باید با timeout ساخته شود', kind: 'repeat', placeholder: '@office=4,dns4' },
     { key: 'nftset', label: 'مجموعهٔ nftables', hint: 'domain=نسخه IP,family,table,set؛ مجموعه باید با timeout ساخته شود', kind: 'repeat', placeholder: '@office=4,inet,fw4,dns4' },
     { key: 'nftset-ipset-map', label: 'نگاشت nftset به ipset در X28', hint: 'نسخه IP,family,table,set=نام ipset موجود؛ برای فایروال fw3', kind: 'repeat', placeholder: '4,inet,fw4,dns4=dwrt_dns4' },
   ] },
-  { title: 'گزارش و آمار', description: 'سقف‌های حافظهٔ تاریخچه و داده‌های داشبورد', fields: [
+  { title: 'گزارش و آمار', en: 'Logs and analytics', description: 'سقف‌های حافظهٔ تاریخچه و داده‌های داشبورد', fields: [
     { key: 'query-log-entries', label: 'تاریخچه درخواست', hint: 'بازه 0 تا 4096؛ مقدار 0 تاریخچه را خاموش می‌کند', kind: 'number', min: 0, max: 4096 },
     { key: 'analytics-entries', label: 'دامنه‌ها و کلاینت‌ها', hint: 'بازه 0 تا 256', kind: 'number', min: 0, max: 256 },
     { key: 'event-log-entries', label: 'رویدادهای هسته', hint: 'بازه 0 تا 512', kind: 'number', min: 0, max: 512 },
@@ -114,6 +123,11 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
 
 const listenerGroup = 0;
 const upstreamGroup = 1;
+const categories = [
+  { title: 'سرویس DNS', en: 'DNS service', sections: [0, 1, 5, 10] },
+  { title: 'مسیر و امنیت', en: 'Transport and security', sections: [2, 3, 4] },
+  { title: 'قوانین و فایروال', en: 'Rules and firewall', sections: [6, 7, 8, 9] },
+];
 const profileKey = 'listen-profile';
 const knownKeys = new Set([profileKey, ...groups.flatMap(group => group.fields.map(field => field.key))]);
 
@@ -301,7 +315,7 @@ function validationIssues(config: string): string[] {
   return [...new Set(issues)];
 }
 
-export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, busy, ready, dirty, feedback, profileSupport }: {
+export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, busy, ready, dirty, feedback, profileSupport, pageHeading }: {
   config: string;
   onChange: (value: string) => void;
   onSave: () => void;
@@ -312,11 +326,18 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
   dirty: boolean;
   feedback?: string;
   profileSupport?: boolean;
+  pageHeading?: boolean;
 }): React.JSX.Element {
+  const { label, rtl } = useEngineLanguage();
   const [mode, setMode] = React.useState<'form' | 'raw'>('form');
   const [selected, setSelected] = React.useState(0);
   const [drafts, setDrafts] = React.useState<Record<string, string>>({});
   const picker = React.useRef<HTMLInputElement>(null);
+  const tools = React.useRef<HTMLDetailsElement>(null);
+  const sectionToggle = React.useRef<HTMLButtonElement>(null);
+  const sectionList = React.useId();
+  const [sectionOpen, setSectionOpen] = React.useState(false);
+  const [importGeneration, setImportGeneration] = React.useState(0);
   const [fileStatus, setFileStatus] = React.useState('');
   async function loadFile(file: File | undefined) {
     if (!file) return;
@@ -331,6 +352,7 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
         return;
       }
       setDrafts({});
+      setImportGeneration(previous => previous + 1);
       onChange(text.replaceAll('\r\n', '\n'));
       setFileStatus('فایل در پیش‌نویس باز شد. پس از بررسی، اعتبارسنجی و ذخیره را بزنید');
     } catch {
@@ -343,55 +365,160 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
   });
   const issues = validationIssues(config);
   const invalid = issues.length > 0;
+  const activeSection = groups[selected];
+  const sectionTitle = label(activeSection.title, activeSection.en);
+  const Title = pageHeading ? 'h1' : 'h2';
   const update = (field: Field, value: string): void => {
     const values = field.kind === 'repeat' ? value.split(/\r?\n/).map(item => item.trim()).filter(Boolean) : value ? [value.trim()] : [];
     onChange(writeValues(config, field.key, values));
   };
 
-  return <section id="dns-management" className="dw-engine-panel dw-settings-panel" aria-labelledby="dns-settings-title">
-    <div className="dw-engine-panel-head dw-settings-heading">
-      <h2 id="dns-settings-title">مدیریت DNS</h2>
-      <button type="button" className="dw-settings-raw-toggle" aria-pressed={mode === 'raw'}
-        onClick={() => setMode(mode === 'form' ? 'raw' : 'form')}>
-        {mode === 'form' ? 'ویرایش فایل پیکربندی' : 'بازگشت به بخش‌ها'}
-      </button>
+  function closeSectionMenu() {
+    setSectionOpen(false);
+    sectionToggle.current?.focus();
+  }
+
+  function runFileAction(action: () => void) {
+    if (tools.current) {
+      tools.current.open = false;
+      tools.current.querySelector('summary')?.focus();
+    }
+    action();
+  }
+
+  function renderField(field: Field, shortLabel = field.label, showHint = true, unit?: string) {
+    const values = readValues(config, field.key);
+    const value = field.kind === 'repeat' ? drafts[field.key] ?? values.join('\n') : values.at(-1) || '';
+    return <label className="dw-settings-field" key={field.key}>
+      <span>{shortLabel}</span>
+      {field.kind === 'boolean' ? <NativeSelect value={value} onChange={event => update(field, event.target.value)}>
+        <option value="">{label('پیش‌فرض هسته', 'Engine default')}</option><option value="yes">{label('فعال', 'On')}</option><option value="no">{label('غیرفعال', 'Off')}</option>
+      </NativeSelect> : field.kind === 'repeat' ? <textarea dir="ltr" spellCheck={false} rows={Math.max(2, Math.min(7, values.length + 1))}
+        value={value} placeholder={field.placeholder} onChange={event => {
+          setDrafts(previous => ({ ...previous, [field.key]: event.target.value }));
+          update(field, event.target.value);
+        }} onBlur={() => setDrafts(previous => { const next = { ...previous }; delete next[field.key]; return next; })} />
+        : <div className="dwd-value-field" dir="ltr">
+          <Input type={field.kind === 'number' ? 'number' : 'text'} className={unit ? 'dwd-value-input-unit' : ''}
+            min={field.min} max={field.max} value={value} spellCheck={false}
+            placeholder={field.placeholder} onChange={event => update(field, event.target.value)} />
+          {unit && <span aria-hidden="true">{unit}</span>}
+        </div>}
+      {showHint && <small>{field.hint}</small>}
+    </label>;
+  }
+
+  const general = groups[listenerGroup].fields;
+  const controlField = general[4];
+  const actions = <>
+    {unknown.length > 0 ? <p className="dw-settings-warning" role="alert">دستورهای ناشناخته در فایل: {[...new Set(unknown)].join(', ')}. ذخیره فقط پس از اعتبارسنجی هسته انجام می‌شود.</p> : null}
+    {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
+    <div className="dw-engine-toolbar dwd-settings-actions">
+      <Button variant="default" disabled={busy || !ready || !dirty || invalid} onClick={onSave}>{label('ذخیره تنظیمات', 'Save settings')}</Button>
+      <Button disabled={busy || !ready} onClick={onCheck}>{label('آزمون مسیر DNS', 'Test DNS path')}</Button>
+      <Button disabled={busy || !ready} onClick={onFlush}>{label('پاک‌سازی کش', 'Flush cache')}</Button>
     </div>
-    <div className="dw-settings-files">
-      <Button disabled={busy || !config} onClick={() => downloadText('digitalwrt-dns-engine.conf', config, 'text/plain')}>دریافت فایل تنظیمات</Button>
-      <Button disabled={busy || !config} onClick={() => picker.current?.click()}>باز کردن فایل در پیش‌نویس</Button>
+    {dirty ? <p className="dw-settings-unsaved" role="status">تغییرات ذخیره نشده‌اند</p> : null}
+    {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
+    <details className="dw-settings-boundary"><summary>شرایط قواعد کلاینت</summary><p>اگر DNS از dnsmasq عبور کند، هسته IP خود مودم را می‌بیند. برای مسدودسازی یا انتخاب گروه بر اساس دستگاه، درخواست باید مستقیم به شنود هسته برسد.</p></details>
+  </>;
+  return <section id="dns-management" className="dw-engine-panel dw-settings-panel dwd-settings-studio"
+    aria-labelledby="dns-settings-title" dir={rtl ? 'rtl' : 'ltr'}>
+    <header className="dwd-settings-header">
+      <div className="dwd-settings-heading-text">
+        <span className="dwd-setting-icon"><TuneOutlined aria-hidden="true" /></span>
+        <Title id="dns-settings-title">{label('مدیریت DNS', 'DNS settings')}</Title>
+      </div>
+      {mode === 'raw' && <Button className="dwd-small-action" onClick={() => setMode('form')}>
+        <ArrowBackOutlined aria-hidden="true" />{label('بازگشت به فرم', 'Back to settings')}
+      </Button>}
+      <details className="dwd-file-menu" ref={tools} onKeyDown={event => {
+        if (event.key === 'Escape' && tools.current?.open) {
+          event.stopPropagation();
+          runFileAction(() => {});
+        }
+      }}>
+        <summary><FolderOutlined aria-hidden="true" />{label('ابزار فایل', 'File tools')}<ExpandMoreOutlined aria-hidden="true" /></summary>
+        <div>
+          <Button disabled={busy || !config} onClick={() => runFileAction(() => downloadText('digitalwrt-dns-engine.conf', config, 'text/plain'))}>
+            {label('دریافت فایل تنظیمات', 'Download configuration')}
+          </Button>
+          <Button disabled={busy || !config} onClick={() => runFileAction(() => picker.current?.click())}>
+            {label('باز کردن فایل در پیش‌نویس', 'Open file as draft')}
+          </Button>
+          {mode === 'form' && <Button onClick={() => runFileAction(() => setMode('raw'))}>
+            {label('ویرایش متن پیکربندی', 'Edit configuration text')}
+          </Button>}
+        </div>
+      </details>
       <input type="file" accept=".conf,.txt,text/plain" hidden ref={picker} onChange={event => {
         const input = event.currentTarget;
         const file = input.files?.[0];
         input.value = '';
-        if (!dirty || window.confirm('پیش‌نویس فعلی با محتوای فایل جایگزین شود؟')) void loadFile(file);
+        if (!dirty || window.confirm(label('پیش‌نویس فعلی با محتوای فایل جایگزین شود؟', 'Replace the draft with this file?'))) void loadFile(file);
       }} />
-    </div>
+    </header>
     {fileStatus && <p className="dw-settings-file-status" role="status">{fileStatus}</p>}
     {mode === 'form' ? <div className="dwd-settings-layout">
-      <nav className="dw-settings-index" aria-label="بخش‌های مدیریت DNS">{groups.map((group, index) => (
-        <button key={group.title} type="button" aria-pressed={selected === index} aria-controls="dns-settings-fields"
-          onClick={() => setSelected(index)}>{group.title}</button>
-      ))}</nav>
-      <div id="dns-settings-fields" className="dw-settings-section"><div className="dw-settings-section-head"><div><h2>{groups[selected].title}</h2><p>{groups[selected].description}</p></div>{selected !== upstreamGroup && <span className="dw-settings-count">{groups[selected].fields.length} گزینه</span>}</div>
-        {selected === upstreamGroup && <UpstreamSettings config={config} onChange={onChange} disabled={busy || !config} />}
-        <div className="dw-settings-grid">{groups[selected].fields.filter(field => selected !== upstreamGroup || field.key === 'retry-servfail').map(field => {
-          const values = readValues(config, field.key);
-          const value = field.kind === 'repeat' ? drafts[field.key] ?? values.join('\n') : values.at(-1) || '';
-          return <label className="dw-settings-field" key={field.key}><span>{field.label}</span>
-            {field.kind === 'boolean' ? <select dir="ltr" value={value} onChange={event => update(field, event.target.value)}><option value="">پیش‌فرض هسته</option><option value="yes">فعال</option><option value="no">غیرفعال</option></select>
-              : field.kind === 'repeat' ? <textarea dir="ltr" rows={Math.max(3, Math.min(7, values.length + 1))} value={value} placeholder={field.placeholder} onChange={event => { setDrafts(previous => ({ ...previous, [field.key]: event.target.value })); update(field, event.target.value); }} onBlur={() => setDrafts(previous => { const next = { ...previous }; delete next[field.key]; return next; })} />
-                : <input dir="ltr" type={field.kind === 'number' ? 'number' : 'text'} min={field.min} max={field.max} value={value} placeholder={field.placeholder} onChange={event => update(field, event.target.value)} />}
-            <small>{field.hint}</small></label>;
-        })}</div>
-        {selected === listenerGroup && profileSupport === true && <ListenerProfiles config={config} onChange={onChange} disabled={busy || !config} />}
-        {selected === listenerGroup && profileSupport === false && <p className="dw-engine-context">شنود با گروه بالادستی جدا به هستهٔ 0.1.7 یا بالاتر نیاز دارد.</p>}
+      <nav className="dwd-settings-navigation" aria-label={label('بخش‌های مدیریت DNS', 'DNS settings sections')}
+        data-expanded={sectionOpen} onKeyDown={event => {
+          if (event.key === 'Escape' && sectionOpen) { event.stopPropagation(); closeSectionMenu(); }
+        }}>
+        <button className="dwd-settings-trigger" type="button" ref={sectionToggle} aria-expanded={sectionOpen}
+          aria-controls={sectionList} onClick={() => setSectionOpen(!sectionOpen)}>
+          <span className="dwd-setting-icon"><TuneOutlined aria-hidden="true" /></span>
+          <span><small>{label('بخش تنظیمات', 'Settings section')}</small><strong>{sectionTitle}</strong></span>
+          <ExpandMoreOutlined className="dwd-settings-chevron" aria-hidden="true" />
+        </button>
+        <div className="dwd-settings-categories" id={sectionList}>
+          {categories.map(category => <div key={category.en} className="dwd-settings-category">
+            <h3>{label(category.title, category.en)}</h3>
+            {category.sections.map(index => {
+              const group = groups[index];
+              return <button key={group.en} type="button" aria-pressed={selected === index} aria-controls="dns-settings-fields"
+                onClick={() => {
+                  setSelected(index);
+                  if (sectionOpen) closeSectionMenu();
+                }}>{label(group.title, group.en)}</button>;
+            })}
+          </div>)}
+        </div>
+      </nav>
+      <div id="dns-settings-fields" className="dw-settings-section">
+        {selected === listenerGroup ? <div className="dwd-listener-settings">
+          <article className="dwd-setting-card">
+            <h3><span className="dwd-setting-icon"><DnsOutlined aria-hidden="true" /></span>{label('شنود DNS', 'DNS listeners')}</h3>
+            {renderField(general[0], label('نشانی اصلی', 'Primary address'), false)}
+            <ListenerAddresses key={importGeneration} addresses={readValues(config, 'listen-extra')} disabled={busy || !config}
+              onChange={addresses => onChange(writeValues(config, 'listen-extra', addresses))} />
+          </article>
+          <article className="dwd-setting-card">
+            <h3><span className="dwd-setting-icon"><SpeedOutlined aria-hidden="true" /></span>{label('پردازش درخواست', 'Request processing')}</h3>
+            <div className="dwd-processing-grid">
+              {renderField(general[2], label('کارگرها', 'Workers'), false)}
+              {renderField(general[3], label('مهلت پاسخ', 'Response timeout'), false, 'ms')}
+            </div>
+          </article>
+          <details className="dwd-listener-advanced">
+            <summary><span className="dwd-setting-icon"><TuneOutlined aria-hidden="true" /></span>
+              <strong>{label('شنود و کنترل پیشرفته', 'Advanced listening and control')}</strong><ExpandMoreOutlined aria-hidden="true" />
+            </summary>
+            <div>
+              {renderField(controlField, label('رابط کنترل', 'Control listener'))}
+              <small>{label('در X28، dnsmasq به نشانی و پورت اصلی وابسته است.', 'On X28, dnsmasq uses the primary listener address and port.')}</small>
+              {profileSupport === true && <ListenerProfiles config={config} onChange={onChange} disabled={busy || !config} />}
+              {profileSupport === false && <small>{label('شنود با گروه بالادستی جدا به هستهٔ 0.1.7 یا بالاتر نیاز دارد.', 'Dedicated upstream groups require engine 0.1.7 or newer.')}</small>}
+            </div>
+          </details>
+        </div> : <>
+          <div className="dw-settings-section-head"><div><h3>{sectionTitle}</h3>{rtl && <p>{activeSection.description}</p>}</div></div>
+          {selected === upstreamGroup && <UpstreamSettings config={config} onChange={onChange} disabled={busy || !config} />}
+          <div className="dw-settings-grid">{activeSection.fields.filter(field => selected !== upstreamGroup || field.key === 'retry-servfail').map(field => renderField(field))}</div>
+        </>}
+        {actions}
       </div>
-    </div> : <textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => onChange(event.target.value)} />}
-    {unknown.length > 0 ? <p className="dw-settings-warning" role="alert">دستورهای ناشناخته در فایل: {[...new Set(unknown)].join(', ')}. ذخیره فقط پس از اعتبارسنجی هسته انجام می‌شود.</p> : null}
-    {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
-    <div className="dw-engine-toolbar dwd-settings-actions"><Button variant="default" disabled={busy || !ready || !dirty || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</Button><button type="button" disabled={busy || !ready} onClick={onCheck}>آزمون مسیر DNS</button><button type="button" disabled={busy || !ready} onClick={onFlush}>پاک‌سازی کش</button></div>
-    {dirty ? <p className="dw-settings-unsaved" role="status">تغییرات ذخیره نشده‌اند</p> : null}
-    {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
-    <details className="dw-settings-boundary"><summary>شرایط قواعد کلاینت</summary><p>اگر DNS از dnsmasq عبور کند، هسته IP خود مودم را می‌بیند. برای مسدودسازی یا انتخاب گروه بر اساس دستگاه، درخواست باید مستقیم به شنود هسته برسد.</p></details>
+    </div> : <><textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label={label('پیکربندی هسته', 'Engine configuration')}
+      value={config} onChange={event => onChange(event.target.value)} />{actions}</>}
+
   </section>;
 }

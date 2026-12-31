@@ -105,6 +105,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
   const [config, setConfig] = React.useState<string>();
   const [configError, setConfigError] = React.useState(false);
   const hasEditor = tab === 'dashboard' || tab === 'settings';
+  const SettingsTitle = tab === 'settings' ? 'h1' : 'h2';
   const [baseConfig, setBaseConfig] = React.useState<string>();
 
   React.useEffect(() => {
@@ -211,7 +212,7 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
     : undefined;
   const editor = config === undefined ? (
     <section id="dns-management" className="dw-engine-panel dw-settings-panel" aria-labelledby="dns-settings-title">
-      <h2 id="dns-settings-title">مدیریت DNS</h2>
+      <SettingsTitle id="dns-settings-title">{label('مدیریت DNS', 'DNS settings')}</SettingsTitle>
       {configError ? <div className="dw-engine-toolbar" role="alert">
         <span>خواندن تنظیمات ممکن نشد</span>
         <button type="button" onClick={() => void loadConfig()}>تلاش دوباره</button>
@@ -222,11 +223,11 @@ export function EngineView({ tab }: { tab: Tab }): React.JSX.Element {
       onSave={() => void operate('config-save', { config, base_config: baseConfig ?? config })}
       onCheck={() => void checkDns()}
       onFlush={() => { if (window.confirm('کش DNS پاک شود؟')) void operate('cache-flush'); }}
-      busy={busy} ready={!!token} dirty={config !== baseConfig} feedback={message} profileSupport={profileSupport} />
+      busy={busy} ready={!!token} dirty={config !== baseConfig} feedback={message} profileSupport={profileSupport} pageHeading={tab === 'settings'} />
   );
 
   return <div className="dw-engine-shell" dir={rtl ? 'rtl' : 'ltr'}>
-    {tab !== 'dashboard' && <header className="dwd-page-heading"><span><Icon aria-hidden="true" /></span><h1>{label(route.title[0], route.title[1])}</h1></header>}
+    {tab !== 'dashboard' && tab !== 'settings' && <header className="dwd-page-heading"><span><Icon aria-hidden="true" /></span><h1>{label(route.title[0], route.title[1])}</h1></header>}
     {error ? <div className="dw-engine-notice" role="alert">{error}</div> : null}
     {message && !hasEditor ? <p className="dw-engine-notice" role="status">{message}</p> : null}
     {tab === 'dashboard' && <Overview status={status} metrics={metrics} offline={!!error} domains={snapshot.domains ?? []}
