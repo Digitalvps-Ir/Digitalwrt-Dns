@@ -3,7 +3,10 @@
 import * as React from 'react';
 
 import { UpstreamSettings } from './upstream-settings';
-import { readResolvers } from '@/lib/upstream-config';
+import { useTranslation } from 'react-i18next';
+import { decodeEndpoint, readResolvers, resolverEndpoint } from '@/lib/upstream-config';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
 import { downloadText } from '@/lib/local-download';
 
@@ -20,7 +23,7 @@ type Field = {
 const groups: { title: string; description: string; fields: Field[] }[] = [
   { title: 'عمومی و شنود', description: 'نشانی‌های شنود و ظرفیت پردازش هسته', fields: [
     { key: 'listen', label: 'نشانی اصلی DNS', hint: 'فرمت IP:port؛ روی X28 مسیر فعلی dnsmasq به این پورت وابسته است', placeholder: '127.0.0.1:6053' },
-    { key: 'listen-extra', label: 'نشانی‌های شنود دیگر', hint: 'هر نشانی در یک خط؛ حداکثر 7 نشانی. اینها سرور مستقل با تنظیمات و گروه جدا نیستند', kind: 'repeat', placeholder: '127.0.0.1:5353' },
+    { key: 'listen-extra', label: 'نشانی‌های شنود دیگر', hint: 'هر نشانی در یک خط؛ درخواست‌ها از قواعد عادی کلاینت و دامنه پیروی می‌کنند', kind: 'repeat', placeholder: '127.0.0.1:5353' },
     { key: 'workers', label: 'کارگرها', hint: 'بازه 1 تا 32', kind: 'number', min: 1, max: 32 },
     { key: 'timeout-ms', label: 'مهلت پاسخ (ms)', hint: 'بازه 50 تا 30000', kind: 'number', min: 50, max: 30000 },
     { key: 'control-listen', label: 'رابط کنترل', hint: 'فقط نشانی loopback؛ تغییر پورت، اتصال پنل LuCI را هم نیازمند اصلاح می‌کند', placeholder: '127.0.0.1:16081' },
@@ -109,8 +112,10 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
   ] },
 ];
 
+const listenerGroup = 0;
 const upstreamGroup = 1;
-const knownKeys = new Set(groups.flatMap(group => group.fields.map(field => field.key)));
+const profileKey = 'listen-profile';
+const knownKeys = new Set([profileKey, ...groups.flatMap(group => group.fields.map(field => field.key))]);
 
 function readValues(config: string, key: string): string[] {
   return config.split(/\r?\n/).flatMap(line => {
@@ -127,6 +132,111 @@ function writeValues(config: string, key: string, values: string[]): string {
   const insertAt = first === -1 ? Math.max(0, kept.length - (kept.at(-1) === '' ? 1 : 0)) : first;
   kept.splice(insertAt, 0, ...values.map(value => `${key} ${value}`));
   return kept.join('\n').replace(/\n*$/, '\n');
+}
+
+function listenerAddress(value: string) {
+  const decoded = decodeEndpoint('udp', value);
+  return decoded.port ? resolverEndpoint('udp', decoded).endpoint : undefined;
+}
+
+function otherListeners(config: string) {
+  return ['listen', 'listen-extra', 'control-listen'].flatMap(key => readValues(config, key));
+}
+
+function ListenerProfiles({ config, onChange, disabled }: { config: string; onChange: (value: string) => void; disabled: boolean }) {
+  const { i18n } = useTranslation();
+  const rtl = !i18n.resolvedLanguage || i18n.resolvedLanguage.startsWith('fa');
+  const label = (fa: string, en: string) => rtl ? fa : en;
+  const profiles = readValues(config, profileKey);
+  const resolverGroups = [...new Set(readResolvers(config).map(server => server.group))];
+  const [ip, setIp] = React.useState('');
+  const [port, setPort] = React.useState('');
+  const [group, setGroup] = React.useState('default');
+  const [editing, setEditing] = React.useState<{ index: number; line: string }>();
+  const [error, setError] = React.useState('');
+
+  function reset() {
+    setIp('');
+    setPort('');
+    setGroup('default');
+    setEditing(undefined);
+    setError('');
+  }
+
+  function save() {
+    const { endpoint } = resolverEndpoint('udp', { ip, port, host: '', path: '' });
+    if (!port.trim() || !endpoint) {
+      setError(label('نشانی IPv4 یا IPv6 معتبر و پورت 1 تا 65535 وارد کنید', 'Enter a valid IPv4 or IPv6 address and a port from 1 to 65535'));
+      return;
+    }
+    if (!resolverGroups.includes(group)) {
+      setError(label('گروهی با حداقل یک سرور بالادستی انتخاب کنید', 'Select a group with at least one upstream server'));
+      return;
+    }
+    if (editing && profiles[editing.index] !== editing.line) {
+      setError(label('فهرست تغییر کرده است. ویرایش را دوباره باز کنید', 'The list has changed. Open the editor again'));
+      return;
+    }
+    const used = [...otherListeners(config), ...profiles.flatMap((line, index) => index === editing?.index ? [] : [line.split(',')[0]])];
+    if (used.some(address => listenerAddress(address) === endpoint)) {
+      setError(label('این نشانی قبلاً برای شنود یا کنترل استفاده شده است', 'This address is already in use for listening or control'));
+      return;
+    }
+    if (!editing && profiles.length + readValues(config, 'listen-extra').length >= 7) {
+      setError(label('حداکثر 7 نشانی علاوه بر شنود اصلی قابل تعریف است', 'Up to 7 addresses can be added to the primary listener'));
+      return;
+    }
+    const line = `${endpoint},${group}`;
+    const next = editing ? profiles.map((value, index) => index === editing.index ? line : value) : [...profiles, line];
+    onChange(writeValues(config, profileKey, next));
+    reset();
+  }
+
+  return <div dir={rtl ? 'rtl' : 'ltr'} className="dw-upstream-manager">
+    <Card className="dw-upstream-card">
+      <CardHeader>
+        <h3>{label('شنود UDP و TCP با گروه بالادستی جدا', 'UDP and TCP listeners by upstream group')}</h3>
+        <p className="dw-upstream-status">{label('این نشانی همیشه از گروه انتخابی استفاده می‌کند و کش اصلی را کنار می‌گذارد.', 'Each address uses its selected group and bypasses the primary cache.')}</p>
+      </CardHeader>
+      <CardContent>
+        <div className="dw-upstream-form-grid">
+          <label><span>{label('نشانی IP', 'IP address')}</span><input dir="ltr" value={ip} placeholder="127.0.0.1" spellCheck={false} disabled={disabled} onChange={event => setIp(event.target.value)} /></label>
+          <label><span>{label('پورت', 'Port')}</span><input dir="ltr" inputMode="numeric" value={port} placeholder="6553" maxLength={5} disabled={disabled} onChange={event => setPort(event.target.value)} /></label>
+          <label><span>{label('گروه بالادستی', 'Upstream group')}</span>
+            <NativeSelect dir="ltr" value={resolverGroups.includes(group) ? group : ''} disabled={disabled} onChange={event => setGroup(event.target.value)}>
+              <option value="" disabled>{label('انتخاب گروه', 'Select group')}</option>
+              {resolverGroups.map(name => <option key={name}>{name}</option>)}
+            </NativeSelect>
+          </label>
+        </div>
+        <div className="dw-upstream-actions">
+          <Button className="dw-upstream-primary" disabled={disabled} onClick={save}>{editing ? label('به‌روزرسانی پیش‌نویس', 'Update draft') : label('افزودن شنود', 'Add listener')}</Button>
+          {editing && <Button onClick={reset}>{label('انصراف', 'Cancel')}</Button>}
+        </div>
+        {error && <p className="dw-settings-warning" role="alert">{error}</p>}
+      </CardContent>
+    </Card>
+    {profiles.length > 0 && <ul className="dw-upstream-list">{profiles.map((line, index) => {
+      const [address, name] = line.split(',');
+      return <li key={`${index}:${line}`}>
+        <div className="dw-upstream-row-info"><code dir="ltr">{address}</code><code dir="ltr">{name}</code></div>
+        <div className="dw-upstream-actions">
+          <Button disabled={disabled} onClick={() => {
+            const decoded = decodeEndpoint('udp', address);
+            setIp(decoded.ip);
+            setPort(decoded.port);
+            setGroup(name ?? '');
+            setEditing({ index, line });
+            setError('');
+          }}>{label('ویرایش', 'Edit')}</Button>
+          <Button className="dw-upstream-remove" disabled={disabled} onClick={() => {
+            onChange(writeValues(config, profileKey, profiles.filter((_, current) => current !== index)));
+            reset();
+          }}>{label('حذف', 'Remove')}</Button>
+        </div>
+      </li>;
+    })}</ul>}
+  </div>;
 }
 
 function exactDnsName(value: string): boolean {
@@ -171,6 +281,17 @@ function validationIssues(config: string): string[] {
     }
   }
   const upstreams = readResolvers(config);
+  const profiles = readValues(config, profileKey);
+  const used = new Set(otherListeners(config).map(address => listenerAddress(address)));
+  if (profiles.length + readValues(config, 'listen-extra').length > 7) issues.push('حداکثر 7 نشانی علاوه بر شنود اصلی قابل تعریف است');
+  for (const profile of profiles) {
+    const [address, group, invalid] = profile.split(',');
+    const endpoint = listenerAddress(address);
+    if (!endpoint || invalid !== undefined) issues.push('شنود با گروه جدا: قالب باید IP:port,group باشد');
+    else if (used.has(endpoint)) issues.push(`نشانی شنود تکراری است (${address})`);
+    if (endpoint) used.add(endpoint);
+    if (!upstreams.some(server => server.group === group)) issues.push(`گروه بالادستی شنود ${address} در فهرست سرورها وجود ندارد`);
+  }
   if (upstreams.length > 64) issues.push('حداکثر 64 سرور بالادستی قابل تنظیم است');
   if (!upstreams.some(server => server.group === 'default')) issues.push('حداقل یک سرور بالادستی در گروه پیش‌فرض لازم است');
   if (readValues(config, 'proxy-socks5').length > 0 && readValues(config, 'proxy-http').length > 0) issues.push('فقط یک نوع پروکسی قابل استفاده است');
@@ -180,7 +301,7 @@ function validationIssues(config: string): string[] {
   return [...new Set(issues)];
 }
 
-export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, busy, ready, dirty, feedback }: {
+export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, busy, ready, dirty, feedback, profileSupport }: {
   config: string;
   onChange: (value: string) => void;
   onSave: () => void;
@@ -190,6 +311,7 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
   ready: boolean;
   dirty: boolean;
   feedback?: string;
+  profileSupport?: boolean;
 }): React.JSX.Element {
   const [mode, setMode] = React.useState<'form' | 'raw'>('form');
   const [selected, setSelected] = React.useState(0);
@@ -245,7 +367,7 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
       }} />
     </div>
     {fileStatus && <p className="dw-settings-file-status" role="status">{fileStatus}</p>}
-    {mode === 'form' ? <>
+    {mode === 'form' ? <div className="dwd-settings-layout">
       <nav className="dw-settings-index" aria-label="بخش‌های مدیریت DNS">{groups.map((group, index) => (
         <button key={group.title} type="button" aria-pressed={selected === index} aria-controls="dns-settings-fields"
           onClick={() => setSelected(index)}>{group.title}</button>
@@ -261,11 +383,13 @@ export function EngineSettings({ config, onChange, onSave, onCheck, onFlush, bus
                 : <input dir="ltr" type={field.kind === 'number' ? 'number' : 'text'} min={field.min} max={field.max} value={value} placeholder={field.placeholder} onChange={event => update(field, event.target.value)} />}
             <small>{field.hint}</small></label>;
         })}</div>
+        {selected === listenerGroup && profileSupport === true && <ListenerProfiles config={config} onChange={onChange} disabled={busy || !config} />}
+        {selected === listenerGroup && profileSupport === false && <p className="dw-engine-context">شنود با گروه بالادستی جدا به هستهٔ 0.1.7 یا بالاتر نیاز دارد.</p>}
       </div>
-    </> : <textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => onChange(event.target.value)} />}
+    </div> : <textarea className="dw-engine-config" dir="ltr" spellCheck={false} aria-label="پیکربندی هسته" value={config} onChange={event => onChange(event.target.value)} />}
     {unknown.length > 0 ? <p className="dw-settings-warning" role="alert">دستورهای ناشناخته در فایل: {[...new Set(unknown)].join(', ')}. ذخیره فقط پس از اعتبارسنجی هسته انجام می‌شود.</p> : null}
     {invalid ? <div className="dw-settings-warning" role="alert"><strong>پیش از ذخیره این موارد را اصلاح کنید</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div> : null}
-    <div className="dw-engine-toolbar"><Button variant="default" disabled={busy || !ready || !dirty || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</Button><button type="button" disabled={busy || !ready} onClick={onCheck}>آزمون مسیر DNS</button><button type="button" disabled={busy || !ready} onClick={onFlush}>پاک‌سازی کش</button></div>
+    <div className="dw-engine-toolbar dwd-settings-actions"><Button variant="default" disabled={busy || !ready || !dirty || invalid} onClick={onSave}>اعتبارسنجی و ذخیره</Button><button type="button" disabled={busy || !ready} onClick={onCheck}>آزمون مسیر DNS</button><button type="button" disabled={busy || !ready} onClick={onFlush}>پاک‌سازی کش</button></div>
     {dirty ? <p className="dw-settings-unsaved" role="status">تغییرات ذخیره نشده‌اند</p> : null}
     {feedback ? <p className="dw-engine-notice" role="status">{feedback}</p> : null}
     <details className="dw-settings-boundary"><summary>شرایط قواعد کلاینت</summary><p>اگر DNS از dnsmasq عبور کند، هسته IP خود مودم را می‌بیند. برای مسدودسازی یا انتخاب گروه بر اساس دستگاه، درخواست باید مستقیم به شنود هسته برسد.</p></details>

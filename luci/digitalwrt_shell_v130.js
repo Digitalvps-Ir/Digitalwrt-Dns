@@ -16,7 +16,7 @@ return view.extend({
 		var segment = window.location.pathname.split('/').filter(Boolean).pop();
 		var tab = segment === 'settings' || tabs.some(function (item) { return !item.path && item.key === segment; }) ? segment : 'dashboard';
 		var scriptname = L.env.scriptname || '/cgi-bin/luci';
-		var tabmenu = document.getElementById('tabmenu');
+		var tabmenu = E('nav', { id: 'digitalwrt-dns-nav', 'aria-label': 'DigitalWRT DNS' });
 		function managementSelected() {
 			return tab === 'dashboard' && window.location.hash === '#dns-management';
 		}
@@ -26,8 +26,7 @@ return view.extend({
 			if (target) target.scrollIntoView({ block: 'start' });
 		}
 		function updateActive() {
-			if (!tabmenu) return;
-			var selected = managementSelected() ? 'management' : tab;
+			var selected = tab === 'settings' || managementSelected() ? 'management' : tab;
 			tabmenu.querySelectorAll('[data-dw-tab]').forEach(function (link) {
 				var active = link.dataset.dwTab === selected;
 				link.parentElement.classList.toggle('active', active);
@@ -35,34 +34,31 @@ return view.extend({
 				else link.removeAttribute('aria-current');
 			});
 		}
-		if (tabmenu) {
-			var list = E('ul', { class: 'tabs', role: 'list' }, tabs.map(function (item) {
-				return E('li', { class: 'tabmenu-item-' + item.key }, [
-					E('a', {
-						href: scriptname + '/admin/services/digitalwrt-dns/' + (item.path || item.key),
-						'data-dw-tab': item.key
-					}, item.title)
-				]);
-			}));
-			tabmenu.replaceChildren(list);
-			tabmenu.classList.add('dw-luci-nav');
-			tabmenu.style.display = '';
-			updateActive();
-			list.addEventListener('click', function (event) {
-				if (event.target.closest('[data-dw-tab="management"]')) window.requestAnimationFrame(showManagement);
-			});
-			window.addEventListener('hashchange', function () { updateActive(); showManagement(); });
-		}
+		var list = E('ul', { class: 'tabs', role: 'list' }, tabs.map(function (item) {
+			return E('li', { class: 'tabmenu-item-' + item.key }, [
+				E('a', {
+					href: scriptname + '/admin/services/digitalwrt-dns/' + (item.path || item.key),
+					'data-dw-tab': item.key
+				}, item.title)
+			]);
+		}));
+		tabmenu.replaceChildren(list);
+		updateActive();
+		list.addEventListener('click', function (event) {
+			if (event.target.closest('[data-dw-tab="management"]')) window.requestAnimationFrame(showManagement);
+		});
+		window.addEventListener('hashchange', function () { updateActive(); showManagement(); });
 		var frame = E('iframe', {
 			id: 'digitalwrt-shell-frame',
 			// The HTML route is stable while Next.js assets are content hashed.
 			// Bump this with each deployed UI build so the iframe cannot reuse stale HTML.
-			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.2.0-rc26-dns-verify',
+			src: '/digitalwrt-dns-ui/engine/' + (tab === 'dashboard' ? '' : tab + '/') + '?v=1.3.0',
 			title: 'DigitalWRT DNS',
 			referrerpolicy: 'same-origin'
 		});
 		var root = E('main', { id: 'digitalwrt-shell' }, [
-			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-shell.css?v=26' }),
+			E('link', { rel: 'stylesheet', href: '/luci-static/resources/view/digitalwrt/digitalwrt-shell-v130.css?v=2' }),
+			tabmenu,
 			frame
 		]);
 		function sendToken() {

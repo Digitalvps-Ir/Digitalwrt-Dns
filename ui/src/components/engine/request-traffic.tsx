@@ -72,7 +72,7 @@ export function RequestTraffic(): React.JSX.Element {
     { text: label('24 ساعت اخیر', 'Last 24 hours'), seconds: 86400, count: traffic?.last_day },
   ];
 
-  return <div data-tone="blue" className="dw-request-traffic" dir={persian ? 'rtl' : 'ltr'}>
+  return <div className="dw-request-traffic" dir={persian ? 'rtl' : 'ltr'}>
     <dt>{label('درخواست در ثانیه', 'Requests per second')}</dt>
     <dd>
       <span className="dw-request-now" data-request-count="1" dir="ltr">
@@ -80,6 +80,7 @@ export function RequestTraffic(): React.JSX.Element {
       </span>
       {recent.length > 1 && <svg className="dw-request-sparkline" viewBox="0 0 100 27" preserveAspectRatio="none" aria-hidden="true">
         <path d="M0 25 H100" stroke="currentColor" strokeOpacity=".22" fill="none" />
+        <polygon points={`${x(0)},25 ${points} 100,25`} fill="currentColor" fillOpacity=".13" />
         <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       </svg>}
       <dl className="dw-request-ranges">

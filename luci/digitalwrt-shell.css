@@ -1,11 +1,24 @@
 #digitalwrt-shell { display: block; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: 0; background: transparent; }
 #digitalwrt-shell-frame { display: block; width: 100%; min-width: 0; height: 640px; border: 0; background: transparent; }
 #view:has(#digitalwrt-shell) > .cbi-page-actions { display: none !important; }
-#tabmenu.dw-luci-nav { min-width: 0; max-width: 100%; }
-#tabmenu.dw-luci-nav .tabs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-width: 100%; }
-#tabmenu.dw-luci-nav .tabs li { flex: 0 0 auto; margin: 0; }
-#tabmenu.dw-luci-nav .tabs a { white-space: nowrap; }
-@media (max-width: 700px) {
-    #tabmenu.dw-luci-nav .tabs { padding-inline: 0; }
-    #tabmenu.dw-luci-nav .tabs a { display: grid; place-items: center; padding: 7px 9px; min-height: 38px; font-size: 12px; }
+body:has(#digitalwrt-shell) #tabmenu { display: none !important; }
+#digitalwrt-dns-nav { min-width: 0; max-width: 100%; margin-block: 0 12px; }
+#digitalwrt-dns-nav .tabs {
+    list-style: none; margin: 0;
+    display: flex; flex-wrap: wrap; gap: 5px; max-width: 100%; padding: 6px;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 13px;
+}
+#digitalwrt-dns-nav .tabs li { display: block; flex: 0 0 auto; margin: 0; padding: 0; }
+#digitalwrt-dns-nav .tabs a {
+    display: grid; place-items: center; min-height: 42px; padding: 6px 12px; white-space: nowrap;
+    border: 1px solid transparent; border-radius: 9px; color: inherit; font-size: 13px; font-weight: 650;
+}
+#digitalwrt-dns-nav .tabs a::after, #digitalwrt-dns-nav .tabs li::after { display: none; }
+#digitalwrt-dns-nav .tabs a:is(:hover, [aria-current="page"]) {
+    border-color: #9c97ec; background: #8279ef2b; color: inherit;
+}
+#digitalwrt-dns-nav .tabs a:focus-visible { outline: 2px solid #8279ef; outline-offset: 2px; }
+@media (max-width: 520px) {
+    #digitalwrt-dns-nav .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px; gap: 3px; }
+    #digitalwrt-dns-nav .tabs a { min-height: 44px; padding: 3px 1px; font-size: 11px; }
 }

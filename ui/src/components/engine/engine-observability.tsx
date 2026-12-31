@@ -3,6 +3,8 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -67,12 +69,12 @@ export function QueryExplorer({ rows, onRefresh }: { rows: Query[] | undefined; 
   ];
   return <Card className="dw-engine-panel dw-data-panel" dir={persian ? 'rtl' : 'ltr'}>
     <CardHeader className="dw-engine-panel-head">
-      <h1>{t('گزارش درخواست‌ها', 'Query log')}</h1>
+      <h2>{t('تاریخچهٔ DNS', 'DNS history')}</h2>
       <span>{number.format(filtered.length)} / {number.format(items.length)}</span>
     </CardHeader>
     <CardContent>
       <div className="dw-data-controls">
-        <input type="search" aria-label={t('جست‌وجوی درخواست', 'Search queries')} placeholder={t('دامنه یا IP کلاینت', 'Domain or client IP')}
+        <Input type="search" aria-label={t('جست‌وجوی درخواست', 'Search queries')} placeholder={t('دامنه یا IP کلاینت', 'Domain or client IP')}
           value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} />
         <NativeSelect aria-label={t('نوع درخواست', 'Query type')} value={type} onChange={event => { setType(event.target.value); setPage(0); }}>
           <option value="">{t('همهٔ نوع‌ها', 'All types')}</option>
@@ -94,7 +96,8 @@ export function QueryExplorer({ rows, onRefresh }: { rows: Query[] | undefined; 
             `${number.format(item.duration_us / 1000)} ms`, responseNames[item.rcode] ?? `RCODE ${item.rcode}`];
           return <tr key={`${item.timestamp}-${item.domain}-${item.client}-${index}`}>
             {values.map((value, column) => <td data-label={headings[column]} key={headings[column]}>
-              <bdi dir="ltr" title={column === 0 ? value : undefined}>{value}</bdi>
+              {column === 5 ? <Badge dir="ltr" tone={item.rcode === 0 ? 'success' : item.rcode === 2 ? 'danger' : 'neutral'}>{value}</Badge>
+                : <bdi dir="ltr" title={column === 0 ? value : undefined}>{value}</bdi>}
             </td>)}
           </tr>;
         })}</tbody>
@@ -121,9 +124,9 @@ export function ClientExplorer({ rows }: { rows: Leader[] | undefined }) {
   const visible = (rows ?? []).filter(item => item.client?.toLowerCase().includes(search.trim().toLowerCase()));
   const headings = [t('نشانی کلاینت', 'Client IP'), t('درخواست‌ها', 'Requests'), t('خطای برآورد', 'Estimate error')];
   return <Card className="dw-engine-panel dw-data-panel" dir={persian ? 'rtl' : 'ltr'}>
-    <CardHeader className="dw-engine-panel-head"><h1>{t('کلاینت‌ها', 'Clients')}</h1><span>{number.format(visible.length)}</span></CardHeader>
+    <CardHeader className="dw-engine-panel-head"><h2>{t('کلاینت‌های مشاهده‌شده', 'Observed clients')}</h2><span>{number.format(visible.length)}</span></CardHeader>
     <CardContent>
-      <div className="dw-data-controls"><input type="search" aria-label={t('جست‌وجوی کلاینت', 'Search clients')} value={search}
+      <div className="dw-data-controls"><Input type="search" aria-label={t('جست‌وجوی کلاینت', 'Search clients')} value={search}
         onChange={event => setSearch(event.target.value)} placeholder={t('نشانی IP کلاینت', 'Client IP address')} /></div>
       {visible.length > 0 ? <Table aria-label={t('کلاینت‌های پرتکرار', 'Top clients')}>
         <thead><tr>{headings.map(heading => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
@@ -146,7 +149,7 @@ export function UpstreamOverview({ rows, onRefresh }: { rows: Upstream[] | undef
   const groups = [...new Set(items.map(item => item.group || 'default'))].toSorted();
   const visible = items.filter(item => !group || (item.group || 'default') === group);
   return <Card className="dw-engine-panel dw-data-panel" dir={persian ? 'rtl' : 'ltr'}>
-    <CardHeader className="dw-engine-panel-head"><h1>{t('سرورهای بالادستی', 'Upstream servers')}</h1><span>{number.format(visible.length)}</span></CardHeader>
+    <CardHeader className="dw-engine-panel-head"><h2>{t('وضعیت سرورها', 'Resolver health')}</h2><span>{number.format(visible.length)}</span></CardHeader>
     <CardContent>
       <div className="dw-data-controls">
         <NativeSelect aria-label={t('گروه سرور', 'Server group')} value={group} onChange={event => setGroup(event.target.value)}>
@@ -160,8 +163,8 @@ export function UpstreamOverview({ rows, onRefresh }: { rows: Upstream[] | undef
         const failed = item.last_error && item.last_error !== 'none';
         const health = item.attempts === 0 ? 'unknown' : failed ? 'error' : 'healthy';
         return <article className="dw-engine-upstream dw-upstream-observed" key={`${item.transport}:${item.address}:${item.group}:${index}`}>
-          <div><bdi dir="ltr">{item.address}</bdi><span data-health={health}>{health === 'unknown'
-            ? t('آزمایش‌نشده', 'Untested') : health === 'error' ? t('دارای خطا', 'Degraded') : t('پاسخ‌گو', 'Healthy')}</span></div>
+          <div><bdi dir="ltr">{item.address}</bdi><Badge tone={health === 'healthy' ? 'success' : health === 'error' ? 'danger' : 'neutral'}>{health === 'unknown'
+            ? t('آزمایش‌نشده', 'Untested') : health === 'error' ? t('دارای خطا', 'Degraded') : t('پاسخ‌گو', 'Healthy')}</Badge></div>
           <small><bdi>{item.transport} · {item.group || 'default'}</bdi></small>
           <dl><div><dt>{t('موفق', 'Successful')}</dt><dd>{number.format(item.successes)}</dd></div>
             <div><dt>{t('ناموفق', 'Failed')}</dt><dd>{number.format(item.failures)}</dd></div></dl>

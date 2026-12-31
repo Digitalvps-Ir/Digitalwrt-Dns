@@ -1,11 +1,18 @@
 'use client';
 
 import * as React from 'react';
+import LockOutlined from '@mui/icons-material/LockOutlined';
+import OpenInNewOutlined from '@mui/icons-material/OpenInNewOutlined';
+import TerminalOutlined from '@mui/icons-material/TerminalOutlined';
+
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useEngineLanguage } from './workspace';
 
 const terminalPort = '7681';
 
 export function EngineTerminal(): React.JSX.Element {
+  const { label } = useEngineLanguage();
   const [endpoint, setEndpoint] = React.useState<string>();
   const [open, setOpen] = React.useState(false);
 
@@ -16,26 +23,21 @@ export function EngineTerminal(): React.JSX.Element {
     setEndpoint(url.href);
   }, []);
 
-  return (
-    <section className="dw-terminal-page dw-pty-page" aria-label="ترمینال مودم">
-      <header className="dw-terminal-header">
-        <div>
-          <h1>ترمینال مودم</h1>
-          <span>با حساب سیستم مودم وارد شوید. نشست شل تا زمان خروج یا قطع اتصال باز می‌ماند.</span>
-        </div>
-        {endpoint ? (
-          <div className="dw-terminal-actions">
-            {open ? <a href={endpoint} target="_blank" rel="noopener noreferrer">باز کردن در تب جدا</a> : null}
-            <Button variant={open ? "outline" : "default"} onClick={() => setOpen(!open)}>
-              {open ? 'قطع نشست' : 'شروع نشست'}
-            </Button>
-          </div>
-        ) : null}
-      </header>
-      {endpoint ? null : <p className="dw-pty-note">برای ورود به ترمینال، پنل را از طریق HTTPS باز کنید.</p>}
-      {open && endpoint ? (
-        <iframe className="dw-pty-frame" src={endpoint} title="نشست تعاملی مودم" referrerPolicy="no-referrer" />
-      ) : null}
-    </section>
-  );
+  return <section className="dwd-console" aria-labelledby="router-terminal-title">
+    <header className="dwd-console-head">
+      <h2 id="router-terminal-title"><TerminalOutlined aria-hidden="true" />{label('کنسول مودم', 'Router console')}</h2>
+      <Badge><i aria-hidden="true" />{open ? label('نشست باز است', 'Session open') : label('نشست بسته است', 'Session closed')}</Badge>
+    </header>
+    <p className="dwd-console-note"><LockOutlined aria-hidden="true" />
+      {endpoint ? label('با حساب سیستم مودم وارد شوید. با بستن نشست، اتصال قطع می‌شود.', 'Sign in with the router’s system account. Closing the session disconnects it.')
+        : label('برای اتصال به ترمینال، پنل را با HTTPS باز کنید.', 'Open the panel over HTTPS to connect to the terminal.')}
+    </p>
+    {endpoint && <div className="dwd-console-tools">
+      <Button variant={open ? 'outline' : 'default'} onClick={() => setOpen(!open)}>{open ? label('قطع نشست', 'Disconnect') : label('شروع نشست', 'Start session')}</Button>
+      {open && <a className="dwd-terminal-link" href={endpoint} target="_blank" rel="noopener noreferrer">
+        <OpenInNewOutlined aria-hidden="true" />{label('باز کردن در تب جدا', 'Open in new tab')}
+      </a>}
+    </div>}
+    {open && endpoint && <iframe className="dw-pty-frame" src={endpoint} title={label('نشست تعاملی مودم', 'Interactive router session')} referrerPolicy="no-referrer" />}
+  </section>;
 }
